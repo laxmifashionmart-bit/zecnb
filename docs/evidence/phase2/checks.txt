@@ -1,0 +1,137 @@
+Phase 2 production checks, 18 December 2026 UTC
+Original output with color codes, host warnings and empty chart labels removed.
+
+pnpm install --frozen-lockfile
+✓ Lockfile passes supply-chain policies (verified 33m ago)
+Lockfile is up to date, resolution step is skipped
+Packages: -1
+-
+Done in 18.4s using pnpm v11.25.0
+
+pnpm lint
+$ eslint src tests scripts
+Lint passed
+
+pnpm typecheck
+$ tsc --noEmit
+Typecheck passed
+
+pnpm test
+$ vitest run tests/unit
+ RUN  v5.1.2 /workspace/new-project
+ Test Files  3 passed (3)
+      Tests  112 passed (112)
+   Start at  07:10:00
+   Duration  12.83s (import 84%, tests 13%, transform 2%, worker 1%)
+
+pnpm test:evm
+Insufficient gas approval reverted without granting allowance
+Exact approval, simulation, receipt and token deltas passed
+Missing approval, moved pool and expired purchase reverted. USDT unchanged, allowance retained.
+
+pnpm test:fork
+140020483
+BSC fork 140020483 both paths verified
+Insufficient gas approval reverted without granting allowance
+USDT / WBNB / CAKE exact-input simulation passed
+Exact approval, simulation, receipt and token deltas passed
+Missing approval, moved pool and expired purchase reverted. USDT unchanged, allowance retained.
+
+pnpm verify:receipt docs/evidence/refusal.json
+Simulation · no funds move · skipped · Arithmetic and transitions match. No independent evidence of funds, origin or original intent.
+
+pnpm build
+▲ Next.js 16.5.3 (webpack)
+✓ Running next.config.mjs took 33ms
+  Creating an optimized production build ...
+✓ Compiled successfully in 23.6s
+  Running TypeScript ...
+  Finished TypeScript in 19.8s ...
+  Collecting page data using 3 workers ...
+  Generating static pages using 3 workers (0/10) ...
+  Generating static pages using 3 workers (2/10)
+  Generating static pages using 3 workers (4/10)
+  Generating static pages using 3 workers (7/10)
+✓ Generating static pages using 3 workers (10/10) in 1999ms
+  Finalizing page optimization ...
+  Collecting build traces ...
+Route (app)
+┌ ƒ /
+├ ƒ /_not-found
+├ ƒ /api/[...action]
+├ ƒ /demo
+├ ƒ /markets
+├ ƒ /orders
+├ ƒ /orders/[id]
+├ ƒ /portfolio
+├ ƒ /privacy
+├ ƒ /trade
+└ ƒ /verify
+ƒ Proxy (Middleware)
+ƒ  (Dynamic)  server-rendered on demand
+
+pnpm test:e2e
+Running 33 tests using 2 workers
+  ✓   2 [desktop] › tests/e2e/demo.spec.ts:9:3 › Limit met (18.8s)
+  ✓   1 [desktop] › tests/e2e/markets.spec.ts:6:1 › search, contract import, stale quote isolation and no write requests (20.9s)
+  ✓   4 [desktop] › tests/e2e/markets.spec.ts:107:1 › no-key market simulations stay offline through refresh (7.5s)
+  ✓   3 [desktop] › tests/e2e/demo.spec.ts:9:3 › Market drops (12.9s)
+  ✓   6 [desktop] › tests/e2e/demo.spec.ts:9:3 › Drops after approval (8.4s)
+  ✓   5 [desktop] › tests/e2e/site.spec.ts:3:1 › hero controls, keyboard, contrast and reduced motion (15.5s)
+  ✓   7 [desktop] › tests/e2e/demo.spec.ts:97:1 › two tabs, unknown status, offline (7.4s)
+  ✓   8 [desktop] › tests/e2e/site.spec.ts:29:1 › no wallet and unavailable quotes (5.7s)
+  ✓   9 [desktop] › tests/e2e/site.spec.ts:45:1 › BSC account switch invalidates session (8.0s)
+  ✓  10 [mobile] › tests/e2e/demo.spec.ts:9:3 › Limit met (17.6s)
+  ✓  11 [desktop] › tests/e2e/site.spec.ts:67:1 › private orders, hostile inputs and receipt verification (17.4s)
+  ✓  13 [desktop] › tests/e2e/site.spec.ts:95:1 › server gates and CSP (2.9s)
+  ✓  12 [mobile] › tests/e2e/demo.spec.ts:9:3 › Market drops (14.6s)
+  ✓  14 [mobile] › tests/e2e/markets.spec.ts:6:1 › search, contract import, stale quote isolation and no write requests (13.9s)
+  ✓  16 [mobile] › tests/e2e/markets.spec.ts:107:1 › no-key market simulations stay offline through refresh (4.3s)
+  ✓  15 [mobile] › tests/e2e/demo.spec.ts:9:3 › Drops after approval (16.1s)
+  ✓  18 [mobile] › tests/e2e/demo.spec.ts:97:1 › two tabs, unknown status, offline (8.8s)
+  ✓  17 [mobile] › tests/e2e/site.spec.ts:3:1 › hero controls, keyboard, contrast and reduced motion (16.6s)
+  ✓  19 [mobile] › tests/e2e/site.spec.ts:29:1 › no wallet and unavailable quotes (10.3s)
+  ✓  21 [mobile] › tests/e2e/site.spec.ts:45:1 › BSC account switch invalidates session (9.9s)
+  ✓  20 [webkit] › tests/e2e/demo.spec.ts:9:3 › Limit met (26.4s)
+  ✓  22 [mobile] › tests/e2e/site.spec.ts:67:1 › private orders, hostile inputs and receipt verification (18.7s)
+  ✓  24 [mobile] › tests/e2e/site.spec.ts:95:1 › server gates and CSP (1.4s)
+  ✓  23 [webkit] › tests/e2e/demo.spec.ts:9:3 › Market drops (12.5s)
+  ✓  25 [webkit] › tests/e2e/demo.spec.ts:9:3 › Drops after approval (8.7s)
+  ✓  27 [webkit] › tests/e2e/demo.spec.ts:97:1 › two tabs, unknown status, offline (5.9s)
+  ✓  26 [webkit] › tests/e2e/markets.spec.ts:6:1 › search, contract import, stale quote isolation and no write requests (13.8s)
+  ✓  29 [webkit] › tests/e2e/markets.spec.ts:107:1 › no-key market simulations stay offline through refresh (5.6s)
+  ✓  28 [webkit] › tests/e2e/site.spec.ts:3:1 › hero controls, keyboard, contrast and reduced motion (11.1s)
+  ✓  30 [webkit] › tests/e2e/site.spec.ts:29:1 › no wallet and unavailable quotes (3.2s)
+  ✓  31 [webkit] › tests/e2e/site.spec.ts:45:1 › BSC account switch invalidates session (7.5s)
+  ✓  32 [webkit] › tests/e2e/site.spec.ts:67:1 › private orders, hostile inputs and receipt verification (18.8s)
+  ✓  33 [webkit] › tests/e2e/site.spec.ts:95:1 › server gates and CSP (4.0s)
+  33 passed (3.8m)
+
+pnpm scan
+Scanned 97 source and client files. No known key patterns or private provider configuration found.
+
+pnpm audit --prod
+No known vulnerabilities found
+
+node scripts/smoke.mjs
+PancakeSwap · block 140022098 · valid for 16s
+[
+  '$1.38787\nVolume · USD',
+  'V3 · USDT → Cake\n48.095432744137912215 Cake',
+]
+Client errors []
+Favorite and contract filter OK
+
+pnpm run doctor
+2026-12-18T07:07:36.792Z Node v24.22.3 chain 56 · wallet requirements: Noir mainnet + EIP-1193 chain 0x38 · 350k gas + 80k per approval + 25%
+Writes hard disabled. Keys present: {
+  BSC_RPC_URL: false,
+  BSC_FORK_RPC_URL: false,
+  ONECLICK_API_KEY: false,
+  COINGECKO_API_KEY: false
+}
+1Click native ZEC + USDT metadata OK, CAKE false
+GeckoTerminal [ [ 'CAKE', true ], [ 'WBNB', true ], [ 'USDT', true ] ] CAKE/USDT candles 100
+{"blockNumber":"140022434","time":"1797577661","gasPrice":"50000000","routes":[{"index":0,"q":"48101559492012562855","impact":"27","pools":[{"address":"0xA39Af17CE4a8eb807E076805Da1e2B8EA7D0755b","input":"364027280484329039424471","output":"262050568756327340967094"}],"eligible":true},{"index":1,"q":"48082409512668808748","impact":"51","pools":[{"address":"0x16b9a82891338f9bA80E2D6970FddA79D1eb0daE","input":"5794296474716624177131630","output":"13430754912131563464957"},{"address":"0x0eD7e52944161450477ee417DE9Cd3a859b14fD0","input":"15539240011327562248990","output":"4835317572404160149862911"}],"eligible":true}],"balances":null} fresh true finalized 140022436
+{"blockNumber":"140022438","time":"1797577663","gasPrice":"50000000","routes":[{"index":0,"q":"48101559492012562855","impact":"27","pools":[{"address":"0xA39Af17CE4a8eb807E076805Da1e2B8EA7D0755b","input":"364027280484329039424471","output":"262050568756327340967094"}],"eligible":true},{"index":1,"q":"48082409512668808748","impact":"51","pools":[{"address":"0x16b9a82891338f9bA80E2D6970FddA79D1eb0daE","input":"5794296474716624177131630","output":"13430754912131563464957"},{"address":"0x0eD7e52944161450477ee417DE9Cd3a859b14fD0","input":"15539240011327562248990","output":"4835317572404160149862911"}],"eligible":true}],"balances":null} fresh true finalized 140022439
+RHEA ZEC, USDT, CAKE metadata true true true

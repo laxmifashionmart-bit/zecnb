@@ -1,0 +1,28 @@
+Isolated BSC fork 140022620n synthetic USDT only 2026-12-18T07:09:10.621Z
+IRIS 6 0xa05aBe08f713CB626aDB2C56242A93D74b112378 V2 0 1000000n
+Warmup eligible false 1
+buy eligible V2 24936878n 24812194n { gas: 155245n, reverse: 24875159219167151697n }
+Finalized BSC buy at block 140022642 · 0xa05aBe08f713CB626aDB2C56242A93D74b112378 · 24936878 raw units received. V2 calldata, minimum and balances match. Gas 604353000000000 wei including supplied approval. Original intent, price and ZEC funding remain unproven.
+sell eligible V2 24875159219167151697n 24750783423071315939n { gas: 96921n, reverse: null }
+Finalized BSC sell at block 140022657 · 0xa05aBe08f713CB626aDB2C56242A93D74b112378 · 24875159219167151697 raw units received. V2 calldata, minimum and balances match. Gas 430890000000000 wei including supplied approval. Original intent, price and ZEC funding remain unproven.
+IRIS 9 0xc7F9cCc1e03C94999d5c2b7da128aE1001D79Fc0 V2 0 100000n
+buy eligible V2 57591876n 57303917n { gas: 212603n, reverse: 24750936902734145010n }
+Finalized BSC buy at block 140022675 · 0xc7F9cCc1e03C94999d5c2b7da128aE1001D79Fc0 · 57591876 raw units received. V2 calldata, minimum and balances match. Gas 776427000000000 wei including supplied approval. Original intent, price and ZEC funding remain unproven.
+sell eligible V2 24750936902734145010n 24627182218220474285n { gas: 154329n, reverse: null }
+Finalized BSC sell at block 140022693 · 0xc7F9cCc1e03C94999d5c2b7da128aE1001D79Fc0 · 24750936902734145010 raw units received. V2 calldata, minimum and balances match. Gas 603114000000000 wei including supplied approval. Original intent, price and ZEC funding remain unproven.
+IRIS 8 0x946c706CB3e4ad2E65BfEE3bF037D9A1D1923C7e V3 0 1000000n
+buy eligible V3 2498687564n 2486194127n { gas: 163765n, reverse: 24975006559398979560n }
+Finalized BSC buy at block 140022708 · 0x946c706CB3e4ad2E65BfEE3bF037D9A1D1923C7e · 2498687564 raw units received. V3 calldata, minimum and balances match. Gas 629913000000000 wei including supplied approval. Original intent, price and ZEC funding remain unproven.
+sell eligible V3 24975006559398979560n 24850131526601984663n { gas: 123370n, reverse: null }
+Finalized BSC sell at block 140022723 · 0x946c706CB3e4ad2E65BfEE3bF037D9A1D1923C7e · 24975006559398979560 raw units received. V3 calldata, minimum and balances match. Gas 510237000000000 wei including supplied approval. Original intent, price and ZEC funding remain unproven.
+IRIS 6 0x3a4232b3d5220B410EC28156CdB1E32D2efde5bf V2 0 0n
+0x3a4232b3d5220B410EC28156CdB1E32D2efde5bf no_route
+IRIS 6 0x89F09545c690b98586785F1b0c1405283eff07d8 V2 0 50n
+0x89F09545c690b98586785F1b0c1405283eff07d8 thin_liquidity
+IRIS 6 0x5284Ec0c2c728D279d186d3f6114A6414b8ed269 V2 1 100000n
+0x5284Ec0c2c728D279d186d3f6114A6414b8ed269 unsupported_behavior
+IRIS 6 0x336adeA55c9c32CBd502767aaC1Ef30924e3b2af V2 2 100000n
+0x336adeA55c9c32CBd502767aaC1Ef30924e3b2af unsupported_behavior
+buy eligible V2 24936875n 24812191n { gas: 121045n, reverse: 24875159331948258829n }
+buy eligible V2 7916822765n 7877238652n { gas: 121057n, reverse: 7960365491630534511205n }
+Floor reverted. USDT unchanged. Gas 386202000000000n

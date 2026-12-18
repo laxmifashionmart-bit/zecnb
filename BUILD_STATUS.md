@@ -1,4 +1,34 @@
 # ZECNB · build log
+
+## Phase 2 migration checklist · baseline 48e5fe5
+
+- [x] Separate legacy CAKE bind, fixed paths, evidence and draft reader from new address-bound orders.
+- [x] Replace fixed quote, display decimals, API checks, chart keys, logos and holdings.
+- [x] Verify V2/V3 infrastructure, both directions, behavior simulation, exact approvals, signed floors and settlement.
+- [x] Connect discovery, funding previews, persistent history, portfolio and verifier. Preserve Noir, encrypted drafts, replay and all write locks.
+- [x] Run arithmetic, after-build import, fork, desktop, mobile, integration and regression checks.
+
+Baseline clean. The production build, 59 unit cases, 27 browser cases and isolated EVM checks passed before edits. No standalone 36-case handoff. Previous wallet reads are real. 1Click is a credentialed dry adapter. Purchases execute on Anvil only. History and order progression are synthetic.
+
+### Phase 2 engineering record
+
+- Retained the existing app, lockfile, routes, brand assets and wallet adapters. The former fixed quote and encoder are available to historical tools and regression tests.
+- Verified router, factory, quoter and intermediate code hashes and pinned selectors on BSC. Compared V2 and V3 spot depth and actual-size outputs with a block hash recheck. Added temporary state simulation and a dedicated existing-balance review.
+- Rechecked 1Click, Noir, CoinGecko, DEX Screener and BSC finality references. Public 1Click catalog resolves native ZEC and exact BSC USDT. No registered API key, approved origin or funded wallet was supplied. No authorization to send or deploy.
+- Deployed fresh six- and nine-decimal IRIS contracts inside a disposable fork after the production build. Both passed UI import, review, actual local swaps, canonical receipts, reload and sale. A separate eight-decimal V3-only pool passed. The initial V3 test placed liquidity out of range. The engine rejected it until the fixture funded the active range. Fixed hex normalization for decoded V3 calls.
+- Fixed an overflow in the mobile transaction summary, a missing accessible replay selector label, a missing-price discovery edge case, a stale allowance race in the test and a chart-library rounding error. Explicitly pass the chart base for small price steps.
+- [Full report](docs/phase-2.md) · [Public probes](docs/evidence/phase2-markets.jsonl) · [Isolated fork transcript](docs/evidence/phase2/fork.txt).
+
+### Phase 2 verification
+
+Final build passed. Frozen install, lint, typecheck, 112 unit and adapter cases, 33 browser cases, receipt verification, isolated EVM, original fork, dynamic engine fork and production browser fork passed. Six public read-only checks, live browser smoke and the repeat provider diagnostics passed. No known production advisories or flagged bundle patterns. [Results and logs](docs/phase-2.md#verification-results) · [Changed files](docs/evidence/phase2/changed-files.txt).
+
+### Independent checks still unavailable
+
+No live native ZEC transfer, payable quote, physical wallet signature, funded production swap or reverse delivery was tested. Writes remain disabled. Live operation would require a separate release and authorization after provider and wallet validation. No mainnet transaction or production deployment occurred.
+
+## Phase 1 archive
+
 - [x] Feasibility and official SDK review
 - [x] Local order engine and replay journeys
 - [x] Read-only adapters and settlement checks

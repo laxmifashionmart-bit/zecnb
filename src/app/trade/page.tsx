@@ -1,27 +1,57 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useState, useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { formatUnits } from "viem";
 import { z } from "zod";
-import { ArrowRight, LockKeyhole, RefreshCw } from "lucide-react";
-import { Chart, MarketList } from "@/components/market";
-import { Wallets, useWallet, api } from "@/components/wallets";
-import { account } from "@/adapters/wallet";
+import { LockKeyhole, RefreshCw, ArrowRight, ArrowDown } from "lucide-react";
+import { Chart } from "@/components/market";
 import {
-  fmt,
-  token,
+  Selector,
+  Watch,
+  Favorite,
+  Contract,
+  useAsset,
+  usePrice,
+  usd,
+  short,
+  type Item,
+  link,
+} from "@/components/tokens";
+import {
+  Wallets,
+  useWallet,
+  api,
+  type WalletState,
+} from "@/components/wallets";
+import { account } from "@/adapters/wallet";
+import { type Snapshot, type Review } from "@/adapters/engine";
+import { assets, USDT, WBNB, CAKE } from "@/domain/registry";
+import {
+  parse,
   zat,
-  bps,
   wei,
-  priceCeiling,
-  seconds,
-  unit,
+  bps,
   json,
   ensure,
   raw,
+  seconds,
 } from "@/domain/amount";
-import { decision, bind } from "@/domain/order";
-import { CAKE, USDT, router, registry } from "@/domain/registry";
+import {
+  assertCall,
+  approve,
+  swap,
+  checkPath,
+  contract,
+  stable,
+  spender,
+  type Wire,
+  type Side,
+  type Path,
+} from "@/domain/market";
 import { seal, unlock } from "@/storage/vault";
+import { decision } from "@/domain/order";
+import type { preview } from "@/adapters/funding";
+
 const initial = {
   spend: "",
   minimum: "",
@@ -40,242 +70,82 @@ const ticket = z
     gas: z.string(),
   })
   .strict();
-type Quote = {
-  blockNumber: string;
-  time: string;
-  gasPrice: string;
-  routes: Array<{
-    q: string;
-    eligible: boolean;
-    impact: string;
-    index: number;
-  }>;
+const reasons = {
+  no_route:
+    "No supported route yet. Other venues and bonding curves cannot execute here.",
+  thin_liquidity:
+    "Insufficient liquidity or price impact above the limit. Try a smaller order.",
+  unsupported_behavior:
+    "Simulation failed. Transfers or sales may be restricted or taxed. Do not fund.",
+  unverified: "Implementation or behavior unverified. Do not fund.",
+  temporarily_unavailable: "RPC or simulation unavailable. Check again.",
+  below_minimum:
+    "Below your minimum. Purchase skipped. Keep USDT or check again.",
+  insufficient_balance:
+    "Connect a wallet with enough of the input token to simulate this trade.",
+  eligible: "",
 };
-function read(s: string) {
+const amount = (n?: string | bigint, d = 18) =>
+  n !== undefined ? formatUnits(BigInt(n), d) : "—";
+const routeName = (p: Path, item: Item) =>
+  p.path
+    .map((a) =>
+      a === USDT
+        ? "USDT"
+        : a === WBNB
+          ? "WBNB"
+          : a === stable
+            ? "USDC"
+            : a === item.address
+              ? item.symbol
+              : short(a),
+    )
+    .join(" → ");
+function units(s: string, d?: number) {
   try {
-    return token(s);
+    return d == null ? 0n : parse(s, d);
   } catch {
     return 0n;
   }
 }
-const names = ["USDT → CAKE", "USDT → WBNB → CAKE"];
+type Dry = Awaited<ReturnType<typeof preview>> & { id: string };
+type Quote = Wire<Snapshot>;
+type Market = { item: Item; side: Side };
 export default function Trade() {
-  const w = useWallet(),
-    [f, F] = useState(initial),
-    [tab, T] = useState(false),
-    [msg, M] = useState(""),
-    [key, K] = useState(""),
-    [notice, N] = useState(""),
-    [now, U] = useState(0),
-    [amount, A] = useState(""),
-    [busy, P] = useState(false),
-    [preview, V] = useState<{
-      amountIn: string;
-      net: string;
-      expires: number;
-      refundFee: string | null;
-      withdrawFee: string | null;
-      identity: string;
-    }>();
+  const w = useWallet();
+  const [m, M] = useState<Market>(),
+    [error, E] = useState(""),
+    [tab, T] = useState(false);
   useEffect(() => {
-    const tick = () => U(Date.now());
-    tick();
-    const id = setInterval(tick, 1000);
-    return () => clearInterval(id);
-  }, []);
-  const spend = read(f.spend),
-    floor = read(f.minimum);
-  useEffect(() => {
-    const t = setTimeout(() => A(spend ? String(spend) : ""), 450);
-    return () => clearTimeout(t);
-  }, [spend]);
-  const quotes = useQuery({
-    queryKey: ["quote", amount],
-    queryFn: () => api<Quote>("quote", { spend: amount }),
-    enabled: !!amount,
-    refetchInterval: 12000,
-    gcTime: 0,
-  });
-  const health = useQuery({
-    queryKey: ["health"],
-    queryFn: () => api<{ funding: boolean }>("health"),
-  });
-  const data =
-    amount === String(spend) && !quotes.isError ? quotes.data : undefined;
-  const fresh =
-    !!data &&
-    now / 1000 - Number(data.time) <= 20 &&
-    Number(data.time) - now / 1000 <= 3;
-  const best = data?.routes
-    .filter((r) => r.eligible)
-    .sort((a, b) => (BigInt(a.q) > BigInt(b.q) ? -1 : 1))[0];
-  const q = best && fresh ? BigInt(best.q) : 0n;
-  const ceiling =
-    spend && floor ? Number(priceCeiling(spend, floor)) / 1e18 : undefined;
-  const balances = w.balances.data,
-    allowance = BigInt(balances?.allowance ?? "0");
-  const gas = data
-    ? ((350000n +
-        (!balances
-          ? 160000n
-          : allowance >= spend
-            ? 0n
-            : allowance
-              ? 160000n
-              : 80000n)) *
-        BigInt(data.gasPrice) *
-        125n) /
-      100n
-    : 0n;
-  const identity = json([f, w.evm?.a, w.noir?.refund]);
-  const current =
-    preview && identity === preview.identity && now < preview.expires
-      ? preview
-      : undefined;
-  const scope = w.evm?.a;
-  useEffect(() => {
-    K("");
-    N("");
-    V(undefined);
-    M("");
-  }, [scope, w.noir]);
-  let reason = "",
-    required = 0n;
-  try {
-    if (!spend || !floor)
-      throw Error("Enter a USDT budget and a minimum in CAKE.");
-    const slip = bps(f.slip);
-    ensure(slip <= 500n, "Maximum slippage is 500 bps.");
-    if (!q)
-      throw Error(
-        quotes.isError
-          ? "Router unavailable. Retry the quote."
-          : data && !fresh
-            ? "Quote stale. Refresh before review."
-            : data
-              ? "No liquid path within risk limits."
-              : "Checking both V2 paths…",
-      );
-    const result = decision(q, floor, slip);
-    required = result.min;
-    ensure(!result.reason, "Below your minimum. Do not fund this order.");
-    ensure(
-      f.cap && f.expiry && f.gas,
-      "Set your ZEC ceiling, expiry and BNB gas limit.",
-    );
-    zat(f.cap);
-    ensure(wei(f.gas) >= gas, "Gas limit is below the conservative estimate.");
-    ensure(
-      Date.parse(f.expiry) > now + 1800000,
-      "Allow at least 30 minutes for settlement.",
-    );
-    ensure(w.evm && w.noir, "Connect Noir and a BSC wallet to check funding.");
-    ensure(
-      balances &&
-        !w.balances.isError &&
-        Math.abs(now / 1000 - Number(balances.time)) <= 20 &&
-        BigInt(balances.bnb) >= gas,
-      "Verify your BNB balance and top up for gas if needed.",
-    );
-    ensure(
-      health.data?.funding,
-      "1Click dry previews require approved credentials. Shielded funding is unavailable.",
-    );
-  } catch (e) {
-    reason = e instanceof Error ? e.message : "Invalid terms";
-  }
-  async function dry() {
-    if (reason || !w.evm || !w.noir) return;
-    P(true);
-    M("");
-    try {
-      const recipient = await account(w.evm.p, false, w.evm.a);
-      const b = await w.noir.current();
-      const fundBy = seconds(Date.now() + 1200000);
-      const { terms } = bind({
-        version: 1,
-        chain: 56,
-        mode: "live",
-        recipient,
-        registry,
-        input: USDT,
-        output: CAKE,
-        source: "zcash:mainnet",
-        funding: "transparent",
-        provider: "1click",
-        spend: token(f.spend),
-        delivery: token(f.spend),
-        floor: token(f.minimum),
-        depositCap: zat(f.cap),
-        slip: bps(f.slip),
-        gas: wei(f.gas),
-        expiry: seconds(Date.parse(f.expiry)),
-        fundBy,
-      });
-      const v = await api<NonNullable<typeof preview>>("funding/preview", {
-        recipient,
-        refund: w.noir.refund,
-        amount: String(spend),
-        cap: String(terms.depositCap),
-        deadline: new Date(Number(fundBy) * 1000).toISOString(),
-        slip: Number(terms.slip),
-      });
-      ensure(
-        raw(v.amountIn) <= terms.depositCap &&
-          raw(v.net) >= spend &&
-          (read(b.transparent) * 100000000n) / unit >= raw(v.amountIn),
-      );
-      V({ ...v, identity });
-    } catch {
-      M(
-        "Funding preview unavailable. Check wallet funds and provider support.",
-      );
-    } finally {
-      P(false);
-    }
-  }
-  const field = (key: keyof typeof f, label: string) => (
-    <label className="field">
-      {label}
-      <input
-        autoComplete="off"
-        inputMode={key === "expiry" ? undefined : "decimal"}
-        type={key === "expiry" ? "datetime-local" : "text"}
-        placeholder={key === "slip" ? "0" : "0.00"}
-        value={f[key]}
-        onChange={(e) => {
-          F({ ...f, [key]: e.target.value });
-          V(undefined);
-          M("");
-        }}
-      />
-    </label>
-  );
-  async function vault(action: string) {
-    try {
-      const name = "zecnb:live:56:" + scope;
-      ensure(scope);
-      if (action === "delete") {
-        localStorage.removeItem(name);
-        N("Draft deleted.");
-      } else if (action === "save") {
-        localStorage.setItem(name, await seal(json({ scope, f }), key));
-        N("Draft encrypted on this device.");
-      } else {
-        const result = JSON.parse(
-          await unlock(localStorage.getItem(name) || "", key),
-        );
-        ensure(result.scope === scope);
-        F(ticket.parse(result.f));
-        N("Draft restored. Review fresh prices.");
+    function load() {
+      const q = new URLSearchParams(location.search);
+      try {
+        ensure(!q.has("chain") || q.get("chain") === "56");
+        const address = q.has("token") ? contract(q.get("token")!) : CAKE;
+        M({
+          item: assets.find((a) => a.address === address) ?? {
+            address,
+            symbol: "Token",
+            name: "Unverified contract",
+          },
+          side: q.get("side") === "sell" && address !== USDT ? "sell" : "buy",
+        });
+        E("");
+      } catch {
+        M(undefined);
+        E("Invalid BSC contract or chain. Select a contract on chain 56.");
       }
-    } catch {
-      N(
-        "Check the connected account, browser storage and passphrase (12+ characters).",
-      );
-    } finally {
-      K("");
     }
+    load();
+    window.addEventListener("popstate", load);
+    return () => window.removeEventListener("popstate", load);
+  }, []);
+  function choose(item: Item, side: Side = m?.side ?? "buy") {
+    if (item.address === USDT) side = "buy";
+    M({ item, side });
+    T(false);
+    E("");
+    window.history.pushState(null, "", link(item.address, side === "sell"));
   }
   return (
     <main className="terminal page stack">
@@ -290,195 +160,844 @@ export default function Trade() {
         </div>
         <Wallets w={w} />
       </div>
-      <div className="tabs">
-        <button onClick={() => T(false)} className={!tab ? "active" : ""}>
-          Order
-        </button>
-        <button onClick={() => T(true)} className={tab ? "active" : ""}>
-          Chart &amp; routes
-        </button>
+      {error && (
+        <section className="box stack">
+          <p>{error}</p>
+          <Selector pick={choose} scope={w.evm?.a} />
+        </section>
+      )}
+      {m && (
+        <>
+          <div className="tabs">
+            <button onClick={() => T(false)} className={!tab ? "active" : ""}>
+              Order
+            </button>
+            <button onClick={() => T(true)} className={tab ? "active" : ""}>
+              Chart & routes
+            </button>
+          </div>
+          <div className={"workspace " + (tab ? "chartOpen" : "")}>
+            <Watch pick={choose} scope={w.evm?.a} />
+            <Terminal
+              key={m.item.address + m.side}
+              w={w}
+              m={m}
+              choose={choose}
+              compare={() => T(true)}
+            />
+          </div>
+        </>
+      )}
+    </main>
+  );
+}
+function Terminal({
+  w,
+  m,
+  choose,
+  compare,
+}: {
+  w: WalletState;
+  m: Market;
+  choose: (i: Item, s?: Side) => void;
+  compare: () => void;
+}) {
+  const scope = w.evm?.a,
+    target = m.item.address,
+    side = m.side,
+    buy = side === "buy",
+    only = target === USDT;
+  const [f, F] = useState(initial),
+    [now, U] = useState(0),
+    [msg, M] = useState(""),
+    [key, K] = useState(""),
+    [notice, N] = useState(""),
+    [busy, P] = useState(false),
+    [dry, V] = useState<Dry>(),
+    [existing, H] = useState(false),
+    [review, R] = useState<{ id: string; data: Wire<Review> }>(),
+    [accepted, A] = useState(false);
+  const asset = useAsset(target, scope),
+    a = asset.data?.asset,
+    item = a ?? m.item,
+    price = usePrice(target).data;
+  const wallet = existing || !buy;
+  const identity = json([
+    target,
+    side,
+    scope,
+    w.noir?.refund,
+    f.cap,
+    f.slip,
+    existing,
+    f.spend,
+  ]);
+  const current =
+    dry && dry.id === identity && dry.expires > now ? dry : undefined;
+  const from = buy ? "USDT" : item.symbol,
+    out = buy ? item.symbol : "USDT",
+    d = buy ? a?.decimals : 18,
+    input = buy ? 18 : a?.decimals;
+  const spend =
+      buy && !f.spend && current ? raw(current.net) : units(f.spend, input),
+    floor = only ? spend : units(f.minimum, d);
+  const slip =
+    /^(0|[1-9]\d{0,2})$/.test(f.slip) && Number(f.slip) <= 500
+      ? Number(f.slip)
+      : -1;
+  const request = json({
+    chain: 56,
+    token: target,
+    side,
+    spend,
+    floor: floor || undefined,
+    slip,
+    account: scope,
+    existing: wallet,
+  });
+  const [ready, D] = useState("");
+  useEffect(() => {
+    const t = setTimeout(() => D(request), 420);
+    return () => clearTimeout(t);
+  }, [request]);
+  useEffect(() => {
+    const tick = () => U(Date.now());
+    tick();
+    const id = setInterval(tick, 1000);
+    return () => clearInterval(id);
+  }, []);
+  useEffect(() => {
+    K("");
+    N("");
+    M("");
+    V(undefined);
+    R(undefined);
+    A(false);
+  }, [scope, w.noir]);
+  const quotes = useQuery({
+    queryKey: ["quote", request],
+    queryFn: ({ signal }) => api<Quote>("quote", JSON.parse(request), signal),
+    enabled: !!a && !!spend && slip >= 0 && ready === request,
+    refetchInterval: 15000,
+    gcTime: 0,
+  });
+  const health = useQuery({
+    queryKey: ["health"],
+    queryFn: () => api<{ funding: boolean }>("health"),
+  });
+  const s = quotes.isError ? undefined : quotes.data,
+    best = s?.best;
+  const fresh =
+    !!s &&
+    now / 1000 - Number(s.time) <= 20 &&
+    now / 1000 >= Number(s.time) - 3;
+  const q = only ? spend : best ? raw(best.q) : 0n;
+  const gas = BigInt(s?.gas ?? 0),
+    allowance = BigInt(s?.wallet?.allowance ?? 0);
+  const reviewId = json([
+    identity,
+    f,
+    s?.best?.path,
+    s?.best?.fees,
+    s?.best?.q,
+    s?.min,
+    allowance,
+    s?.gasPrice,
+  ]);
+  const exact =
+    review?.id === reviewId &&
+    s?.state === "eligible" &&
+    fresh &&
+    Number(review.data.deadline) > now / 1000
+      ? review.data
+      : undefined;
+  let reason = "",
+    limit = 0n;
+  try {
+    ensure(
+      !asset.isError && !quotes.isError,
+      "Contract or quote unavailable. Check the address and retry.",
+    );
+    ensure(a, "Checking BSC contract…");
+    if (f.spend) parse(f.spend, input);
+    if (f.minimum && !only) parse(f.minimum, d);
+    if (f.cap && !wallet) zat(f.cap);
+    bps(f.slip);
+    ensure(slip >= 0, "Maximum slippage is 500 bps.");
+    ensure(
+      spend,
+      wallet
+        ? "Enter the amount to trade."
+        : "Enter ZEC to request a guaranteed USDT budget, or set a fixed USDT budget.",
+    );
+    ensure(s, "Comparing PancakeSwap V2 and V3…");
+    ensure(fresh, "Quote stale. Check again.");
+    ensure(
+      s.asset.address === target &&
+        s.asset.code === a.code &&
+        s.asset.implementation === a.implementation &&
+        s.asset.decimals === a.decimals &&
+        s.account === scope &&
+        s.side === side &&
+        s.spend === String(spend),
+      "Asset changed. Refresh contract details.",
+    );
+    ensure(s.state === "eligible", reasons[s.state]);
+    ensure(floor, "Enter a minimum in " + out + ".");
+    limit = only ? spend : decision(q, floor, BigInt(slip)).min;
+    ensure(
+      limit <= q && limit === BigInt(s.min),
+      "Below your minimum. Do not fund.",
+    );
+    ensure(scope, "Connect BSC to check your balance and gas.");
+    if (!only) {
+      ensure(
+        gas && s.wallet && BigInt(s.wallet.bnb) >= gas,
+        "Insufficient BNB for gas. Top up before funding.",
+      );
+      ensure(
+        f.gas && wei(f.gas) >= gas,
+        "Set a BNB limit that covers the gas estimate.",
+      );
+      ensure(
+        Date.parse(f.expiry) > now + (wallet ? 90000 : 1800000),
+        wallet
+          ? "Allow at least 90 seconds."
+          : "Allow at least 30 minutes for settlement.",
+      );
+    }
+    if (!wallet) {
+      ensure(w.noir && f.cap, "Connect Noir and set a ZEC ceiling.");
+      ensure(
+        health.data?.funding,
+        "1Click dry pricing unavailable. Approved credentials required.",
+      );
+    }
+  } catch (e) {
+    reason = e instanceof Error ? e.message : "Invalid terms";
+  }
+  const exactInput = buy && !wallet && !f.spend;
+  const canSize =
+    exactInput &&
+    !!a &&
+    !!scope &&
+    !!w.noir &&
+    !!health.data?.funding &&
+    !!units(f.cap, 8) &&
+    slip >= 0 &&
+    !current;
+  async function previewFunding() {
+    if (!w.evm || !w.noir || (!canSize && reason)) return;
+    P(true);
+    M("");
+    A(false);
+    try {
+      const recipient = await account(w.evm.p, false, w.evm.a);
+      const b = await w.noir.current(),
+        cap = zat(f.cap);
+      const v = await api<Dry>("funding/preview", {
+        recipient,
+        refund: w.noir.refund,
+        amount: String(exactInput ? cap : spend),
+        exactInput,
+        cap: String(cap),
+        deadline: new Date(Date.now() + 1200000).toISOString(),
+        slip,
+      });
+      ensure(
+        raw(v.amountIn) <= cap &&
+          raw(v.net) >= spend &&
+          parse(b.transparent, 8, true) >= raw(v.amountIn) &&
+          v.expires > Date.now(),
+      );
+      V({ ...v, id: identity });
+    } catch {
+      M(
+        "Funding preview unavailable. Check source funds and provider support.",
+      );
+    } finally {
+      P(false);
+    }
+  }
+  async function reviewWallet() {
+    if (!w.evm || reason || !a) return;
+    P(true);
+    M("");
+    try {
+      const accountId = await account(w.evm.p, false, w.evm.a);
+      const data = await api<Wire<Review>>("review", {
+        chain: 56,
+        token: target,
+        side,
+        account: accountId,
+        spend: String(spend),
+        floor: String(floor),
+        slip,
+        decimals: a.decimals,
+        code: a.code,
+        implementation: a.implementation,
+        gasCap: String(wei(f.gas)),
+        expiry: String(seconds(Date.parse(f.expiry))),
+      });
+      ensure(
+        data.call.account === accountId &&
+          data.min === String(limit) &&
+          best &&
+          data.route.q === best.q &&
+          data.route.path.join() === best.path.join() &&
+          data.route.fees.join() === best.fees.join(),
+      );
+      checkPath(data.route, target, side);
+      const deadline = raw(data.deadline),
+        now = seconds(Date.now());
+      ensure(
+        data.call.chainId === 56 &&
+          data.call.value === "0" &&
+          deadline > now &&
+          deadline <= now + 90n &&
+          deadline <= seconds(Date.parse(f.expiry)),
+      );
+      ensure(
+        data.action ===
+          (allowance === spend ? "swap" : allowance ? "reset" : "approve") &&
+          raw(data.gas) * raw(data.gasPrice) <= wei(f.gas),
+      );
+      const expected =
+        data.action === "swap"
+          ? swap(accountId, data.route, spend, limit, deadline)
+          : approve(accountId, data.route, allowance ? 0n : spend);
+      assertCall({ ...data.call, value: 0n }, expected);
+      await account(w.evm.p, false, accountId);
+      R({ id: reviewId, data });
+    } catch {
+      M("Review failed or route changed. Check again. Nothing submitted.");
+    } finally {
+      P(false);
+    }
+  }
+  async function vault(action: string) {
+    try {
+      ensure(scope);
+      const name = "zecnb:live:56:" + scope;
+      if (action === "delete") {
+        localStorage.removeItem(name);
+        N("Draft deleted.");
+      } else if (action === "save") {
+        localStorage.setItem(
+          name,
+          await seal(
+            json({
+              version: 2,
+              scope,
+              chain: 56,
+              target,
+              side,
+              existing,
+              f,
+              decimals: a?.decimals,
+              code: a?.code,
+              implementation: a?.implementation,
+            }),
+            key,
+          ),
+        );
+        N("Encrypted on this device.");
+      } else {
+        const old = JSON.parse(
+          await unlock(localStorage.getItem(name) || "", key),
+        );
+        ensure(old.scope === scope);
+        if (
+          old.version !== 2 ||
+          old.chain !== 56 ||
+          !a ||
+          old.target !== target ||
+          old.side !== side ||
+          old.decimals !== a.decimals ||
+          old.code !== a.code ||
+          old.implementation !== a.implementation
+        ) {
+          N(
+            "Read-only draft. Contract, version or account cannot be matched here. No action taken.",
+          );
+          return;
+        }
+        F(ticket.parse(old.f));
+        H(old.existing === true);
+        V(undefined);
+        R(undefined);
+        N("Draft restored. Review fresh prices.");
+      }
+    } catch {
+      N("Check BSC account, browser storage and passphrase (12+ characters).");
+    } finally {
+      K("");
+    }
+  }
+  const field = (k: keyof typeof f, title: string, placeholder = "0.00") => (
+    <label className="field">
+      {title}
+      <input
+        autoComplete="off"
+        maxLength={115}
+        inputMode={k === "expiry" ? undefined : "decimal"}
+        type={k === "expiry" ? "datetime-local" : "text"}
+        placeholder={placeholder}
+        value={f[k]}
+        onChange={(e) => {
+          F({ ...f, [k]: e.target.value });
+          if (["spend", "cap", "slip"].includes(k)) V(undefined);
+          R(undefined);
+          M("");
+          A(false);
+        }}
+      />
+    </label>
+  );
+  const select = (
+    <div className="stack selectBlock">
+      <small>{buy ? "You receive" : "You sell"}</small>
+      <div className="row">
+        <Selector item={item} pick={choose} scope={scope} />
+        <Favorite item={item} scope={scope} />
       </div>
-      <div className={"workspace " + (tab ? "chartOpen" : "")}>
-        <MarketList mini />
-        <div className="center stack">
-          <Chart ceiling={ceiling} />
-          <section className="box stack">
-            <div className="row spread">
-              <h3>PancakeSwap V2</h3>
-              <button
-                aria-label="Refresh quote"
-                disabled={!spend}
-                onClick={() => quotes.refetch()}
-              >
-                <RefreshCw size={18} />
-              </button>
-            </div>
-            {data ? (
-              <>
-                <small>
-                  Block {data.blockNumber} ·{" "}
-                  {Math.max(0, Math.round(now / 1000 - Number(data.time)))}s ago
-                  · {fresh ? "Indicative" : "Stale"}
-                </small>
-                {data.routes.map((r) => (
-                  <div key={r.index} className="split">
-                    <span>{names[r.index]}</span>
-                    <strong>
-                      {r.eligible
-                        ? fmt(BigInt(r.q), 18, 7) +
-                          " CAKE · " +
-                          Number(r.impact) / 100 +
-                          "% impact"
-                        : "Unavailable or outside limits"}
-                    </strong>
-                  </div>
-                ))}
-              </>
-            ) : (
-              <p>
-                {quotes.isError
-                  ? "Live router check unavailable."
-                  : "Enter your budget to compare routes at the same block."}
-              </p>
-            )}
-            {ceiling !== undefined && (
-              <small>
-                Maximum average price {ceiling.toFixed(6)} USDT per CAKE. Chart
-                values are rounded.
-              </small>
-            )}
-            <small>
-              Limits · at most 1% of each input reserve and 1.5% impact
-              including pool fees. Quotes expire after 20 seconds.
-            </small>
-          </section>
-          <section className="box stack">
-            <h3>Funding status</h3>
+      <Contract address={target} />
+    </div>
+  );
+  const refresh = (
+    <button
+      className="link row"
+      aria-label="Refresh quote"
+      onClick={() => {
+        void asset.refetch();
+        if (spend) void quotes.refetch();
+      }}
+    >
+      <RefreshCw size={15} /> Check again
+    </button>
+  );
+  return (
+    <>
+      <div className="center stack">
+        <Chart key={target} item={item} />
+        <section className="box stack" id="comparison">
+          <div className="flex spread">
+            <h3>Route comparison</h3>
+            {refresh}
+          </div>
+          {only ? (
             <p>
-              Shielded origin eligibility is unresolved. Return to ZEC and
-              shielding are unavailable because no reverse route has been
-              verified. RHEA lists both destinations. Direct ZEC → CAKE pricing
-              is unverified. No funds have been requested.
+              Funding only · USDT goes straight to your BSC account. No router
+              or token approval.
             </p>
-            <h3>Recent verified activity</h3>
-            <p>No verified orders on this device.</p>
-          </section>
-        </div>
-        <section className="box stack ticket">
-          <div className="row spread">
-            <h2>Buy CAKE</h2>
-            <span className="badge">Fixed spend</span>
-          </div>
-          {field("spend", "Budget · USDT")}
-          {field("minimum", "Your minimum · CAKE")}
-          <div className="values summary">
-            <div>
-              <small>Your minimum</small>
-              <strong>
-                <em>{floor ? fmt(floor) : "—"}</em>
-              </strong>
-              <small>CAKE</small>
-            </div>
-            <div>
-              <small>Current estimate</small>
-              <strong>{q ? fmt(q) : "—"}</strong>
-              <small>CAKE</small>
-            </div>
-          </div>
-          <div className="inputGrid">
-            {field("cap", "Deposit ceiling · ZEC")}
-            {field("slip", "Slippage · bps")}
-          </div>
-          {field("expiry", "Latest purchase · local time")}
-          {field("gas", "Gas limit · BNB")}
-          <div className="split">
-            <span>Gas provision</span>
-            <strong>{gas ? fmt(gas, 18, 9) : "—"} BNB</strong>
-          </div>
-          <small>
-            ZEC network fee is separate. Total wallet debit needs a verified
-            deposit and wallet fee.
-          </small>
-          <details>
-            <summary>Review route and fees</summary>
-            <div className="stack space note">
-              <b>1 · ZEC → USDT</b>1Click · Transparent preview only. Refund to
-              Noir, destination your connected BSC account. Funding deadline 20
-              minutes from request. Provider fees and total debit unavailable
-              until quoted.
-              <b>2 · USDT → CAKE</b>
-              <code>{router}</code>
-              {best ? names[best.index] : "Path unavailable"}
-              <span>
-                Spend {f.spend || "—"} USDT · enforced minimum{" "}
-                {required ? fmt(required, 18, 18) : "—"} CAKE
-              </span>
-              <span>
-                Expiry {f.expiry || "—"} · maximum transaction lifetime 90s.
-              </span>
-              {scope && !w.hide && (
-                <>
-                  <code>{scope}</code>Allowance{" "}
-                  {balances ? fmt(allowance) : "—"} USDT.{" "}
-                  {allowance > spend
-                    ? "Excess allowance. Review revocation in your wallet."
-                    : allowance && allowance < spend
-                      ? "Reset before exact approval."
-                      : "Only exact approvals supported."}
-                </>
+          ) : s ? (
+            <>
+              <small>
+                PancakeSwap · block {s.blockNumber} ·{" "}
+                {fresh
+                  ? "valid for " +
+                    Math.max(0, 20 - Math.floor(now / 1000 - Number(s.time))) +
+                    "s"
+                  : "stale"}{" "}
+                {s.partial ? "· partial results" : ""}
+              </small>
+              {best && (
+                <div className="winner">
+                  <div className="split">
+                    <b>
+                      {best.venue} · {routeName(best, item)}
+                    </b>
+                    <em>
+                      {amount(best.q, d)} {out}
+                    </em>
+                  </div>
+                  <small>
+                    {amount(best.impact, 2)}% impact · {best.gasUnits} gas
+                    provision ·{" "}
+                    {s.state === "eligible"
+                      ? "Simulation passed"
+                      : "Indicative only"}
+                  </small>
+                </div>
               )}
-              Gas includes 25% headroom and potential approval costs. Pool fees
-              are included in the quote.
-            </div>
-          </details>
-          <p className="note" role="status">
-            {reason ||
-              "Previewing discloses refund and destination addresses to 1Click. Only preview transparent funding."}
-          </p>
-          <button disabled={!!reason || busy} onClick={dry} className="btn">
-            <LockKeyhole size={16} />
-            Preview funding
-          </button>
-          {msg && <p>{msg}</p>}
-          {current && (
+              {s.routes.length > 0 && (
+                <details>
+                  <summary>
+                    Compare {s.routes.length}{" "}
+                    {s.routes.length === 1 ? "quote" : "quotes"}
+                  </summary>
+                  <div className="stack space alternatives">
+                    {s.routes.map((r, i) => (
+                      <div key={i}>
+                        <div className="split">
+                          <b>
+                            {r.venue} · {routeName(r, item)}
+                          </b>
+                          <strong>
+                            {amount(r.q, d)} {out}
+                          </strong>
+                        </div>
+                        <small>
+                          {r.fees.length
+                            ? r.fees.map((n) => n / 10000 + "%").join(" + ")
+                            : "0.25% per hop"}{" "}
+                          · {amount(r.impact, 2)}% impact · {r.gasUnits} gas ·{" "}
+                          {r.liquid ? "Within depth limits" : "Thin liquidity"}
+                        </small>
+                        {r.pools.map((v) => (
+                          <code key={v.address}>{v.address}</code>
+                        ))}
+                      </div>
+                    ))}
+                  </div>
+                </details>
+              )}
+              <p className="note">
+                {reasons[s.state] ||
+                  "Ranked by output, then impact and gas. Gas shown separately."}
+              </p>
+            </>
+          ) : (
             <p>
-              Signed preview · deposit {fmt(BigInt(current.amountIn), 8, 8)} ZEC
-              for {fmt(BigInt(current.net))} USDT · expires{" "}
-              {new Date(current.expires).toLocaleTimeString()}. Withdrawal fee{" "}
-              {current.withdrawFee ?? "unreported"} · refund fee{" "}
-              {current.refundFee ?? "unreported"}. No send permitted.
+              {quotes.isError
+                ? "Router unavailable."
+                : spend
+                  ? "Checking routes…"
+                  : "Enter a spend to compare quotes at one block."}
             </p>
           )}
-          <a className="btn secondary" href="/demo">
-            Try demo <ArrowRight size={17} />
+          <small>
+            At most 1% of input depth and 1.5% impact including pool fees. V3
+            depth uses active liquidity. Other venues are excluded.
+          </small>
+        </section>
+        <section className="box stack">
+          <h3>Contract & risk</h3>
+          <Contract address={target} />
+          {price && (
+            <small>
+              {price.venue} · {usd(price.liquidity)} pool liquidity ·{" "}
+              {price.source} · {new Date(price.asOf).toLocaleTimeString()}
+            </small>
+          )}
+          <p>
+            {a
+              ? item.name +
+                " · " +
+                a.decimals +
+                " decimals · block " +
+                a.metadataBlock
+              : "Contract verification pending"}
+            {a?.proxy ? " · Upgradeable proxy detected" : ""}
+          </p>
+          <small>
+            Check the issuer. Display names can be copied. A simulation cannot
+            guarantee future sales or detect every tax, rebase or upgrade.
+            Native BNB is for gas. WBNB remains wrapped.
+          </small>
+          <a className="link" href="/orders">
+            Track a transfer or view receipts →
           </a>
-          <details>
-            <summary>Remember this draft</summary>
-            <div className="stack space">
-              <p className="note">
-                Connect BSC first. Use a unique passphrase, never wallet
-                credentials. Clearing site data deletes the encrypted draft.
-              </p>
-              <input
-                type="password"
-                autoComplete="new-password"
-                placeholder="Draft passphrase"
-                aria-label="Draft passphrase"
-                value={key}
-                onChange={(e) => K(e.target.value)}
-              />
-              <div className="flex">
-                {["save", "restore", "delete"].map((k) => (
-                  <button key={k} className="link" onClick={() => vault(k)}>
-                    {k}
-                  </button>
-                ))}
-              </div>
-              <p>{notice}</p>
-            </div>
-          </details>
         </section>
       </div>
-    </main>
+      <section className="box stack ticket">
+        <div className="switch sides">
+          {(["buy", "sell"] as const).map((v) => (
+            <button
+              key={v}
+              disabled={only && v === "sell"}
+              className={v === side ? "chosen" : ""}
+              onClick={() => choose(item, v)}
+            >
+              {v === "buy"
+                ? existing
+                  ? "Buy with USDT"
+                  : "Buy with ZEC"
+                : "Sell"}
+            </button>
+          ))}
+        </div>
+        {buy && !existing && (
+          <div className="pay">
+            {field("cap", "You pay · ZEC")}
+            <small>Deposit ceiling · ZEC network fee extra</small>
+          </div>
+        )}
+        {!buy && select}
+        {buy && !existing && (
+          <div className="through">
+            <ArrowDown size={15} />
+            via BSC USDT
+          </div>
+        )}
+        {buy && select}
+        <div className="split quoteLine">
+          <span>
+            {usd(price?.usd)} · {usd(price?.liquidity)} liquidity
+          </span>
+          <small>
+            {price
+              ? price.source + " · " + new Date(price.asOf).toLocaleTimeString()
+              : "Price unavailable"}
+          </small>
+        </div>
+        {a?.proxy && <small>Proxy detected. Code may change.</small>}
+        {only && (
+          <small>
+            Funding only · keep USDT on BSC. No token approval or swap.
+          </small>
+        )}
+        {buy && !only && (
+          <button
+            className="link back"
+            onClick={() => {
+              H(!existing);
+              V(undefined);
+              R(undefined);
+              A(false);
+            }}
+          >
+            {existing ? "Use ZEC funding" : "Use existing USDT"}
+          </button>
+        )}
+        {wallet && scope && !w.hide && (
+          <small>
+            Available{" "}
+            {buy
+              ? amount(w.balances.data?.usdt)
+              : amount(asset.data?.balance ?? undefined, input)}{" "}
+            {from}
+          </small>
+        )}
+        {field(
+          "spend",
+          buy ? "Budget · USDT" : "Amount · " + from,
+          current
+            ? amount(current.net)
+            : exactInput
+              ? "Optional fixed spend"
+              : "0.00",
+        )}
+        {!only && field("minimum", "Your minimum · " + out)}
+        <div className="stack estimate">
+          <div className="split">
+            <span>Estimated net</span>
+            <strong data-testid="net">
+              {q && fresh ? amount(q, d) : "—"} {out}
+            </strong>
+          </div>
+          <div className="split">
+            <span>{only ? "Funding minimum" : "Binding minimum"}</span>
+            <em data-testid="binding">
+              {limit && fresh ? amount(limit, d) : "—"} {out}
+            </em>
+          </div>
+          {best && (
+            <>
+              <div className="split">
+                <small>
+                  {best.venue} · {routeName(best, item)}
+                </small>
+                <small>{amount(best.impact, 2)}% impact</small>
+              </div>
+              <button
+                className="link back"
+                onClick={() => {
+                  compare();
+                  requestAnimationFrame(() =>
+                    document.getElementById("comparison")?.scrollIntoView(),
+                  );
+                }}
+              >
+                Compare routes →
+              </button>
+            </>
+          )}
+        </div>
+        <p role="status" className="note">
+          {reason ||
+            (wallet
+              ? "Simulation passed. Inspect the exact call. Signing is locked."
+              : "Dry preview shares refund and destination with 1Click. Transparent funding only.")}
+        </p>
+        {s && s.state !== "eligible" && (
+          <div className="flex">
+            {refresh}
+            <a className="link" href="/portfolio">
+              Keep USDT
+            </a>
+            <button
+              className="link"
+              onClick={(e) =>
+                e.currentTarget
+                  .closest("section")
+                  ?.querySelector<HTMLButtonElement>(".selectToken")
+                  ?.click()
+              }
+            >
+              Choose another token
+            </button>
+          </div>
+        )}
+        {!only && (
+          <>
+            <div className="inputGrid">
+              {field("gas", "Gas limit · BNB")}
+              {field("slip", "Slippage · bps")}
+            </div>
+            {field("expiry", "Latest trade · local time")}
+            <div className="split">
+              <span>BNB provision</span>
+              <strong>{gas ? amount(gas) : "—"} BNB</strong>
+            </div>
+          </>
+        )}
+        {current && (
+          <div className="stack estimate">
+            <b>Signed dry preview</b>
+            <span>
+              {amount(current.amountIn, 8)} ZEC → at least {amount(current.net)}{" "}
+              USDT
+            </span>
+            <small>
+              Expected surplus {amount(BigInt(current.estimate) - spend)} USDT ·{" "}
+              {current.time ?? "Unknown"} seconds after confirmation · expires{" "}
+              {new Date(current.expires).toLocaleTimeString()}. Withdrawal fee{" "}
+              {current.withdrawFee ?? "unreported"} · refund fee{" "}
+              {current.refundFee ?? "unreported"}.
+            </small>
+            <label>
+              <input
+                type="checkbox"
+                checked={accepted}
+                disabled={!!reason}
+                onChange={(e) => A(e.target.checked)}
+              />{" "}
+              Accept {amount(spend)} USDT fixed budget
+            </label>
+            <button className="btn" disabled>
+              Confirm funding · locked
+            </button>
+          </div>
+        )}
+        <details>
+          <summary>Review route and fees</summary>
+          <div className="stack note space">
+            <Contract address={target} />
+            {!wallet && (
+              <span>
+                ZEC → USDT · 1Click transparent only. Deadline 20 minutes.
+                Wallet fee and full debit unavailable without a validated
+                deposit. Shielded funding unavailable.
+              </span>
+            )}
+            {best && (
+              <>
+                <b>{routeName(best, item)}</b>
+                <code>{best.path.join(" → ")}</code>
+                <span>Verified spender · {best.venue}</span>
+                <code>{spender(best)}</code>
+                {scope && !w.hide && (
+                  <>
+                    <span>Recipient</span>
+                    <code>{scope}</code>
+                    <span>
+                      Allowance {amount(allowance, input)} {from}.{" "}
+                      {allowance === spend
+                        ? "Exact allowance."
+                        : allowance
+                          ? "Separate zero reset before exact approval."
+                          : "Exact approval needed."}
+                    </span>
+                  </>
+                )}
+                <span>
+                  {s?.simulation
+                    ? buy
+                      ? "Buy, approval and reverse sale simulated on an RPC overlay."
+                      : "Exact sale simulated."
+                    : "No verified simulation."}{" "}
+                  Gas includes 25% headroom. Maximum swap lifetime 90 seconds.
+                </span>
+              </>
+            )}
+            <small>
+              Search and chart services see queries and contracts. The RPC sees
+              account and terms. BSC transfers, approvals and swaps are public.
+            </small>
+          </div>
+        </details>
+        <button
+          className="btn"
+          disabled={
+            busy ||
+            (quotes.isFetching && wallet) ||
+            (!!reason && !canSize) ||
+            !!current
+          }
+          onClick={wallet ? reviewWallet : previewFunding}
+        >
+          <LockKeyhole size={16} />
+          {busy
+            ? "Checking…"
+            : wallet
+              ? "Review exact call"
+              : "Preview funding"}
+        </button>
+        {msg && <p>{msg}</p>}
+        {exact && (
+          <section className="stack estimate">
+            <h3>Review {exact.action}</h3>
+            <code>{exact.call.to}</code>
+            <small>
+              0 BNB value · {exact.gas} gas · {exact.call.data.slice(0, 10)} ·
+              chain 56
+            </small>
+            <details>
+              <summary>Calldata</summary>
+              <code data-testid="calldata">{exact.call.data}</code>
+            </details>
+            <button className="btn" disabled>
+              Signing disabled
+            </button>
+          </section>
+        )}
+        <small>
+          Nothing submitted. Return to ZEC is unavailable. Keep USDT on BSC.{" "}
+          <a className="link" href="/privacy">
+            Privacy & risks
+          </a>
+        </small>
+        <a className="btn secondary" href="/demo">
+          Try demo <ArrowRight size={16} />
+        </a>
+        <details>
+          <summary>Remember this draft</summary>
+          <div className="stack space">
+            <small>
+              Connect BSC. Choose a unique passphrase of 12+ characters. Never
+              enter wallet credentials. One draft per account. Saving replaces
+              the prior draft.
+            </small>
+            <input
+              type="password"
+              aria-label="Draft passphrase"
+              placeholder="Draft passphrase"
+              autoComplete="new-password"
+              value={key}
+              onChange={(e) => K(e.target.value)}
+            />
+            <div className="flex">
+              {["save", "restore", "delete"].map((k) => (
+                <button key={k} className="link" onClick={() => vault(k)}>
+                  {k}
+                </button>
+              ))}
+            </div>
+            {notice}
+          </div>
+        </details>
+      </section>
+    </>
   );
 }

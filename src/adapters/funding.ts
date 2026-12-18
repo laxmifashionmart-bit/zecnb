@@ -84,6 +84,7 @@ export interface RequestPlan {
   recipient: Address;
   refund: string;
   amount: string;
+  exactInput?: boolean;
   cap: string;
   deadline: string;
   slip: number;
@@ -104,7 +105,7 @@ export function request(
   raw(p.cap);
   return {
     dry,
-    swapType: "EXACT_OUTPUT",
+    swapType: p.exactInput ? "EXACT_INPUT" : "EXACT_OUTPUT",
     slippageTolerance: p.slip,
     originAsset: assets.source,
     destinationAsset: assets.target,
@@ -145,8 +146,10 @@ export function matchQuote(
     !q.depositMemo &&
       !seen.has(r.signature) &&
       raw(q.amountIn) <= raw(cap) &&
-      q.amountOut === req.amount &&
-      raw(q.minAmountOut) >= raw(req.amount),
+      raw(q.amountOut) >= raw(q.minAmountOut) &&
+      (req.swapType === "EXACT_INPUT"
+        ? q.amountIn === req.amount
+        : q.amountOut === req.amount && raw(q.minAmountOut) >= raw(req.amount)),
     "Quote refused",
   );
   if (!req.dry) {
@@ -162,7 +165,9 @@ export function matchQuote(
   seen.add(r.signature);
   return {
     amountIn: q.amountIn,
-    net: q.amountOut,
+    net: q.minAmountOut,
+    estimate: q.amountOut,
+    time: q.timeEstimate ?? null,
     expires: stamp + 30000,
     deadline: end,
     refundFee: q.refundFee ?? null,
@@ -230,7 +235,20 @@ export function correlate(
     amount: raw(expected),
   };
 }
-export async function track(deposit: string, signature: string) {
+export const original = z
+  .object({
+    source: z.string().regex(/^(0x)?[a-fA-F0-9]{64}$/),
+    reference: z.string().min(1).max(150),
+    recipient: z.string().transform((s) => getAddress(s)),
+    firstBlock: z.string(),
+    spend: z.string(),
+  })
+  .strict();
+export async function track(
+  deposit: string,
+  signature: string,
+  order?: z.infer<typeof original>,
+) {
   ensure(transparent(deposit) && process.env.ONECLICK_API_KEY);
   const data = await api(
     "status?depositAddress=" + encodeURIComponent(deposit),
@@ -241,5 +259,76 @@ export async function track(deposit: string, signature: string) {
       data.quoteResponse.signature === signature &&
       data.quoteResponse.quote.depositAddress === deposit,
   );
+  if (order && data.status === "SUCCESS") {
+    const assets = await catalog();
+    const { quoteRequest: req, quote } = data.quoteResponse;
+    ensure(
+      req.originAsset === assets.source &&
+        req.destinationAsset === assets.target &&
+        req.depositType === "ORIGIN_CHAIN" &&
+        req.recipientType === "DESTINATION_CHAIN" &&
+        req.refundType === "ORIGIN_CHAIN" &&
+        transparent(req.refundTo) &&
+        !quote.depositMemo &&
+        raw(quote.minAmountOut) >= raw(order.spend),
+    );
+    const proof = correlate(
+      data,
+      order.source,
+      order.reference,
+      order.recipient,
+      data.swapDetails.amountOut,
+    );
+    const { read } = await import("./bsc");
+    const { delivery } = await import("./settlement");
+    const { delivered, wallet, covered } = await read((c) =>
+      delivery(
+        c,
+        {
+          ...order,
+          firstBlock: raw(order.firstBlock),
+          spend: raw(order.spend),
+        },
+        proof,
+        new Set(),
+        true,
+      ),
+    );
+    return {
+      providerReported: "SUCCESS",
+      verified: true,
+      delivered,
+      available: wallet.usdt,
+      covered,
+    };
+  }
   return { providerReported: statusName(data.status), verified: false };
+}
+
+export function confirmBudget(
+  plan: { spend: bigint; depositCap: bigint; expiry: bigint },
+  offer: { amountIn: string; net: string; expires: number; deadline: number },
+  wallet: { available: bigint; fee: bigint; transparent: bigint },
+  accepted: boolean,
+  now = Date.now(),
+) {
+  const amount = raw(offer.amountIn),
+    net = raw(offer.net);
+  ensure(
+    accepted &&
+      now < offer.expires &&
+      now < offer.deadline &&
+      BigInt(offer.deadline) < plan.expiry * 1000n,
+    "Review expired or not accepted",
+  );
+  ensure(
+    plan.spend > 0n &&
+      net >= plan.spend &&
+      amount <= plan.depositCap &&
+      wallet.fee > 0n &&
+      wallet.available >= amount &&
+      wallet.transparent >= amount + wallet.fee,
+    "Short delivery, unverified fee or insufficient funds",
+  );
+  return { debit: amount + wallet.fee, surplus: net - plan.spend };
 }

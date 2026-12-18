@@ -1,4 +1,6 @@
 "use client";
+import { parse } from "@/domain/amount";
+import { formatUnits } from "viem";
 import { useState } from "react";
 import { api } from "./wallets";
 import { download } from "@/storage/replay";
@@ -8,6 +10,20 @@ export function Recovery() {
     [signature, S] = useState(""),
     [state, T] = useState(""),
     [pending, P] = useState(false);
+  const [fields, F] = useState({
+    source: "",
+    reference: "",
+    recipient: "",
+    firstBlock: "",
+    spend: "",
+  });
+  const labels = {
+    source: "ZEC transaction ID",
+    reference: "1Click correlation ID",
+    recipient: "Original BSC recipient",
+    firstBlock: "BSC block before funding",
+    spend: "Fixed spend in USDT",
+  };
   async function check() {
     P(true);
     try {
@@ -19,10 +35,33 @@ export function Recovery() {
         T("Check the original transparent deposit and signed quote.");
         return;
       }
-      const data = await api<{ providerReported: string }>("funding/status", {
+      const data = await api<{
+        providerReported: string;
+        verified: boolean;
+        delivered: string;
+        available: string;
+        covered: boolean;
+      }>("funding/status", {
         deposit: address,
         signature,
+        order: Object.values(fields).some(Boolean)
+          ? { ...fields, spend: String(parse(fields.spend, 18)) }
+          : undefined,
       });
+      if (data.verified) {
+        T(
+          "Finalized BSC delivery " +
+            formatUnits(BigInt(data.delivered), 18) +
+            " USDT. Available " +
+            formatUnits(BigInt(data.available), 18) +
+            " USDT. " +
+            (data.covered
+              ? "Keep USDT or review a fresh wallet trade."
+              : "Short delivery or balance. Do not purchase.") +
+            " No purchase submitted.",
+        );
+        return;
+      }
       T(
         "Provider reported " +
           data.providerReported +
@@ -70,6 +109,29 @@ export function Recovery() {
             }}
           />
         </label>
+        <details>
+          <summary>Verify USDT arrival independently</summary>
+          <div className="stack space">
+            <small>
+              Optional. Enter all five original fields. This links public
+              transfers with the provider record. No ZEC origin attestation or
+              new deposit.
+            </small>
+            {(Object.keys(labels) as (keyof typeof labels)[]).map((k) => (
+              <label className="field" key={k}>
+                {labels[k]}
+                <input
+                  autoComplete="off"
+                  value={fields[k]}
+                  onChange={(e) => {
+                    F({ ...fields, [k]: e.target.value });
+                    T("");
+                  }}
+                />
+              </label>
+            ))}
+          </div>
+        </details>
         <button className="btn secondary" onClick={check} disabled={pending}>
           Check status
         </button>

@@ -1,4 +1,11 @@
-import { getAddress, keccak256, toHex, zeroAddress, type Address } from "viem";
+import {
+  maxUint256,
+  getAddress,
+  keccak256,
+  toHex,
+  zeroAddress,
+  type Address,
+} from "viem";
 import {
   ensure,
   json,
@@ -71,7 +78,15 @@ export function decision(
   r = 0n,
   immutable?: bigint,
 ) {
-  ensure(q > 0n && u > 0n && r >= 0n && b >= 0n && b < 10000n, "Invalid quote");
+  ensure(
+    [q, u, r, immutable ?? 0n].every((x) => x <= maxUint256) &&
+      q > 0n &&
+      u > 0n &&
+      r >= 0n &&
+      b >= 0n &&
+      b < 10000n,
+    "Invalid quote",
+  );
   const local = (q * (10000n - b) + 9999n) / 10000n;
   const min = [local, u, r].reduce((x, y) => (x > y ? x : y));
   const reason =

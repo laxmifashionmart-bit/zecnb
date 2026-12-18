@@ -1,3 +1,4 @@
+import { verifyScenario } from "../replay/markets";
 import { z } from "zod";
 import { isAddress, zeroAddress } from "viem";
 import { record, redact, marker } from "../replay/model";
@@ -29,6 +30,8 @@ export const publicReceipt = z
   .strict();
 export type Evidence = z.infer<typeof publicReceipt>;
 export function checkReplay(input: unknown) {
+  if ((input as { version?: unknown })?.version === 2)
+    return verifyScenario(input);
   const r = z
     .object({
       version: z.literal(1),

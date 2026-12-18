@@ -1,4 +1,35 @@
-# Integration record · 18 December 2026 UTC
+# Phase 2 integration record
+
+## Market discovery and identity
+
+The reviewed references are linked below. Direct import always uses BSC RPC. The server checks the chain ID, code, EIP-1967 slots, decimals (0 through 36), bounded balance calls and sanitized metadata. Missing labels have neutral fallbacks. A ticker never selects the contract. Only verified infrastructure addresses can be intermediates or spenders. Old CAKE routes and amounts remain confined to historical fixtures, old read endpoints, the legacy verifier and regression tools. Old drafts without an unambiguous contract are read-only.
+
+The market API uses [pool search](https://docs.coingecko.com/reference/search-pools), [token pools](https://docs.coingecko.com/reference/top-pools-contract-address) and [candles](https://docs.coingecko.com/reference/pool-ohlcv-contract-address). The default is the public GeckoTerminal feed. Set COINGECKO_PLAN to demo or pro and supply the matching COINGECKO_API_KEY server side to use CoinGecko. [DEX Screener](https://docs.dexscreener.com/api/reference) is the second source. Only BSC pairs enter results. Prices are indicative USD. Quote-side DEX results without a quote-side USD price remain unpriced. Sponsored metadata and remote images are ignored. Liquidity labels refer to the indexed pool and may differ from the executing pool. RPC liquidity is checked separately. A missing chart cannot veto a trade.
+
+Public feeds have their own quotas. DEX search and token pairs document 300 requests/minute. Budget around 30 requests/minute for the public GeckoTerminal feed, subject to change. Cache windows are 45–60 seconds, with page numbers 1–10 and 2 MB response caps. Input is debounced. The API permits 180 requests/minute in one process or 240 shared using UPSTASH_REDIS_REST_URL and UPSTASH_REDIS_REST_TOKEN. Vercel production requires the shared limiter. RPC reads batch up to 30 calls, time out at 9 seconds per batch and check the same block hash again. The 20-second freshness limit is separate. Use BSC_RPC_URL and BSC_FALLBACK_RPC_URL with support for historical reads, finalized headers and eth_simulateV1. A quote without a successful simulation cannot authorize execution.
+
+## Verified PancakeSwap infrastructure
+
+Deployment code hashes are pinned in src/adapters/asset.ts. Reviewed the [V2 source](https://github.com/pancakeswap/pancake-swap-periphery/blob/master/contracts/PancakeRouter.sol), [V3 addresses](https://developer.pancakeswap.finance/contracts/v3/addresses), [swap FAQ](https://docs.pancakeswap.finance/trade/trading-faq/swap-faq) and [BSC finality](https://docs.bnbchain.org/bnb-smart-chain/developers/json_rpc/bsc-api-list/).
+
+| Role | Chain 56 contract |
+|---|---|
+| Stable intermediate USDC | `0x8AC76a51cc950d9822D68b83fE1Ad97B32Cd580d` |
+| V3 factory | `0x0BFbCF9fa4f9C56B0F40a671Ad40E0805A091865` |
+| QuoterV2 | `0xB048Bbc1Ee6b733FFfCFb9e9CeF7375518e25997` |
+| Dedicated V3 SwapRouter | `0x1b81D678ffb9C0263b24A97847620C99d213eB14` |
+
+V2 checks factory, ordered reserves, fee math and getAmountsOut. Its swap uses selector 0x5c11d795 with a recipient balance-delta check. V3 verifies fee spacing, pool identity, active depth and price, quotes the packed forward path and uses deadline-bearing exactInput (0xc04b8d59). Both use exact spend, zero native value and the original recipient. No arbitrary calldata or permit targets. No Universal Router, curve-only launches, native output, unwrap or unknown intermediates. Search covers direct and single-intermediate WBNB and USDC paths. Each V3 hop tries supported tiers among 100, 500, 2500 and 10000. Ranking uses net output, impact and gas as successive criteria. An independent gas conversion feed is unavailable.
+
+A simulation seeds only the pinned USDT balance slot in a temporary overlay for pre-funding checks. The connected account is used when present. Disconnected previews use a public observer address. A reverse quote after simulated purchase is followed by actual simulated approval and sale. The engine checks input/output deltas, exact allowances and round-trip recovery of at least 97%. Token taxes and anomalous sales are unsupported. The diagnostic return leg uses a positive sentinel minimum inside the disposable simulation. A real sell plan requires a separate user floor in USDT. Wallet reviews use existing balances, repeat the checks and simulate the exact proposed call. A new route, deadline, receipt or approval never causes submission.
+
+## Zcash and provider boundary
+
+Rechecked the [Noir adapter](https://github.com/NoirWallet/zcash-wallet-adapter), [provider API](https://docs.zknoir.com/developers/provider-api/), [swap types](https://docs.near-intents.org/integration/distribution-channels/1click-api/swap-types), [signature verification](https://docs.near-intents.org/integration/distribution-channels/1click-api/verify-quote-signature) and [terms](https://docs.near-intents.org/security-compliance/terms-of-service). The public metadata probe identified native ZEC and the exact BSC USDT. No target listing is required by the funding leg. Only enable ZECNB_ALLOW_DRY after registration and approval with ONECLICK_API_KEY. Signed exact-input previews use minAmountOut as the proposed fixed budget. Exact-output previews cap amountIn. Deadlines, refund address, destination, bounds and request equality are checked. A dry quote cannot be sent. A real Noir fee needs a validated deposit address. No source debit is presented as final without a verified fee. Shielded-origin eligibility remains unresolved. No 1Click testnet is assumed. RHEA execution and USDT-to-ZEC payout and shielding remain unvalidated. No environment flag enables sends.
+
+The optional order check matches an original signature, deposit, source hash, correlation ID, BSC account, USDT amounts, finalized transaction and pre/post balances. A provider report alone cannot establish settlement. The encrypted credit journal is a guard for future authorized funding. It persists per provider reference and uses Web Locks and revision checks. It cannot coordinate independently cleared devices. Never retry an ambiguous prompt or infer an arrival from an existing balance. The current public build has no funding sender, wallet submission callback or background purchase worker.
+
+## Phase 1 historical Integration record · 18 December 2026 UTC
 
 | Service | What was checked | Boundary |
 | --- | --- | --- |

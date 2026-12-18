@@ -14,12 +14,17 @@ import {
 import { fmt } from "@/domain/amount";
 export const privacy =
   "Your ZEC can come from a shielded balance. The provider’s Zcash deposit is transparent. The swap provider can see the addresses and details it needs to route your funds. Transfers and purchases on BNB Chain are public. Timing and amounts can link them.";
-export async function api<T>(name: string, body?: unknown): Promise<T> {
+export async function api<T>(
+  name: string,
+  body?: unknown,
+  signal?: AbortSignal,
+): Promise<T> {
   const response = await fetch(
     "/api/" + name,
     body
       ? {
           method: "POST",
+          signal,
           cache: "no-store",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(body),
@@ -32,7 +37,7 @@ export async function api<T>(name: string, body?: unknown): Promise<T> {
 type Bal = {
   bnb: string;
   usdt: string;
-  cake: string;
+
   allowance: string;
   time: string;
   block: string;
@@ -144,7 +149,7 @@ export function Wallets({ w }: { w: WalletState }) {
           {balances.isError
             ? "Balance check unavailable"
             : balances.data
-              ? ["bnb", "usdt", "cake"]
+              ? ["bnb", "usdt"]
                   .map(
                     (k) =>
                       fmt(BigInt(balances.data[k as keyof Bal]), 18, 8) +

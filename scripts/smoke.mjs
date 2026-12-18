@@ -13,13 +13,13 @@ try {
     reducedMotion: "reduce",
   });
   const errors = [];
-  p.on("pageerror", (e) => errors.push(e.name));
+  p.on("pageerror", (e) => errors.push(e.message.slice(0, 350)));
   await p.goto(base + "/trade");
   await p.getByLabel("Budget · USDT").fill("67");
   await p.getByLabel("Your minimum · CAKE").fill("47");
   await p.locator(".plot canvas").first().waitFor({ timeout: 30000 });
   await p
-    .getByText(/Block [0-9]+/)
+    .getByText(/PancakeSwap · block [0-9]+/)
     .first()
     .waitFor({ timeout: 30000 });
   await p.waitForTimeout(500);
@@ -29,7 +29,7 @@ try {
   );
   console.log(
     await p
-      .getByText(/Block [0-9]+/)
+      .getByText(/PancakeSwap · block [0-9]+/)
       .first()
       .innerText(),
   );
@@ -44,11 +44,12 @@ try {
   assert(await p.evaluate(() => innerWidth >= document.body.scrollWidth));
   await p.screenshot({ path: "docs/evidence/mobile-trade.png" });
   await p.goto(base + "/markets");
+  await p.getByRole("button", { name: "Recent" }).click();
   await p.getByRole("button", { name: "Favorite CAKE" }).click();
   await p.getByRole("button", { name: "Favorites", exact: true }).click();
-  assert.equal(await p.locator("article").count(), 1);
+  assert.equal(await p.locator(".tokenRow").count(), 1);
   await p.getByRole("searchbox").fill("0xinvalid");
-  await p.getByText(/No matching/).waitFor();
+  await p.getByText(/nonzero 20-byte/).waitFor();
   console.log("Favorite and contract filter OK");
 } finally {
   await browser.close();

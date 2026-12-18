@@ -19,7 +19,7 @@ export default function Privacy() {
         ],
         [
           "Market and RPC reads",
-          "The server and RPC see the address for balance checks and spend size for quotes. The minimum stays on this device during preview. Provider previews disclose the required USDT, refund and destination addresses.",
+          "The server and RPC see the address for balance checks and spend size for quotes. Simulation sends your contract, amount, limit and BSC account (if connected) to the RPC. Search and chart providers can see queries and contracts. They never receive Zcash details. Provider previews disclose the required USDT, refund and destination addresses.",
         ],
         [
           "BNB Smart Chain",
@@ -27,7 +27,7 @@ export default function Privacy() {
         ],
         [
           "History and export",
-          "Simulation records stay in this browser. Live inputs stay in memory unless you save an encrypted plan. Clearing site data removes local records. A public evidence export can link wallets and transactions. Share only with consent.",
+          "Imports, favorites and simulation records stay in this browser. Live inputs stay in memory unless you save an encrypted plan. Clearing site data removes local records. A public evidence export can link wallets and transactions. Share only with consent.",
         ],
         [
           "Interrupted transfer",

@@ -134,24 +134,36 @@ export async function snapshot(
   );
   return { blockNumber, time: block.timestamp, gasPrice, routes, balances };
 }
-export async function balance(c: RPC, account: Address, blockNumber?: bigint) {
+export async function settlementBalance(
+  c: RPC,
+  account: Address,
+  blockNumber?: bigint,
+) {
   const p = { abi: erc20Abi, address: USDT, blockNumber };
-  const [bnb, usdt, cake, allowance] = await Promise.all([
+  const [bnb, usdt, allowance] = await Promise.all([
     c.getBalance({ address: account, blockNumber }),
     c.readContract({ ...p, functionName: "balanceOf", args: [account] }),
-    c.readContract({
-      ...p,
-      address: CAKE,
-      functionName: "balanceOf",
-      args: [account],
-    }),
     c.readContract({
       ...p,
       functionName: "allowance",
       args: [account, router],
     }),
   ]);
-  return { bnb, usdt, cake, allowance };
+  return { bnb, usdt, allowance };
+}
+// V1 regression fixtures and historical receipts only.
+export async function balance(c: RPC, account: Address, blockNumber?: bigint) {
+  const [base, cake] = await Promise.all([
+    settlementBalance(c, account, blockNumber),
+    c.readContract({
+      address: CAKE,
+      abi: erc20Abi,
+      blockNumber,
+      functionName: "balanceOf",
+      args: [account],
+    }),
+  ]);
+  return { ...base, cake };
 }
 export function fresh(t: bigint, now = seconds(Date.now())) {
   return t <= now + 3n && now - t <= 20n;

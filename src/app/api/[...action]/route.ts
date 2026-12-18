@@ -2,11 +2,18 @@ import { type NextRequest } from "next/server";
 import { z } from "zod";
 import { getAddress } from "viem";
 import { markets, candles, frame } from "@/adapters/markets";
-import { balance, read, snapshot, fresh } from "@/adapters/bsc";
-import { verifyPublic } from "@/adapters/settlement";
-import { previewEnabled, preview, track } from "@/adapters/funding";
+import { settlementBalance, read, fresh } from "@/adapters/bsc";
+import { verify } from "@/adapters/verify";
+import { receipts } from "@/domain/proof";
+import { metadata } from "@/adapters/asset";
+import { market, prepare } from "@/adapters/engine";
+import { discover, info, history } from "@/adapters/discovery";
+import { contract, v3, policy } from "@/domain/market";
+import { router, USDT } from "@/domain/registry";
+import { erc20Abi } from "viem";
+import { previewEnabled, preview, track, original } from "@/adapters/funding";
 import { ensure, json, raw } from "@/domain/amount";
-import { address, integer, publicReceipt } from "@/domain/evidence";
+import { address, integer } from "@/domain/evidence";
 import { transparent } from "@/domain/zcash";
 type Context = { params: Promise<{ action: string[] }> };
 function reply(data: unknown, status = 200, cache = false) {
@@ -119,6 +126,8 @@ export async function POST(req: NextRequest, ctx: Context) {
       "funding/prepare",
       "funding/send",
       "approve",
+      "sell",
+      "revoke",
       "purchase",
       "return",
     ].includes(path)
@@ -127,21 +136,127 @@ export async function POST(req: NextRequest, ctx: Context) {
   try {
     if (!(await permit())) return reply({}, 429);
     const data = await body(req);
-    if (path === "quote") {
-      const { spend, account } = z
-        .object({ spend: integer, account: address.optional() })
+
+    if (path === "discover") {
+      const p = z
+        .object({
+          query: z
+            .string()
+            .trim()
+            .max(64)
+            .regex(/^[^\p{C}]*$/u),
+          mode: z.enum(["new", "trending"]),
+          page: z.number().int().min(1).max(10),
+        })
         .strict()
         .parse(data);
-      const result = await read(async (c) => {
-        const s = await snapshot(
-          c,
-          raw(spend),
-          account ? getAddress(account) : undefined,
-        );
-        ensure(fresh(s.time));
-        return s;
-      });
-      return reply(result);
+      return reply(await discover(p.query, p.mode, p.page, req.signal));
+    }
+    const base = z
+      .object({ chain: z.literal(56), token: address.transform(contract) })
+      .strict();
+    const holding = base.extend({
+      account: address.transform(contract).optional(),
+    });
+    if (path === "price")
+      return reply(await info(base.parse(data).token, req.signal));
+    if (path === "history") {
+      const { token, period } = base.extend({ period: frame }).parse(data);
+      return reply(await history(token, period, req.signal));
+    }
+    if (path === "asset") {
+      const { token, account } = holding.parse(data);
+      return reply(
+        await read(async (c) => {
+          const block = await c.getBlock({ blockTag: "finalized" });
+          ensure(fresh(block.timestamp));
+          const m = await metadata(c, token, block.number, account);
+          const allowances = account
+            ? await Promise.all(
+                [router, v3].map(async (spender) => ({
+                  spender,
+                  amount: await c.readContract({
+                    abi: erc20Abi,
+                    address: token,
+                    blockNumber: block.number,
+                    functionName: "allowance",
+                    args: [account, spender],
+                  }),
+                })),
+              )
+            : [];
+          return { ...m, allowances, time: block.timestamp };
+        }),
+      );
+    }
+    if (path === "review") {
+      const p = base
+        .extend({
+          account: address.transform(contract),
+          side: z.enum(["buy", "sell"]),
+          decimals: z.number().int().min(0).max(36),
+          code: z.string().regex(/^0x[0-9a-f]{64}$/),
+          implementation: z.string().regex(/^0x[0-9a-f]{64}$/),
+          spend: integer,
+          floor: integer,
+          gasCap: integer,
+          expiry: integer,
+          slip: z.number().int().min(0).max(500),
+        })
+        .parse(data);
+      return reply(
+        await read((c) =>
+          prepare(
+            c,
+            {
+              version: 2,
+              chain: 56,
+              side: p.side,
+              target: p.token,
+              account: p.account,
+              policy,
+              source: "wallet",
+              settlement: USDT,
+              decimals: p.decimals,
+              code: p.code as `0x${string}`,
+              implementation: p.implementation as `0x${string}`,
+              spend: raw(p.spend),
+              floor: raw(p.floor),
+              slip: BigInt(p.slip),
+              expiry: raw(p.expiry),
+              depositCap: 0n,
+              gasCap: raw(p.gasCap),
+            },
+            p.account,
+          ),
+        ),
+      );
+    }
+    if (path === "quote") {
+      const p = holding
+        .extend({
+          side: z.enum(["buy", "sell"]),
+          spend: integer,
+          floor: integer.optional(),
+          slip: z.number().int().min(0).max(500),
+          existing: z.boolean().optional(),
+        })
+        .parse(data);
+      return reply(
+        await read(async (c) => {
+          const s = await market(c, {
+            target: p.token,
+            account: p.account,
+            side: p.side,
+            spend: raw(p.spend),
+            floor: p.floor ? raw(p.floor) : 1n,
+            slip: BigInt(p.slip),
+            existing: p.existing,
+          });
+          ensure(fresh(s.time));
+          return s;
+        }),
+      );
     }
     if (path === "balances") {
       const { account } = z.object({ account: address }).strict().parse(data);
@@ -150,7 +265,7 @@ export async function POST(req: NextRequest, ctx: Context) {
           const block = await c.getBlock({ blockTag: "finalized" });
           ensure((await c.getChainId()) === 56 && fresh(block.timestamp));
           return {
-            ...(await balance(c, getAddress(account), block.number)),
+            ...(await settlementBalance(c, getAddress(account), block.number)),
             time: block.timestamp,
             block: block.number,
           };
@@ -158,8 +273,8 @@ export async function POST(req: NextRequest, ctx: Context) {
       );
     }
     if (path === "verify") {
-      const e = publicReceipt.parse(data);
-      return reply({ result: await read((c) => verifyPublic(c, e)) });
+      const e = receipts.parse(data);
+      return reply({ result: await read((c) => verify(c, e)) });
     }
     if (path === "funding/preview") {
       if (!previewEnabled())
@@ -169,6 +284,7 @@ export async function POST(req: NextRequest, ctx: Context) {
           recipient: address,
           refund: z.string().refine(transparent),
           amount: integer,
+          exactInput: z.boolean().optional(),
           cap: integer,
           deadline: z.iso.datetime(),
           slip: z.number().int().min(0).max(500),
@@ -182,10 +298,11 @@ export async function POST(req: NextRequest, ctx: Context) {
         .object({
           deposit: z.string().refine(transparent),
           signature: z.string().min(60).max(150),
+          order: original.optional(),
         })
         .strict()
         .parse(data);
-      return reply(await track(p.deposit, p.signature));
+      return reply(await track(p.deposit, p.signature, p.order));
     }
     return reply({}, 404);
   } catch (e) {

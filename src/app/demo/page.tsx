@@ -1,4 +1,5 @@
 "use client";
+import { MarketDemo } from "@/components/market-demo";
 import { useState, useEffect, useCallback, useRef } from "react";
 import {
   CheckCircle2,
@@ -77,6 +78,29 @@ const labels: Record<string, [string, string]> = {
   ],
 };
 export default function Demo() {
+  const [markets, show] = useState(false);
+  useEffect(() => {
+    show(location.hash === "#markets");
+  }, []);
+  if (markets)
+    return (
+      <MarketDemo
+        close={() => {
+          history.replaceState(null, "", "/demo");
+          show(false);
+        }}
+      />
+    );
+  return (
+    <Classic
+      open={() => {
+        history.replaceState(null, "", "/demo#markets");
+        show(true);
+      }}
+    />
+  );
+}
+function Classic({ open }: { open: () => void }) {
   const [r, set] = useState<RecordData>(),
     [play, P] = useState(true),
     [err, E] = useState(""),
@@ -192,6 +216,9 @@ export default function Demo() {
     <main className="wrap page" style={{ maxWidth: 1050 }}>
       <div className="title row spread">
         <h1>Trade replay</h1>
+        <button className="link" onClick={open}>
+          More token scenarios →
+        </button>
         <div className="flex">
           <select
             aria-label="Scenario"

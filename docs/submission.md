@@ -1,8 +1,16 @@
+# Phase 2 judge walkthrough
+
+Open /trade with no wallet. Paste the DOGE contract from the [probe table](phase-2.md). Read the full checksum and eight-decimal precision. Import, enter 25 USDT and compare the available paths. Market results change. Raise the floor above the estimate to see the refusal before funding. Choose USDT to show the no-swap branch.
+
+For the decisive test, run `pnpm build` then `pnpm test:browser-fork`. The harness uses a loopback fork and disposable accounts. Follow the two IRIS deployments, empty indexers, production import, exact approvals and router calls, saved evidence, reload and sales. All local balances are synthetic. No native ZEC moved. The last price move demonstrates on-chain protection after a quote.
+
+For an offline demo, open /demo#markets, try Unlisted token, Funding only, Price drop, Unavailable market and Sell holding. Export a simulated receipt and load it on /verify. The classic scenarios and the original walkthrough remain available below.
+
 # Draft submission · ZECNB
 
 **Fund with ZEC. Trade on BNB Chain.**
 
-Zcash holders face a timing problem. A BNB Chain purchase can become unacceptable while ZEC funding settles. ZECNB records the least CAKE the user wants and checks again after USDT arrives. If the market falls short, the wallet keeps the delivered USDT. The terminal shows a public BSC route, an isolated replay of both outcomes, and a locally tested router minimum. Native funding still needs permission and live evidence.
+Zcash holders face a timing problem. A BNB Chain purchase can become unacceptable while ZEC funding settles. ZECNB records the minimum token output the user wants and checks again after USDT arrives. If the market falls short, the wallet keeps the delivered USDT. The terminal shows a public BSC route, an isolated replay of both outcomes, and a locally tested router minimum. Native funding still needs permission and live evidence.
 
 ## X draft
 

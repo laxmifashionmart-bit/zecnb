@@ -1,3 +1,4 @@
+import { type Address } from "viem";
 import { z } from "zod";
 import { CAKE, USDT, WBNB, assets } from "../domain/registry";
 import { ensure } from "../domain/amount";
@@ -15,16 +16,44 @@ const base = paid
     (plan === "pro" ? "pro-" : "") +
     "api.coingecko.com/api/v3/onchain"
   : "https://api.geckoterminal.com/api/v2";
-const source = paid ? "CoinGecko" : "GeckoTerminal";
+export const source = paid ? "CoinGecko" : "GeckoTerminal";
+export async function bounded(res: Response) {
+  ensure(
+    res.ok &&
+      res.body &&
+      Number(res.headers.get("content-length") || 0) < 2000000,
+    "Market feed unavailable",
+  );
+  const reader = res.body.getReader(),
+    decoder = new TextDecoder();
+  let text = "",
+    size = 0;
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.length;
+    if (size > 2000000) {
+      await reader.cancel();
+      throw Error("Oversized response");
+    }
+    text += decoder.decode(value, { stream: true });
+  }
+  return JSON.parse(text + decoder.decode());
+}
 async function get(path: string) {
-  const res = await fetch(base + "/networks/bsc/pools/" + path, {
+  return feed("/networks/bsc/pools/" + path);
+}
+export async function feed(path: string, signal?: AbortSignal) {
+  const res = await fetch(base + path, {
     headers: paid ? { ["x-cg-" + plan + "-api-key"]: key! } : {},
-    signal: AbortSignal.timeout(6500),
+    signal: signal
+      ? AbortSignal.any([signal, AbortSignal.timeout(6500)])
+      : AbortSignal.timeout(6500),
     redirect: "error",
     next: { revalidate: 60 },
   });
   ensure(res.ok, "Market feed unavailable");
-  return res.json();
+  return bounded(res);
 }
 const num = z.coerce.number().finite();
 const candle = z.tuple([
@@ -32,7 +61,11 @@ const candle = z.tuple([
   ...([0, 1, 2, 3] as const).map(() => z.number().positive()),
   z.number().nonnegative(),
 ]);
-export function normalize(data: unknown, period: keyof typeof frames) {
+export function normalize(
+  data: unknown,
+  period: keyof typeof frames,
+  pair: Address[] = [CAKE, USDT],
+) {
   const v = z
     .object({
       data: z.object({
@@ -45,8 +78,8 @@ export function normalize(data: unknown, period: keyof typeof frames) {
     })
     .parse(data);
   ensure(
-    v.meta.base.address.toLowerCase() === CAKE.toLowerCase() &&
-      v.meta.quote.address.toLowerCase() === USDT.toLowerCase(),
+    v.meta.base.address.toLowerCase() === pair[0].toLowerCase() &&
+      v.meta.quote.address.toLowerCase() === pair[1].toLowerCase(),
     "Wrong quote currency",
   );
   const rows = new Map<

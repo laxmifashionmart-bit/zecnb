@@ -2,7 +2,7 @@
 
 Fund with ZEC. Trade on BNB Chain.
 
-ZECNB lets a Zcash holder choose a minimum CAKE purchase before funding a fixed USDT budget. Conversion into USDT is separate. If a fresh price fails the floor, the purchase is skipped. There is no automatic trade, guaranteed fill or automatic conversion back to ZEC.
+Search for a BNB Chain market or paste a BEP-20 contract. Choose a ZEC deposit ceiling or fixed USDT budget and set a minimum in the asset’s own units. The terminal also quotes sales to BSC USDT with a separate USDT floor. Conversion into USDT is separate. If a fresh price fails the floor, the purchase is skipped. There is no automatic trade, guaranteed fill or automatic conversion back to ZEC.
 
 This release combines a wallet-free simulation, a read-only terminal, verification tools and isolated EVM tests. Mainnet sending, approvals, swaps, returns and shielding are disabled in code.
 
@@ -25,6 +25,14 @@ After installation the one-command replay is `pnpm dev`, then open [localhost:30
 
 [Mobile refusal](docs/evidence/mobile-Market-drops.png) · [Terminal](docs/evidence/desktop-trade.png) · [Captioned walkthrough](docs/evidence/walkthrough.mp4)
 
+## Trading by contract
+
+1. Start at [Trade](http://localhost:3000/trade). Select the receiving token and paste a BSC address. Compare the full checksum with a trusted issuer. Inspect the decimals and proxy warning. Importing only selects and remembers a contract. Try [DOGE on BSC](http://localhost:3000/trade?chain=56&token=0xbA2aE424d960c26247Dd6c32edC70B295c744C43) for a non-18-decimal example.
+2. For wallet-free pricing, enter a fixed USDT budget and minimum. Expand the route comparison. A ZEC-sized preview requires provider credentials, the two wallets and an explicit dry request. Holders can choose **Use existing USDT** or **Sell**. Reviewing a wallet transaction requires an eligible route, sufficient balances, gas and expiry. Review never sends a transaction.
+3. [Portfolio](http://localhost:3000/portfolio) reads imported balances and router allowances. [Verify](http://localhost:3000/verify) checks opt-in public evidence and can save a copy in Orders. Recheck local copies independently. [Market replay](http://localhost:3000/demo#markets) works offline from providers, including an unlisted token, a failed floor and USDT-only funding.
+
+[Phase 2 report and evidence](docs/phase-2.md) · [Probe records](docs/evidence/phase2-markets.jsonl)
+
 ## Architecture
 
 | Location | Responsibility |
@@ -36,7 +44,7 @@ After installation the one-command replay is `pnpm dev`, then open [localhost:30
 | tests and scripts | Unit, browser, local EVM and pinned fork checks, doctor, verifier and captioned video |
 | brand-kit and public | Original ZECNB assets and the navigation, favicon and wave assets used by the app |
 
-Trade data comes from live BSC and GeckoTerminal where reachable. The indicative chart never sets transaction outputs. All human amounts are parsed to integers for decisions. The required minimum is the greatest of the accepted floor, route floor and the freshly quoted quantity reduced by slippage with upward rounding. Fee and gas currencies stay separate. Minimum and target stay local for public market reads. Quote refresh never initiates a wallet action.
+Trade data comes from BSC RPC. CoinGecko or GeckoTerminal and DEX Screener provide discovery data where reachable. The indicative chart never sets transaction outputs. All human amounts are parsed to integers for decisions. The required minimum is the greatest of the accepted floor, route floor and the freshly quoted quantity reduced by slippage with upward rounding. Fee and gas currencies stay separate. Minimum and target stay local for public market reads. Quote refresh never initiates a wallet action.
 
 ## Commands
 
@@ -49,6 +57,9 @@ pnpm test:evm
 pnpm test:fork
 pnpm build
 pnpm run scan
+pnpm probe:markets
+pnpm test:any-fork
+pnpm test:browser-fork
 pnpm exec playwright install --with-deps chromium webkit
 pnpm test:e2e
 pnpm verify:receipt docs/evidence/refusal.json
@@ -65,7 +76,7 @@ Create a fresh **read-only** Node 24 deployment only with authorization. Use the
 - Keep all ZECNB flags false. The example execution flags are reserved and do not enable a sender. ZECNB_ALLOW_DRY enables only a transparent, signed dry quote when a developer API key and approved inputs are available. Clear the legal and registration conditions first.
 - BSC_RPC_URL and BSC_FALLBACK_RPC_URL default to public endpoints. BSC_FORK_* belong only in the test environment. Optional COINGECKO_PLAN takes demo or pro with a matching server-only key. Without a key the public GeckoTerminal feed is used.
 - Set UPSTASH_REDIS_REST_URL and UPSTASH_REDIS_REST_TOKEN for every multi-instance deployment. Production Vercel API checks fail closed if missing. Single-instance checks use an in-process limit. Configure edge abuse controls, HTTPS, and log redaction. Disable request-body logging and analytics. The proxy issues nonce-based CSP.
-- Check /api/health for read-only status, /demo offline from upstream services, /trade with a fresh V2 quote, /markets, /orders, /privacy and /verify. Confirm funding/prepare rejects requests even when override flags are supplied. Check wallet compatibility with a dedicated account before any public announcement.
+- Check /api/health for read-only status, /demo offline from upstream services, /trade with a fresh V2 or V3 quote, /markets, /orders, /privacy and /verify. Confirm funding/prepare rejects requests even when override flags are supplied. Check wallet compatibility with a dedicated account before any public announcement.
 - On regression disable dry previews and restore the previous read-only artifact and its environment. Keep the journal readable. Do not clear user storage or retry operations. No deployment or external account creation is part of this checkout.
 
 [Build status](BUILD_STATUS.md) · [Integrations](docs/integrations.md) · [Privacy and safety](docs/privacy-and-safety.md) · [Verification](docs/verification.md) · [Submission draft](docs/submission.md)

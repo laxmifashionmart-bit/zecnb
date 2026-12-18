@@ -1,18 +1,19 @@
+import { receipts } from "../src/domain/proof";
 import { readFileSync, statSync } from "node:fs";
-import { checkReplay, publicReceipt } from "../src/domain/evidence";
+import { checkReplay } from "../src/domain/evidence";
 import { read } from "../src/adapters/bsc";
-import { verifyPublic } from "../src/adapters/settlement";
-async function verify() {
+import { verify } from "../src/adapters/verify";
+async function main() {
   const path = process.argv[2];
   if (!path || statSync(path).size > 16384) throw Error();
   const obj = JSON.parse(readFileSync(path, "utf8"));
   console.log(
     obj.mode === "public-bsc"
-      ? await read((c) => verifyPublic(c, publicReceipt.parse(obj)))
+      ? await read((c) => verify(c, receipts.parse(obj)))
       : checkReplay(obj),
   );
 }
-verify().catch(() => {
+main().catch(() => {
   console.error(
     "Cannot confirm receipt. Check the file, RPC, finality and token flows.",
   );

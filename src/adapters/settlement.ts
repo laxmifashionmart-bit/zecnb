@@ -11,7 +11,7 @@ import {
 import { USDT, CAKE, router, abi, paths } from "../domain/registry";
 import { ensure, raw } from "../domain/amount";
 import { type Evidence } from "../domain/evidence";
-import { type RPC, balance } from "./bsc";
+import { type RPC, balance, settlementBalance } from "./bsc";
 export function flows(logs: Log[], asset: Address, owner: Address) {
   const seen = new Set<string>();
   let incoming = 0n,
@@ -85,6 +85,7 @@ export async function delivery(
   },
   proof: DeliveryProof,
   used: Set<string>,
+  confirmDelta = false,
 ) {
   ensure(
     proof.source === expected.source &&
@@ -107,10 +108,27 @@ export async function delivery(
     );
     const f = flows(r.logs, USDT, proof.recipient);
     ensure(f.count === 1 && f.outgoing === 0n, "Ambiguous credit");
+    if (confirmDelta) {
+      const { codeAt } = await import("./asset");
+      const usdt = (blockNumber: bigint) =>
+        c.readContract({
+          address: USDT,
+          abi: erc20Abi,
+          functionName: "balanceOf",
+          args: [proof.recipient],
+          blockNumber,
+        });
+      const [pre, post] = await Promise.all([
+        usdt(r.blockNumber - 1n),
+        usdt(r.blockNumber),
+        codeAt(c, USDT, r.blockNumber),
+      ]);
+      ensure(post - pre === f.incoming, "Ambiguous delivery balance change");
+    }
     delivered += f.incoming;
   }
   ensure(delivered === proof.amount, "Provider mismatch");
-  const wallet = await balance(c, expected.recipient);
+  const wallet = await settlementBalance(c, expected.recipient);
   ids.forEach((h) => used.add(h));
   return {
     delivered,

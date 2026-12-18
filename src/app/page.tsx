@@ -117,7 +117,7 @@ const steps = [
   [
     SlidersHorizontal,
     "Set your minimum",
-    "Choose a USDT budget and the least CAKE you’ll accept.",
+    "Choose a BNB Chain token and the least you’ll accept.",
   ],
   [
     Wallet,
@@ -194,7 +194,7 @@ export default function Home() {
         {[
           [
             "Is my exchange rate locked?",
-            "No. The minimum applies to your CAKE purchase only. The ZEC conversion is separate.",
+            "No. The minimum applies to your token purchase only. The ZEC conversion is separate.",
           ],
           [
             "What if the market moves?",

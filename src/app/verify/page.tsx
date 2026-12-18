@@ -1,11 +1,15 @@
 "use client";
+import { TradeReceipt } from "@/components/trade-receipt";
+import { receipts } from "@/domain/proof";
 import { download } from "@/storage/replay";
-import { useState } from "react";
-import { checkReplay, publicReceipt, type Evidence } from "@/domain/evidence";
+import { useState, useRef } from "react";
+import { checkReplay } from "@/domain/evidence";
 export default function Verify() {
   const [msg, M] = useState(""),
-    [live, L] = useState<Evidence>();
+    [live, L] = useState<typeof receipts._output>();
+  const version = useRef(0);
   async function check() {
+    const current = ++version.current;
     try {
       M("Checking canonical BSC receipts…");
       const r = await fetch("/api/verify", {
@@ -14,8 +18,10 @@ export default function Verify() {
         body: JSON.stringify(live),
       });
       if (!r.ok) throw Error();
-      M((await r.json()).result);
+      const result = await r.json();
+      if (version.current === current) M(result.result);
     } catch {
+      if (version.current !== current) return;
       M(
         "Could not confirm the evidence. Check finality, amounts and RPC availability.",
       );
@@ -36,15 +42,18 @@ export default function Verify() {
             accept=".json,application/json"
             onChange={async (e) => {
               const file = e.target.files?.[0];
+              const current = ++version.current;
               L(undefined);
               M("");
               try {
                 if (!file || file.size > 16384) throw Error();
                 const data = JSON.parse(await file.text());
-                if (data.mode === "public-bsc") L(publicReceipt.parse(data));
+                if (current !== version.current) return;
+                if (data.mode === "public-bsc") L(receipts.parse(data));
                 else M(checkReplay(data));
               } catch {
-                M("Invalid, incomplete or altered receipt.");
+                if (current === version.current)
+                  M("Invalid, incomplete or altered receipt.");
               }
             }}
           />
@@ -62,9 +71,12 @@ export default function Verify() {
           </>
         )}
         <div role="status">{msg}</div>
+        {live?.version === 2 && msg.startsWith("Finalized") && (
+          <TradeReceipt p={live} />
+        )}
         {live && msg.startsWith("Finalized") && (
           <a className="link" href={"https://bscscan.com/tx/" + live.purchase}>
-            Open purchase on BscScan
+            Open transaction on BscScan
           </a>
         )}
         {live && msg.startsWith("Finalized") && (

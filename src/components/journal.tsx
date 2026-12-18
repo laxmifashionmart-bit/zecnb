@@ -1,4 +1,5 @@
 "use client";
+import { SavedReceipts } from "./trade-receipt";
 import { Recovery } from "./recovery";
 import { useEffect, useState } from "react";
 import { history, remove, save } from "@/storage/replay";
@@ -16,6 +17,7 @@ export function Journal({ id }: { id?: string }) {
   return (
     <main className="page wrap narrow stack">
       <h1>Local orders</h1>
+      {!id && <SavedReceipts />}
       <p>
         {marker}. Only this browser can see its replays. Clearing site data
         removes them.

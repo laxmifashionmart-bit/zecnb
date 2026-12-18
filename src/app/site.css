@@ -1207,3 +1207,310 @@ dialog::backdrop {
 .waves {
   mask-image: linear-gradient(transparent, #000 32%, #000 80%, transparent);
 }
+
+/* Contract selection and trade review */
+.drawer {
+  position: fixed;
+  inset: 0 0 0 auto;
+  margin: 0;
+  height: 100dvh;
+  max-height: 100dvh;
+  width: 495px;
+  max-width: 100vw;
+  padding: 30px;
+  border-radius: 22px 0 0 22px;
+  overscroll-behavior: contain;
+  color: var(--white);
+  background: var(--card);
+}
+.drawer::backdrop {
+  backdrop-filter: blur(5px);
+  background: #020304b8;
+}
+body:has(.drawer[open]) {
+  overflow: hidden;
+}
+.drawer button,
+.tokenSearch button,
+.selectBlock button,
+.tokenRow button {
+  min-height: 40px;
+}
+.searchBar,
+.selectToken,
+.pay,
+.estimate,
+.warning,
+.winner {
+  padding: 14px;
+  background: #0b0d10;
+  border: 1px solid var(--edge);
+  border-radius: 13px;
+}
+.searchBar,
+.selectToken,
+.tokenRow,
+.choose,
+.contract,
+.switch,
+.through {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.searchBar {
+  padding: 5px 14px;
+  color: var(--muted);
+}
+.searchBar:focus-within,
+.pay:focus-within {
+  border-color: var(--gold);
+}
+.searchBar input,
+.pay input {
+  border: none;
+  background: none;
+  flex: 1;
+  padding: 11px 0;
+  font-size: 16px;
+  min-width: 0;
+  color: var(--white);
+}
+.searchBar input:focus,
+.pay input:focus {
+  outline: none;
+}
+.selectToken {
+  flex: 1;
+  max-width: 100%;
+  font-size: 16px;
+  padding: 12px;
+}
+.selectToken svg:last-child {
+  margin-left: auto;
+  color: var(--gold);
+}
+.selectToken small,
+.tokenRow code,
+.contract {
+  font: 12px var(--mono);
+  color: #b3b9c4;
+}
+.contract {
+  justify-content: space-between;
+  overflow-wrap: anywhere;
+}
+.contract button,
+.searchBar button,
+.tokenRow button:not(.choose) {
+  flex-shrink: 0;
+  width: 28px;
+}
+.contract a {
+  min-width: 0;
+}
+.tokenSearch,
+.drawer,
+.ticket,
+.center,
+.tokenRow,
+.estimate,
+.winner,
+.holding {
+  overflow-wrap: anywhere;
+}
+.switch {
+  background: #080a0d;
+  border-radius: 10px;
+  padding: 4px;
+  gap: 2px;
+}
+.switch button {
+  flex: 1;
+  border-radius: 8px;
+  font-size: 13px;
+  min-height: 38px;
+  color: #b4bac4;
+}
+.switch .chosen {
+  background: #24272c;
+  color: var(--white);
+  box-shadow: 0 1px 5px #0003;
+}
+.sides .chosen {
+  color: var(--gold);
+  background: #ffca321c;
+}
+.sides button {
+  font-size: 15px;
+}
+.tokenRow {
+  border-top: 1px solid var(--edge);
+  padding: 13px 0;
+  gap: 7px;
+}
+.choose {
+  text-align: left;
+  flex: 1;
+  font-size: 16px;
+}
+.choose span {
+  min-width: 0;
+}
+.choose:hover,
+.choose:hover code,
+.selectToken:hover {
+  color: var(--gold);
+}
+.choose small,
+.choose code {
+  display: block;
+  font-size: 12px;
+  font-weight: 400;
+  margin-top: 3px;
+}
+.choose .right {
+  display: block;
+  text-align: right;
+  margin-left: auto;
+  font: 14px var(--mono);
+  flex-shrink: 0;
+}
+.back {
+  align-self: flex-start;
+}
+.monogram {
+  display: inline-grid;
+  place-items: center;
+  flex: 0 0 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: linear-gradient(145deg, #393f4e, #1b1f27);
+  border: 1px solid #535966;
+  color: #f6f6f0;
+  font: 16px var(--mono);
+}
+.warning,
+.winner {
+  background: #ffca320b;
+  color: #f2d893;
+  border-color: #ffca3230;
+  font-size: 14px;
+}
+.mini .tokenRow {
+  padding: 9px 0;
+}
+.mini .choose {
+  font-size: 14px;
+  gap: 7px;
+}
+.mini .choose code {
+  font-size: 11px;
+}
+.mini.stack,
+.selectBlock,
+.estimate {
+  gap: 6px;
+}
+.pay {
+  padding: 12px 16px;
+}
+.pay input {
+  font-size: 27px;
+  color: var(--gold);
+  padding: 0;
+}
+.pay small,
+.through,
+.quoteLine {
+  font-size: 12px;
+  color: var(--muted);
+}
+.through {
+  margin: -6px 0 -4px 12px;
+}
+.through svg,
+.estimate em {
+  color: var(--gold);
+}
+.estimate em {
+  font: 14px var(--mono);
+}
+.alternatives code {
+  display: block;
+  font-size: 12px;
+  color: var(--muted);
+}
+.estimate .split,
+.quoteLine {
+  gap: 4px;
+}
+.estimate .split strong,
+.estimate em {
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+@media (min-width: 1171px) {
+  .workspace {
+    grid-template-columns: minmax(210px, 16%) minmax(0, 1fr) minmax(380px, 29%);
+  }
+}
+@media (max-width: 810px) {
+  .drawer {
+    inset: auto 0 0;
+    width: 100%;
+    padding: 20px 16px max(22px, env(safe-area-inset-bottom));
+    height: 87dvh;
+    border-radius: 20px 20px 0 0;
+  }
+  .drawer .box {
+    padding: 16px;
+  }
+  .selectToken {
+    padding: 10px;
+    gap: 7px;
+  }
+  .tokenRow {
+    gap: 5px;
+  }
+  .switch button {
+    font-size: 12px;
+  }
+  .sides button {
+    font-size: 15px;
+  }
+  .tokenSearch .choose .right {
+    font-size: 12px;
+    flex-shrink: 1;
+  }
+  .terminal .ticket {
+    gap: 11px;
+  }
+  .terminal .ticket > .btn:not(.secondary) {
+    position: static;
+  }
+  .contract {
+    font-size: 11px;
+  }
+  .selectToken small {
+    font-size: 11px;
+  }
+}
+[role="status"],
+.holding,
+.holding strong,
+.holding button,
+.ticket strong {
+  overflow-wrap: anywhere;
+  min-width: 0;
+  white-space: normal;
+}
+.holding .btn {
+  height: auto;
+  min-height: 48px;
+  padding: 10px 15px;
+}
+.history:has(.loader) .plot {
+  height: 160px;
+}
