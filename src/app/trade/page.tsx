@@ -969,7 +969,7 @@ function Terminal({
           </a>
         </small>
         <a className="link" href="/fund">
-          Fund with native ZEC · private pilot ↗
+          Fund with native ZEC on mainnet ↗
         </a>
         <a className="link" href="/testnet">
           Trade with testnet funds ↗

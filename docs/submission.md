@@ -1,6 +1,6 @@
 # Bringing ZEC to BNB Chain
 
-ZECNB lets Zcash holders fund their own BNB Smart Chain wallet with native ZEC from Noir. The new [owner pilot](https://zecnb.vercel.app/fund) uses 1Click to deliver USDT on chain 56, checks a user-defined minimum and verifies finalized token transfers. This brings ZEC holders into BSC payments and markets while keeping the spending decision in their hands.
+ZECNB lets Zcash holders fund their own BNB Smart Chain wallet with native ZEC from Noir. The new [mainnet funding page](https://zecnb.vercel.app/fund) uses 1Click to deliver USDT on chain 56, checks a user-defined minimum and verifies finalized token transfers. This brings ZEC holders into BSC payments and markets while keeping the spending decision in their hands.
 
 Run `pnpm exec tsx scripts/zec-quote.ts` for a live signed quote without a wallet. Follow the [reproduction and verification guide](mainnet.md). A funded test and consented transaction hashes are still pending. The public market walkthrough below demonstrates separate trading functionality.
 
@@ -16,7 +16,7 @@ For an offline demo, open /demo#markets, try Unlisted token, Funding only, Price
 
 **Fund with ZEC. Trade on BNB Chain.**
 
-Zcash holders face a timing problem. A BNB Chain purchase can become unacceptable while ZEC funding settles. ZECNB records the minimum token output the user wants and checks again after USDT arrives. If the market falls short, the wallet keeps the delivered USDT. The terminal shows a public BSC route, an isolated replay of both outcomes, and a locally tested router minimum. Native funding is restricted to the operator pilot pending live evidence.
+Zcash holders face a timing problem. A BNB Chain purchase can become unacceptable while ZEC funding settles. ZECNB records the minimum token output the user wants and checks again after USDT arrives. If the market falls short, the wallet keeps the delivered USDT. The terminal shows a public BSC route, an isolated replay of both outcomes, and a locally tested router minimum. Eligible users can fund their own wallets on /fund. A funded run is still needed for settlement evidence.
 
 ## X draft
 

@@ -13,7 +13,7 @@ import {
 } from "@/adapters/wallet";
 import { fmt } from "@/domain/amount";
 export const privacy =
-  "Your ZEC can come from a shielded balance. The provider’s Zcash deposit is transparent. The swap provider can see the addresses and details it needs to route your funds. Transfers and purchases on BNB Chain are public. Timing and amounts can link them.";
+  "Mainnet funding requires transparent ZEC in Noir. The deposit and refund addresses are public. The swap provider can see the addresses and details it needs to route your funds. Transfers and purchases on BNB Chain are public. Timing and amounts can link them.";
 export async function api<T>(
   name: string,
   body?: unknown,

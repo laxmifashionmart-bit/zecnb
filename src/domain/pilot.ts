@@ -42,14 +42,20 @@ export type PilotTerms = z.infer<typeof pilotTerms>;
 export const authSchema = z
   .object({
     terms: pilotTerms,
-    invitation: z
-      .string()
-      .regex(/^[A-Za-z0-9+/]{86}==$/)
-      .optional(),
     signature: z.string().regex(/^0x[a-fA-F0-9]{130}$/),
   })
   .strict();
 export type Auth = z.infer<typeof authSchema>;
+// Older encrypted receipts included an access signature. Discard it on
+// recovery. Only the original wallet signature can authorize status reads.
+export const historyAuth = authSchema
+  .extend({
+    invitation: z
+      .string()
+      .regex(/^[A-Za-z0-9+/]{86}==$/)
+      .optional(),
+  })
+  .transform(({ terms, signature }) => ({ terms, signature }));
 export const ticketSchema = z
   .object({
     deposit: z.string().refine(transparent),
@@ -65,16 +71,18 @@ export const ticketSchema = z
 export type Ticket = z.infer<typeof ticketSchema>;
 export const savedSchema = z
   .object({
-    auth: authSchema,
+    auth: historyAuth,
     ticket: ticketSchema,
     fee: units,
     source: sourceId.optional(),
   })
   .strict();
 export type Saved = z.infer<typeof savedSchema>;
-export function pilotMessage(t: PilotTerms, origin: string) {
+export function pilotMessage(t: PilotTerms, origin: string, legacy = false) {
   return [
-    "ZECNB | Private mainnet funding test",
+    legacy
+      ? "ZECNB | Private mainnet funding test"
+      : "ZECNB | Mainnet wallet funding",
     origin,
     "Verify control of my BNB Chain wallet for a 1Click quote and tracking only.",
     "No token approval, withdrawal or BSC transaction.",
@@ -84,7 +92,9 @@ export function pilotMessage(t: PilotTerms, origin: string) {
     "Network fee cap (ZEC): " + formatUnits(raw(t.feeCap), 8),
     "Minimum USDT: " + formatUnits(raw(t.floor), 18),
     "Refund address digest: " + keccak256(toHex(t.refund)),
-    "I accept the disclosed public transfer risks and provider terms.",
+    legacy
+      ? "I accept the disclosed public transfer risks and provider terms."
+      : "I control both wallets and accept the mainnet terms, eligibility rules and risks of public transfers.",
     "Quote access until: " + new Date(t.issued + 600000).toISOString(),
     "ID: " + t.nonce,
   ].join("\n");

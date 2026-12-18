@@ -13,10 +13,12 @@ import {
   pilotRequest,
   verifyPilotQuote,
   pilotEnabled,
+  payload,
   bindStatus,
 } from "../../src/adapters/pilot";
 import {
   pilotTerms,
+  historyAuth,
   pilotMessage,
   checkCost,
   checkTicket,
@@ -76,8 +78,13 @@ const t = pilotTerms.parse({
 const assets = { source: "source", target: "target", cake: false };
 const source = "b".repeat(64),
   dest = "0x" + "a".repeat(64);
-function signed(dry: boolean, requestChanges = {}, quoteChanges = {}) {
-  const req = { ...pilotRequest(t, assets, dry), ...requestChanges };
+function signed(
+  dry: boolean,
+  requestChanges = {},
+  quoteChanges = {},
+  plan = t,
+) {
+  const req = { ...pilotRequest(plan, assets, dry), ...requestChanges };
   const r = {
     correlationId: "synthetic",
     quoteRequest: req,
@@ -98,10 +105,9 @@ function signed(dry: boolean, requestChanges = {}, quoteChanges = {}) {
   };
 }
 async function auth() {
-  vi.stubEnv("ZECNB_PILOT_RECIPIENT", owner.address);
   vi.stubEnv("ONECLICK_API_KEY", "test-only");
   vi.stubEnv("APP_ORIGIN", origin);
-  vi.stubEnv("ZECNB_ENABLE_ZEC_PILOT", "true");
+  vi.stubEnv("ZECNB_ENABLE_PUBLIC_FUNDING", "true");
   return {
     terms: t,
     signature: await owner.signMessage({ message: pilotMessage(t, origin) }),
@@ -111,14 +117,13 @@ afterEach(() => {
   vi.unstubAllEnvs();
   vi.clearAllMocks();
 });
-describe("native ZEC private pilot", () => {
+describe("public native ZEC funding", () => {
   it("fails closed if any gate is missing", async () => {
     await auth();
     expect(pilotEnabled()).toBe(true);
     for (const k of [
-      "ZECNB_ENABLE_ZEC_PILOT",
+      "ZECNB_ENABLE_PUBLIC_FUNDING",
       "ONECLICK_API_KEY",
-      "ZECNB_PILOT_RECIPIENT",
       "APP_ORIGIN",
     ]) {
       vi.stubEnv(k, "");
@@ -259,37 +264,87 @@ describe("native ZEC private pilot", () => {
   });
 });
 
-it("binds a private invitation to one verified BSC wallet and exact plan", async () => {
-  const { signInvite, verifyInvite } =
-    await import("../../src/domain/invitation");
-  const { publicKey, privateKey } = generateKeyPairSync("ec", {
-    namedCurve: "prime256v1",
-  });
-  const key = publicKey
-    .export({ type: "spki", format: "der" })
-    .toString("base64");
-  const invite =
-    "ZECNB-INVITE-1:" +
-    privateKey.export({ type: "pkcs8", format: "der" }).toString("base64");
-  const message = pilotMessage(t, origin);
-  const invitation = await signInvite(invite, message);
-  expect(await verifyInvite(key, invitation, message)).toBe(true);
-  expect(await verifyInvite(key, invitation, message + "!")).toBe(false);
-  await expect(signInvite("invalid", message)).rejects.toThrow();
-  const a = await auth();
-  vi.stubEnv("ZECNB_PILOT_PUBLIC_KEY", key);
-  vi.stubEnv("ZECNB_PILOT_RECIPIENT", "");
-  await expect(pilot({ action: "preview", auth: a })).resolves.toMatchObject({
-    error: "Access denied.",
-  });
-  const good = { ...a, invitation };
-  mocks.api.mockResolvedValueOnce(signed(true));
-  await expect(pilot({ action: "preview", auth: good })).resolves.toMatchObject(
-    { pricing: { minimum: t.floor } },
+it("serves different self-verified recipients without any invitation", async () => {
+  const first = await auth();
+  const other = privateKeyToAccount(generatePrivateKey());
+  const terms = {
+    ...t,
+    nonce: crypto.randomUUID(),
+    recipient: other.address,
+    refund: address(9),
+  };
+  const second = {
+    terms,
+    signature: await other.signMessage({
+      message: pilotMessage(terms, origin),
+    }),
+  };
+  for (const user of [first, second]) {
+    mocks.api.mockResolvedValueOnce(signed(true, {}, {}, user.terms));
+    const result = await pilot(
+      payload.parse({ action: "preview", auth: user }),
+    );
+    expect(result).toMatchObject({ pricing: { minimum: t.floor } });
+    expect(mocks.api).toHaveBeenLastCalledWith(
+      "quote",
+      expect.objectContaining({
+        dry: true,
+        recipient: user.terms.recipient,
+        refundTo: user.terms.refund,
+      }),
+    );
+  }
+  await expect(
+    pilot({ action: "preview", auth: { terms, signature: first.signature } }),
+  ).resolves.toMatchObject({ error: expect.any(String) });
+  expect(mocks.api).toHaveBeenCalledTimes(2);
+});
+
+it("requires explicit public opt-in even on a former private deployment", async () => {
+  await auth();
+  vi.stubEnv("ZECNB_ENABLE_PUBLIC_FUNDING", "");
+  vi.stubEnv("ZECNB_ENABLE_ZEC_PILOT", "true");
+  vi.stubEnv("ZECNB_PILOT_PUBLIC_KEY", "former-key");
+  expect(pilotEnabled()).toBe(false);
+  vi.stubEnv("ZECNB_ENABLE_PUBLIC_FUNDING", "true");
+  for (const bad of [
+    "http://example.org",
+    "https://",
+    origin + "/path",
+    origin + "/",
+  ]) {
+    vi.stubEnv("APP_ORIGIN", bad);
+    expect(pilotEnabled()).toBe(false);
+  }
+});
+
+it("accepts historical signatures only for tracking and discards the previous file proof", async () => {
+  await auth();
+  const old = {
+    terms: t,
+    signature: await owner.signMessage({
+      message: pilotMessage(t, origin, true),
+    }),
+    invitation: "a".repeat(86) + "==",
+  };
+  expect(payload.safeParse({ action: "preview", auth: old }).success).toBe(
+    false,
   );
-  vi.stubEnv("ZECNB_PILOT_RECIPIENT", USDT);
-  await expect(pilot({ action: "preview", auth: good })).resolves.toMatchObject(
-    { error: expect.any(String) },
-  );
-  expect(mocks.api).toHaveBeenCalledTimes(1);
+  const recovered = historyAuth.parse(old);
+  expect(recovered).not.toHaveProperty("invitation");
+  expect(await authorized(recovered, t.recipient, origin, true)).toBe(true);
+  expect(await authorized(recovered, t.recipient, origin)).toBe(false);
+  await expect(
+    pilot({ action: "preview", auth: recovered }),
+  ).resolves.toMatchObject({ error: expect.any(String) });
+  expect(mocks.api).not.toHaveBeenCalled();
+});
+
+it("never sends malformed proof to the provider", async () => {
+  const current = await auth();
+  const bad = { ...current, signature: "0x" + "0".repeat(130) };
+  await expect(pilot({ action: "preview", auth: bad })).resolves.toMatchObject({
+    error: expect.any(String),
+  });
+  expect(mocks.api).not.toHaveBeenCalled();
 });

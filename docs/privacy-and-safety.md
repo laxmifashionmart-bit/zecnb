@@ -1,6 +1,6 @@
 # Privacy, funding and failure handling
 
-The [operator pilot](mainnet.md) requires a BSC ownership message and separate Noir confirmation to spend transparent mainnet ZEC. The trading terminal stays read-only. Review the wallet name and origin. Do not share seeds, invitations, viewing keys, wallet files or recovery secrets.
+The [public funding flow](mainnet.md) requires a BSC ownership message and separate Noir confirmation to spend transparent mainnet ZEC. The trading terminal stays read-only. Review the wallet name and origin. Do not share seeds, viewing keys, wallet files or recovery secrets.
 
 ## Who sees what
 

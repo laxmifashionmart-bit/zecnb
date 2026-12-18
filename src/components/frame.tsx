@@ -17,6 +17,7 @@ export function Frame({ children }: { children: React.ReactNode }) {
     demo = current === "/demo";
   const [open, set] = useState(false);
   const links = [
+    ["Fund", "/fund"],
     ["Trade", "/trade"],
     ["Markets", "/markets"],
     ["Portfolio", "/portfolio"],

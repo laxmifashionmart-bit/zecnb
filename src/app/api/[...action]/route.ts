@@ -82,7 +82,8 @@ async function body(req: NextRequest) {
 const health = () => ({
   mode: "read-only",
   zecPilot: pilotEnabled(),
-  inviteRequired: pilotEnabled() && !process.env.ZECNB_PILOT_RECIPIENT,
+  publicFunding: pilotEnabled(),
+  inviteRequired: false,
   funding: previewEnabled(),
   writes: false,
   approval: false,
@@ -146,7 +147,7 @@ export async function POST(req: NextRequest, ctx: Context) {
 
     if (path === "pilot") {
       if (!pilotEnabled())
-        return reply({ error: "Private pilot unavailable" }, 403);
+        return reply({ error: "Mainnet funding unavailable" }, 403);
       const result = await pilot(payload.parse(data));
       return reply(result, "error" in result ? 403 : 200);
     }
@@ -308,7 +309,7 @@ export async function POST(req: NextRequest, ctx: Context) {
     }
     if (path === "funding/status") {
       if (!previewEnabled())
-        return reply({ error: "Use private funding recovery." }, 403);
+        return reply({ error: "Use recovery on /fund." }, 403);
       const p = z
         .object({
           deposit: z.string().refine(transparent),

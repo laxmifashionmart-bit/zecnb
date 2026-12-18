@@ -1,4 +1,3 @@
-import { generateKeyPairSync } from "node:crypto";
 import { test, expect } from "@playwright/test";
 import { createBase58check } from "@scure/base";
 import { sha256 } from "@noble/hashes/sha2.js";
@@ -7,7 +6,7 @@ const t = (b: number) =>
   createBase58check(sha256).encode(
     Uint8Array.of(28, 184, ...new Array(20).fill(b)),
   );
-test("private funding rejects an unapproved address and never submits on connection", async ({
+test("mainnet funding rejects invalid wallet proof and never submits on connection", async ({
   page,
   request,
   baseURL,
@@ -32,7 +31,7 @@ test("private funding rejects an unapproved address and never submits on connect
   });
   expect(result.ok()).toBe(false);
   await page.route("**/api/health", (r) =>
-    r.fulfill({ json: { zecPilot: false } }),
+    r.fulfill({ json: { publicFunding: false } }),
   );
   await page.goto("/fund");
   await expect(page.getByRole("main").getByRole("alert")).toContainText(
@@ -80,13 +79,14 @@ test("synthetic pilot only prompts after two reviews and recovers without sendin
   await page.route("**/api/**", async (r) => {
     const path = new URL(r.request().url()).pathname;
     if (path === "/api/health")
-      return r.fulfill({ json: { zecPilot: true, inviteRequired: true } });
+      return r.fulfill({ json: { publicFunding: true } });
     if (path === "/api/balances")
       return r.fulfill({ json: { bnb: "0", usdt: "0", block: "1" } });
     if (path !== "/api/pilot") return r.abort();
     const { action, auth, ticket } = r.request().postDataJSON();
-    expect(auth.invitation).toHaveLength(88);
-    expect(JSON.stringify(auth)).not.toContain("ZECNB-INVITE-1:");
+    expect(Object.keys(auth).sort()).toEqual(["signature", "terms"]);
+    expect(auth.terms.recipient).toBe(evm);
+    expect(auth.terms.refund).toBe(refund);
     actions.push(action);
     const pricing = {
       minimum: auth.terms.floor,
@@ -116,19 +116,16 @@ test("synthetic pilot only prompts after two reviews and recovers without sendin
   const click = async (name: string | RegExp) =>
     page.getByRole("button", { name, exact: typeof name === "string" }).click();
   await page.goto("/fund");
-  const key = generateKeyPairSync("ec", {
-    namedCurve: "prime256v1",
-  }).privateKey;
-  await page
-    .locator("input[type=file]")
-    .setInputFiles({
-      name: "sample.txt",
-      mimeType: "text/plain",
-      buffer: Buffer.from(
-        "ZECNB-INVITE-1:" +
-          key.export({ type: "pkcs8", format: "der" }).toString("base64"),
-      ),
-    });
+  await expect(
+    page.getByRole("heading", { name: "1. Connect your own wallets" }),
+  ).toBeVisible();
+  await expect(page.locator('input[type="file"]')).toHaveCount(0);
+  await expect(
+    page.getByText(/Private pilot|invitation file|registered operator/i),
+  ).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: /Verify wallet/ }),
+  ).toBeDisabled();
   await click("Connect Noir");
   await click("Connect Noir mainnet");
   await expect(page.getByText("Noir connected")).toBeVisible();
@@ -137,6 +134,11 @@ test("synthetic pilot only prompts after two reviews and recovers without sendin
   await page.getByLabel("ZEC to convert").fill("0.001");
   await page.getByLabel("Maximum network fee").fill("0.0001");
   await page.getByLabel("Minimum USDT").fill("0.1");
+  await expect(
+    page.getByRole("button", { name: /Verify wallet/ }),
+  ).toBeDisabled();
+  expect(actions).toEqual([]);
+  expect(log).not.toContain("personal_sign");
   await page.getByRole("checkbox", { name: /I control/ }).check();
   await click(/Verify wallet/);
   await page.getByLabel(/Local recovery password/).fill(password);

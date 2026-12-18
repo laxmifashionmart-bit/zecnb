@@ -25,7 +25,7 @@ A simulation seeds only the pinned USDT balance slot in a temporary overlay for 
 
 ## Zcash and provider boundary
 
-The [operator pilot](mainnet.md) adds a separate signed exact-input funding path at /fund. The following describes the public terminal and historical probes.
+The [public funding flow](mainnet.md) adds a separate signed exact-input funding path at /fund. The following describes the public terminal and historical probes.
 
 Rechecked the [Noir adapter](https://github.com/NoirWallet/zcash-wallet-adapter), [provider API](https://docs.zknoir.com/developers/provider-api/), [swap types](https://docs.near-intents.org/integration/distribution-channels/1click-api/swap-types), [signature verification](https://docs.near-intents.org/integration/distribution-channels/1click-api/verify-quote-signature) and [terms](https://docs.near-intents.org/security-compliance/terms-of-service). The public metadata probe identified native ZEC and the exact BSC USDT. No target listing is required by the funding leg. Only enable ZECNB_ALLOW_DRY after registration and approval with ONECLICK_API_KEY. Signed exact-input previews use minAmountOut as the proposed fixed budget. Exact-output previews cap amountIn. Deadlines, refund address, destination, bounds and request equality are checked. A dry quote cannot be sent. A real Noir fee needs a validated deposit address. No source debit is presented as final without a verified fee. Shielded-origin eligibility remains unresolved. No 1Click testnet is assumed. RHEA execution and USDT-to-ZEC payout and shielding remain unvalidated. The terminal cannot send.
 

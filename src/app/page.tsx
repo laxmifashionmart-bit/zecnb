@@ -127,7 +127,7 @@ const steps = [
   [
     RefreshCw,
     "Review the trade",
-    "Check a fresh quote. Approve the purchase or keep your USDT.",
+    "Check a fresh token quote. Mainnet funding stops at USDT.",
   ],
 ] as const;
 export default function Home() {
@@ -162,7 +162,7 @@ export default function Home() {
               </a>
             </div>
             <a className="link" href="/fund">
-              Native ZEC funding · private pilot →
+              Fund with real ZEC on mainnet →
             </a>
           </section>
           <Preview />
@@ -185,9 +185,8 @@ export default function Home() {
         <div className="boundary row">
           <ShieldCheck />
           <p>
-            Your ZEC can start shielded. The provider’s deposit is transparent
-            and BNB Chain transactions are public. Timing and amounts can link
-            transfers.
+            Mainnet funding uses transparent ZEC. The deposit and BNB Chain
+            transactions are public. Timing and amounts can link transfers.
           </p>
           <a href="/privacy">
             Privacy guide <ArrowRight size={16} />
@@ -197,7 +196,7 @@ export default function Home() {
         {[
           [
             "Is my exchange rate locked?",
-            "No. The minimum applies to your token purchase only. The ZEC conversion is separate.",
+            "No. Set a USDT minimum for the ZEC conversion. The terminal uses a separate minimum for token quotes.",
           ],
           [
             "What if the market moves?",
@@ -205,7 +204,7 @@ export default function Home() {
           ],
           [
             "Can I trade with real funds?",
-            "Mainnet trading is disabled. A private pilot supports transparent ZEC funding to BSC USDT for the authorized wallet only. Use Testnet with free tBNB or try the wallet-free demo.",
+            "You can convert transparent ZEC from Noir to USDT in your own BNB Smart Chain wallet. Mainnet token trading remains disabled. Testnet and the wallet-free demo are also available.",
           ],
         ].map(([q, a]) => (
           <details key={q}>

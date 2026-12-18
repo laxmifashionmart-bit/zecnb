@@ -1,6 +1,10 @@
 # ZECNB · build log
 
-## Native funding pilot · 2026-12-18
+## Public wallet funding · 2026-12-18
+
+[Mainnet funding](docs/mainnet.md) is now open to eligible users with their own wallets. A new deployment setting explicitly enables the public route. Removed the invitation and receiver allowlist. The BSC signature is bound to the funding terms and recipient. Previous authorizations can only recover status. The 0.05 ZEC request ceiling, public-origin requirement, USDT minimum, explicit Noir confirmation and trading locks remain in effect. Live settlement evidence is still outstanding.
+
+## Original funding pilot · 2026-12-18
 
 Added the [owner-only mainnet test](docs/mainnet.md) with a receiving-wallet challenge, signed 1Click review, explicit Noir payment, encrypted recovery and finalized BSC USDT verification. Wallet and provider fixtures exercise the safety gates. A live dry quote passed with disposable addresses and a finalized USDT contract check. The partner credential, executable order, owner payment and linked settlement evidence remain unverified. The trading and payout locks remain in force.
 

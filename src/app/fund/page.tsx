@@ -2,7 +2,6 @@
 import { useEffect, useState, useRef } from "react";
 import { formatUnits, toHex } from "viem";
 import { Wallets, useWallet, api } from "@/components/wallets";
-import { signInvite } from "@/domain/invitation";
 import { account } from "@/adapters/wallet";
 import { ensure, parse, raw, zat } from "@/domain/amount";
 import { USDT } from "@/domain/registry";
@@ -34,7 +33,7 @@ const display = (ms: number) => new Date(ms).toLocaleString();
 type Review = { auth: Auth; pricing: Pricing; dry?: unknown; firm?: Saved };
 const actionErrors = {
   preview:
-    "No signed preview. Check the authorized wallet, 1Click access, balance, amount and USDT minimum.",
+    "No signed preview. Check your wallet signature, 1Click access, balance, amount and USDT minimum.",
   prepare: "No usable deposit. Refresh the quote. No transfer requested.",
   pay: "Check Noir activity before trying anything else. Never pay a deposit twice.",
   status:
@@ -43,8 +42,6 @@ const actionErrors = {
 };
 export default function Fund() {
   const w = useWallet();
-  const [inviteRequired, requireFile] = useState(false),
-    [invite, setFile] = useState<File>();
   const [live, L] = useState<boolean>(),
     [amount, A] = useState(""),
     [floor, F] = useState(""),
@@ -63,11 +60,8 @@ export default function Fund() {
   const barrier = useRef(false);
   const { evm, noir } = w;
   useEffect(() => {
-    api<{ zecPilot: boolean; inviteRequired?: boolean }>("health")
-      .then((h) => {
-        requireFile(!!h.inviteRequired);
-        L(h.zecPilot);
-      })
+    api<{ publicFunding?: boolean }>("health")
+      .then((h) => L(h.publicFunding === true))
       .catch(() => L(false));
     try {
       Q(!!localStorage.getItem(pilotKey));
@@ -117,7 +111,7 @@ export default function Fund() {
         phase !== "unlock" &&
         e instanceof Error &&
         e.constructor === Error &&
-        /^(Quote expired|Network fee|Insufficient|Another funding|A funding|Deposit or|Wallet changed|Account changed|Switch to|Enter a plain|Too many decimals|Test cap|Invalid value|Saved|Wallet disconnected|Use a|Noir account|Order changed|Unable to|No funding)/.test(
+        /^(Quote expired|Network fee|Insufficient|Another funding|A funding|Deposit or|Wallet changed|Account changed|Switch to|Enter a plain|Too many decimals|Maximum is|Invalid value|Saved|Wallet disconnected|Use a|Noir account|Order changed|Unable to|No funding)/.test(
           e.message,
         )
       )
@@ -135,7 +129,7 @@ export default function Fund() {
       feeCap = zat(cap);
     ensure(
       principal + feeCap <= 5000000n,
-      "Test cap is 0.05 ZEC including the fee budget.",
+      "Maximum is 0.05 ZEC including the fee budget.",
     );
     const terms = pilotTerms.parse({
       nonce: crypto.randomUUID(),
@@ -151,20 +145,11 @@ export default function Fund() {
       parse(balance.transparent, 8, true) > principal,
       "Insufficient transparent ZEC for this amount plus fees.",
     );
-    if (inviteRequired)
-      ensure(invite && invite.size < 350, "Use a ZECNB invitation file only.");
-    const invitation =
-      inviteRequired && invite
-        ? await signInvite(
-            await invite.text(),
-            pilotMessage(terms, location.origin),
-          )
-        : undefined;
     const signature = await evm.p.request({
       method: "personal_sign",
       params: [toHex(pilotMessage(terms, location.origin)), recipient],
     });
-    const auth = authSchema.parse({ terms, signature, invitation });
+    const auth = authSchema.parse({ terms, signature });
     await account(evm.p, false, terms.recipient);
     await noir.current();
     const { pricing, dry } = await api<{ pricing: Pricing; dry: unknown }>(
@@ -328,7 +313,7 @@ export default function Fund() {
   );
   return (
     <>
-      <div className="banner">Mainnet · Real funds · Private pilot</div>
+      <div className="banner">Mainnet · Real funds</div>
       <main className="page wrap narrow stack fundZec">
         <h1>Fund BNB Chain with ZEC</h1>
         <p>
@@ -340,7 +325,7 @@ export default function Fund() {
           <div className="box stack" role="alert">
             <h2>Funding unavailable</h2>
             <p>
-              The private mainnet route is locked. Do not send funds.{" "}
+              The mainnet route is locked. Do not send funds.{" "}
               <a className="link" href="/demo">
                 Open simulation
               </a>
@@ -524,21 +509,6 @@ export default function Fund() {
           <>
             <section className="box stack">
               <h2>1. Connect your own wallets</h2>
-              {inviteRequired && (
-                <label className="field">
-                  ZECNB pilot invitation
-                  <input
-                    type="file"
-                    accept=".txt"
-                    disabled={busy || !!review}
-                    onChange={(e) => setFile(e.target.files?.[0])}
-                  />
-                  <small>
-                    Select only the ZECNB-pilot.txt file supplied privately. It
-                    stays on this device. Never choose a wallet or backup file.
-                  </small>
-                </label>
-              )}
               <Wallets w={w} />
               <p className="note">
                 Use{" "}
@@ -550,7 +520,7 @@ export default function Fund() {
                 >
                   NoirWallet
                 </a>{" "}
-                on Zcash mainnet and the authorized BSC account on chain 56. No
+                on Zcash mainnet and your own BSC account on chain 56. No
                 automatic network switch or unshielding.
               </p>
             </section>
@@ -590,17 +560,30 @@ export default function Fund() {
                 price or refund time.
               </p>
               <details>
-                <summary>Private pilot terms</summary>
+                <summary>Mainnet terms and eligibility</summary>
                 <p>
-                  Only the registered operator controlling both wallets may
-                  test. Restricted persons and jurisdictions are excluded. You
-                  assume wallet, transfer, bridge and smart contract risks. For
-                  this application you release Intents Technology and its
-                  affiliates, officers, directors, employees, contractors and
-                  agents from liability to the extent permitted by law. They
-                  provide no warranties, pricing, execution or uptime
-                  guarantees. Use through this application creates no direct
-                  contract or rights against them.
+                  Use only your own wallets, on your own initiative, where
+                  lawful. Restricted persons and anyone located, organized,
+                  incorporated or ordinarily resident in a restricted
+                  jurisdiction under the provider terms may not use this
+                  service. Do not mask the origin of funds, evade screening or
+                  act for a restricted person.
+                </p>
+                <p>
+                  1Click routes the conversion through the NEAR Intents
+                  protocol. You assume wallet, network, software, asset and
+                  bridge risks, including loss, delays, price changes,
+                  stablecoin depegging and bridge failure. Screening can block
+                  funds indefinitely. This tool offers no recommendation or
+                  inducement to trade.
+                </p>
+                <p>
+                  To the extent permitted by law, you release Intents Technology
+                  and its affiliates, officers, directors, employees,
+                  contractors and agents from all liability. They disclaim all
+                  express, implied and statutory warranties and do not guarantee
+                  pricing, execution or uptime. Using ZECNB gives you no direct
+                  contract with or rights against Intents Technology.
                 </p>
                 <a
                   className="link"
@@ -618,8 +601,8 @@ export default function Fund() {
                   disabled={busy || !!review}
                   onChange={(e) => Y(e.target.checked)}
                 />
-                I control both wallets, accept the pilot terms and choose public
-                transparent ZEC. I am eligible to use 1Click.
+                I control both wallets, accept the mainnet terms and choose
+                public transparent ZEC. I am eligible to use 1Click.
               </label>
               {!review && (
                 <>
@@ -633,7 +616,6 @@ export default function Fund() {
                       !evm ||
                       !noir ||
                       !consent ||
-                      (inviteRequired && !invite) ||
                       !amount ||
                       !floor ||
                       !cap ||

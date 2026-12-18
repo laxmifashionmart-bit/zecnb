@@ -5,8 +5,8 @@ export default function Privacy() {
       <ShieldCheck color="var(--gold)" size={38} />
       <h1>What becomes public?</h1>
       <p>
-        Shielded funding does not hide a BNB Chain trade. Timing and amounts can
-        link transfers.
+        Mainnet funding uses public Zcash and BNB Chain addresses. Timing and
+        amounts can link transfers.
       </p>
       {[
         [
@@ -26,8 +26,8 @@ export default function Privacy() {
           "Balances, approvals, gas, recipient, token path, spend, deadline and enforced minimum can be public. A reverted purchase may still cost gas. Review unused allowances in your wallet.",
         ],
         [
-          "Private mainnet funding",
-          "The funding pilot requires a transparent ZEC source and refund address. ZECNB and 1Click receive both wallet addresses, amount and order details. Your BSC wallet signs a message for quote access. Only Noir can authorize the ZEC payment. The encrypted recovery record stays in this browser. Exporting evidence can link both transaction histories.",
+          "Mainnet wallet funding",
+          "Funding requires a transparent ZEC source and refund address. ZECNB and 1Click receive both wallet addresses, amount and order details. Your BSC wallet signs a message for quote access. Only Noir can authorize the ZEC payment. The encrypted recovery record stays in this browser. Exporting evidence can link both transaction histories.",
         ],
         [
           "BSC Testnet",

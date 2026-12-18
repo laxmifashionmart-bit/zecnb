@@ -1,16 +1,8 @@
-import { verifyInvite } from "../domain/invitation";
 import {
   verifyQuoteSignature,
   type OneClickQuoteResponse,
 } from "@defuse-protocol/one-click-sdk-typescript";
-import {
-  getAddress,
-  isAddress,
-  verifyMessage,
-  zeroAddress,
-  type Address,
-  type Hex,
-} from "viem";
+import { verifyMessage, type Address, type Hex } from "viem";
 import { z } from "zod";
 import {
   api,
@@ -28,6 +20,7 @@ import { ensure, raw } from "../domain/amount";
 import {
   pilotMessage,
   authSchema,
+  historyAuth,
   ticketSchema,
   sourceId,
   checkTicket,
@@ -38,14 +31,14 @@ import {
 } from "../domain/pilot";
 
 export function pilotEnabled() {
-  const a = process.env.ZECNB_PILOT_RECIPIENT;
-  return !!(
-    process.env.ZECNB_ENABLE_ZEC_PILOT === "true" &&
-    process.env.ONECLICK_API_KEY?.trim() &&
-    (a
-      ? isAddress(a) && a !== zeroAddress
-      : !!process.env.ZECNB_PILOT_PUBLIC_KEY) &&
-    process.env.APP_ORIGIN?.startsWith("https://")
+  const origin = process.env.APP_ORIGIN;
+  if (!origin || !URL.canParse(origin)) return false;
+  const url = new URL(origin);
+  return (
+    process.env.ZECNB_ENABLE_PUBLIC_FUNDING === "true" &&
+    !!process.env.ONECLICK_API_KEY?.trim() &&
+    url.protocol === "https:" &&
+    url.origin === origin
   );
 }
 export const payload = z.discriminatedUnion("action", [
@@ -67,7 +60,7 @@ export const payload = z.discriminatedUnion("action", [
   z
     .object({
       action: z.literal("status"),
-      auth: authSchema,
+      auth: historyAuth,
       ticket: ticketSchema,
       source: sourceId.optional(),
     })
@@ -87,11 +80,14 @@ export async function authorized(
     (!tracking && now - t.issued >= 600000)
   )
     return false;
-  return verifyMessage({
-    address: recipient,
-    message: pilotMessage(t, origin),
-    signature: auth.signature as Hex,
-  });
+  const verify = (legacy: boolean) =>
+    verifyMessage({
+      address: recipient,
+      message: pilotMessage(t, origin, legacy),
+      signature: auth.signature as Hex,
+    }).catch(() => false);
+  // Old signatures can recover an order, never request another deposit.
+  return (await verify(false)) || (tracking && (await verify(true)));
 }
 type Assets = Awaited<ReturnType<typeof catalog>>;
 export function pilotRequest(t: PilotTerms, assets: Assets, dry: boolean) {
@@ -225,25 +221,15 @@ export async function pilotSnapshot() {
 export async function pilot(data: z.infer<typeof payload>) {
   ensure(pilotEnabled());
   const t = data.auth.terms;
-  const configured = process.env.ZECNB_PILOT_RECIPIENT;
-  if (
-    !configured &&
-    !(await verifyInvite(
-      process.env.ZECNB_PILOT_PUBLIC_KEY!,
-      data.auth.invitation ?? "",
-      pilotMessage(t, process.env.APP_ORIGIN!),
-    ))
-  )
-    return { error: "Access denied." };
   if (
     !(await authorized(
       data.auth,
-      configured ? getAddress(configured) : t.recipient,
+      t.recipient,
       process.env.APP_ORIGIN!,
       data.action === "status",
     ))
   )
-    return { error: "Access denied or expired." };
+    return { error: "Wallet verification failed or expired." };
   const assets = await catalog();
   if (data.action === "preview" || data.action === "prepare") {
     const dry = data.action === "preview";
