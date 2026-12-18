@@ -4,6 +4,10 @@ A Zcash holder who wants to use BNB Chain can start with ZEC in Noir and receive
 
 [Open the operator pilot](https://zecnb.vercel.app/fund) · [Noir adapter](https://github.com/NoirWallet/zcash-wallet-adapter) · [1Click terms](https://docs.near-intents.org/security-compliance/terms-of-service)
 
+## Live quote without a wallet
+
+After installation, run `pnpm exec tsx scripts/zec-quote.ts` using Node 24. This sends two disposable public addresses to 1Click for a dry quote and checks the USDT contract on a finalized BSC block. The probe verifies the provider signature, assets, exact 0.01 ZEC input and returned minimum. It requests no deposit and cannot sign a payment. Network access is required. Quotes change. A passing result proves quote compatibility only.
+
 ## First mainnet test
 
 The registered operator must be eligible under the provider terms and control both accounts. This is a public, linkable transfer. Use dedicated accounts and only a small amount you can afford to lose. The provider sees both addresses. No shielded source, token approval, subsequent trade or return is enabled. Provider availability, minimums, screening, fees, delays and refunds can affect the result.

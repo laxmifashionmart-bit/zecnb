@@ -2,7 +2,7 @@
 
 ## Native funding pilot · 2026-12-18
 
-Added the [owner-only mainnet test](docs/mainnet.md) with a receiving-wallet challenge, signed 1Click review, explicit Noir payment, encrypted recovery and finalized BSC USDT verification. Wallet and provider fixtures exercise the safety gates. A live signed order, owner payment and linked settlement evidence remain unverified. The trading and payout locks remain in force.
+Added the [owner-only mainnet test](docs/mainnet.md) with a receiving-wallet challenge, signed 1Click review, explicit Noir payment, encrypted recovery and finalized BSC USDT verification. Wallet and provider fixtures exercise the safety gates. A live dry quote passed with disposable addresses and a finalized USDT contract check. The partner credential, executable order, owner payment and linked settlement evidence remain unverified. The trading and payout locks remain in force.
 
 ## Phase 2 migration checklist · baseline 48e5fe5
 

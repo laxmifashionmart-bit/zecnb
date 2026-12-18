@@ -134,6 +134,9 @@ function safeFields(
     depositType: "ORIGIN_CHAIN",
     recipientType: "DESTINATION_CHAIN",
     refundType: "ORIGIN_CHAIN",
+    quoteWaitingTimeMs: 0,
+    insured: false,
+    appFees: [],
     recipient: t.recipient,
     refundTo: t.refund,
     deadline: new Date(t.issued + 3600000).toISOString(),
@@ -211,7 +214,7 @@ export function bindStatus(
   );
   return statusName(data.status);
 }
-async function snapshot() {
+export async function pilotSnapshot() {
   return read(async (c) => {
     const block = await c.getBlock({ blockTag: "finalized" });
     ensure((await c.getChainId()) === 56 && fresh(block.timestamp));
@@ -251,7 +254,7 @@ export async function pilot(data: z.infer<typeof payload>) {
         assets,
         true,
       );
-    const block = await snapshot();
+    const block = await pilotSnapshot();
     const response: OneClickQuoteResponse = await api(
       "quote",
       pilotRequest(t, assets, dry),
@@ -286,7 +289,7 @@ export async function pilot(data: z.infer<typeof payload>) {
         (!details.depositedAmount || details.depositedAmount === "0"),
       "Deposit is not unused.",
     );
-    await snapshot();
+    await pilotSnapshot();
     return { unused: true, signature: ticket.signature };
   }
   const result: Result = { status, verified: false };

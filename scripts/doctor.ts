@@ -8,7 +8,7 @@ async function doctor() {
     "chain 56 · wallet requirements: Noir mainnet + EIP-1193 chain 0x38 · 350k gas + 80k per approval + 25%",
   );
   console.log(
-    "Writes hard disabled. Keys present:",
+    "Read-only diagnostic. Keys present:",
     Object.fromEntries(
       [
         "BSC_RPC_URL",

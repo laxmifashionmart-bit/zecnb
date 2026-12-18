@@ -158,6 +158,9 @@ describe("native ZEC private pilot", () => {
     { destinationAsset: "wrong" },
     { confidentiality: "basic" },
     { appFees: [{}] },
+    { insured: true },
+    { quoteWaitingTimeMs: 2500 },
+    { unknown: false },
     { connectedWallets: [] },
   ])("rejects signed term substitution %j", (delta) => {
     expect(() =>
