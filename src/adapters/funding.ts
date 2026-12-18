@@ -1,0 +1,245 @@
+import {
+  verifyQuoteSignature,
+  type OneClickQuoteResponse,
+} from "@defuse-protocol/one-click-sdk-typescript";
+import { getAddress, type Address, type Hash } from "viem";
+import { z } from "zod";
+import { ensure, raw } from "../domain/amount";
+import { USDT, CAKE } from "../domain/registry";
+import { transparent } from "../domain/zcash";
+import { hash } from "../domain/evidence";
+const root = "https://1click.chaindefuser.com/v0/";
+const schema = z.object({
+  blockchain: z.string(),
+  symbol: z.string(),
+  decimals: z.number(),
+  assetId: z.string().min(1),
+  contractAddress: z.string().nullish(),
+});
+export function resolveAssets(data: unknown) {
+  const rows = z.array(schema).parse(data);
+  const find = (
+    chain: string,
+    symbol: string,
+    decimals: number,
+    address?: Address,
+  ) => {
+    const all = rows.filter(
+      (r) => r.blockchain === chain && r.symbol === symbol,
+    );
+    ensure(
+      all.length === 1 &&
+        all[0].decimals === decimals &&
+        (address
+          ? getAddress(all[0].contractAddress || "") === address
+          : !all[0].contractAddress),
+      "Token registry mismatch",
+    );
+    return all[0].assetId;
+  };
+  return {
+    source: find("zec", "ZEC", 8),
+    target: find("bsc", "USDT", 18, USDT),
+    cake: rows.some(
+      (t) =>
+        t.blockchain === "bsc" &&
+        t.contractAddress?.toLowerCase() === CAKE.toLowerCase() &&
+        t.decimals === 18,
+    ),
+  };
+}
+export const backoff = (attempt: number, retryAfter = 0) =>
+  Math.max(
+    retryAfter,
+    Math.min(30000, 1000 * 2 ** Math.min(5, attempt)) +
+      Math.floor(Math.random() * 500),
+  );
+let next = 0;
+async function api(path: string, body?: unknown) {
+  ensure(Date.now() >= next, "Rate limited");
+  const res = await fetch(root + path, {
+    headers: {
+      "Content-Type": "application/json",
+      ...(process.env.ONECLICK_API_KEY
+        ? { "X-API-Key": process.env.ONECLICK_API_KEY }
+        : {}),
+    },
+    method: body ? "POST" : "GET",
+    body: body ? JSON.stringify(body) : undefined,
+    signal: AbortSignal.timeout(9000),
+    redirect: "error",
+    cache: "no-store",
+  });
+  if (res.status === 429) {
+    const h = res.headers.get("retry-after") || "30";
+    next =
+      Date.now() +
+      backoff(3, Number(h) * 1000 || Date.parse(h) - Date.now() || 30000);
+  }
+  ensure(res.ok, "Provider unavailable");
+  return res.json();
+}
+export const catalog = async () => resolveAssets(await api("tokens"));
+export interface RequestPlan {
+  recipient: Address;
+  refund: string;
+  amount: string;
+  cap: string;
+  deadline: string;
+  slip: number;
+}
+export function request(
+  p: RequestPlan,
+  assets: { source: string; target: string },
+  dry: boolean,
+) {
+  ensure(
+    transparent(p.refund) &&
+      Date.parse(p.deadline) > Date.now() + 300000 &&
+      Number.isInteger(p.slip) &&
+      p.slip >= 0 &&
+      p.slip <= 500,
+  );
+  raw(p.amount);
+  raw(p.cap);
+  return {
+    dry,
+    swapType: "EXACT_OUTPUT",
+    slippageTolerance: p.slip,
+    originAsset: assets.source,
+    destinationAsset: assets.target,
+    amount: p.amount,
+    depositType: "ORIGIN_CHAIN",
+    recipientType: "DESTINATION_CHAIN",
+    refundType: "ORIGIN_CHAIN",
+    recipient: getAddress(p.recipient),
+    refundTo: p.refund,
+    deadline: p.deadline,
+  };
+}
+type Req = ReturnType<typeof request>;
+export function matchQuote(
+  r: OneClickQuoteResponse,
+  req: Req,
+  cap: string,
+  seen: Set<string>,
+  now = Date.now(),
+) {
+  const q = r.quote;
+  for (const [k, v] of Object.entries(req))
+    ensure(r.quoteRequest[k as keyof Req] === v, "Substituted request");
+  ensure(
+    Object.keys(r.quoteRequest).every((k) => Object.hasOwn(req, k)),
+    "Unexpected quote option",
+  );
+  const stamp = Date.parse(r.timestamp),
+    end = Date.parse(req.deadline);
+  ensure(
+    Number.isFinite(stamp) &&
+      stamp <= now + 3000 &&
+      stamp > now - 30000 &&
+      end > now + 300000,
+    "Expired quote",
+  );
+  ensure(
+    !q.depositMemo &&
+      !seen.has(r.signature) &&
+      raw(q.amountIn) <= raw(cap) &&
+      q.amountOut === req.amount &&
+      raw(q.minAmountOut) >= raw(req.amount),
+    "Quote refused",
+  );
+  if (!req.dry) {
+    ensure(
+      q.depositAddress &&
+        transparent(q.depositAddress) &&
+        !seen.has(q.depositAddress) &&
+        Date.parse(q.deadline || "") === end,
+      "Unusable deposit",
+    );
+    seen.add(q.depositAddress);
+  } else ensure(!q.depositAddress, "Dry response contained a deposit");
+  seen.add(r.signature);
+  return {
+    amountIn: q.amountIn,
+    net: q.amountOut,
+    expires: stamp + 30000,
+    deadline: end,
+    refundFee: q.refundFee ?? null,
+    withdrawFee: q.withdrawFee ?? null,
+  };
+}
+export function signed(
+  r: OneClickQuoteResponse,
+  req: Req,
+  cap: string,
+  seen: Set<string>,
+) {
+  ensure(verifyQuoteSignature(r), "Invalid provider signature");
+  return matchQuote(r, req, cap, seen);
+}
+export const previewEnabled = () =>
+  !!process.env.ONECLICK_API_KEY && process.env.ZECNB_ALLOW_DRY === "true";
+export async function preview(p: RequestPlan) {
+  ensure(previewEnabled() && Date.parse(p.deadline) <= Date.now() + 7200000);
+  const req = request(p, await catalog(), true);
+  return signed(await api("quote", req), req, p.cap, new Set());
+}
+export const states = [
+  "PENDING_DEPOSIT",
+  "KNOWN_DEPOSIT_TX",
+  "INCOMPLETE_DEPOSIT",
+  "PROCESSING",
+  "SUCCESS",
+  "REFUNDED",
+  "FAILED",
+];
+export function statusName(s: unknown) {
+  return typeof s === "string" && states.includes(s) ? s : "UNKNOWN";
+}
+export function correlate(
+  data: unknown,
+  source: string,
+  ref: string,
+  recipient: Address,
+  expected: string,
+) {
+  const detail = z
+    .object({
+      status: z.literal("SUCCESS"),
+      quoteResponse: z.object({
+        correlationId: z.literal(ref),
+        quoteRequest: z.object({ recipient: z.literal(recipient) }),
+      }),
+      swapDetails: z.object({
+        amountOut: z.literal(expected),
+        originChainTxHashes: z
+          .array(z.object({ hash: z.literal(source) }))
+          .length(1),
+        destinationChainTxHashes: z.array(z.object({ hash })).min(1).max(8),
+      }),
+    })
+    .parse(data);
+  return {
+    source,
+    reference: ref,
+    recipient,
+    destination: detail.swapDetails.destinationChainTxHashes.map(
+      (x) => x.hash.toLowerCase() as Hash,
+    ),
+    amount: raw(expected),
+  };
+}
+export async function track(deposit: string, signature: string) {
+  ensure(transparent(deposit) && process.env.ONECLICK_API_KEY);
+  const data = await api(
+    "status?depositAddress=" + encodeURIComponent(deposit),
+  );
+  ensure(
+    verifyQuoteSignature(data.quoteResponse) &&
+      !data.quoteResponse.quoteRequest.dry &&
+      data.quoteResponse.signature === signature &&
+      data.quoteResponse.quote.depositAddress === deposit,
+  );
+  return { providerReported: statusName(data.status), verified: false };
+}

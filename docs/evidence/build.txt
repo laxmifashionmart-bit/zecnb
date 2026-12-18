@@ -1,0 +1,33 @@
+▲ Next.js 16.5.3 (webpack)
+✓ Running next.config.mjs took 111ms
+
+  Creating an optimized production build ...
+✓ Compiled successfully in 51s
+  Running TypeScript ...
+  Finished TypeScript in 35.4s ...
+  Collecting page data using 3 workers ...
+  Generating static pages using 3 workers (0/10) ...
+  Generating static pages using 3 workers (2/10)
+  Generating static pages using 3 workers (4/10)
+  Generating static pages using 3 workers (7/10)
+✓ Generating static pages using 3 workers (10/10) in 2.5s
+  Finalizing page optimization ...
+  Collecting build traces ...
+
+Route (app)
+┌ ƒ /
+├ ƒ /_not-found
+├ ƒ /api/[...action]
+├ ƒ /demo
+├ ƒ /markets
+├ ƒ /orders
+├ ƒ /orders/[id]
+├ ƒ /portfolio
+├ ƒ /privacy
+├ ƒ /trade
+└ ƒ /verify
+
+
+ƒ Proxy (Middleware)
+
+ƒ  (Dynamic)  server-rendered on demand

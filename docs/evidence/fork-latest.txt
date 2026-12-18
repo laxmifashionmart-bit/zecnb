@@ -1,0 +1,6 @@
+140015340
+BSC fork 140015340 both paths verified
+Insufficient gas approval reverted without granting allowance
+USDT / WBNB / CAKE exact-input simulation passed
+Exact approval, simulation, receipt and token deltas passed
+Missing approval, moved pool and expired purchase reverted. USDT unchanged, allowance retained.

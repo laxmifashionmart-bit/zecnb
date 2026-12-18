@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "mode": "Simulation · no funds move",
+  "scenario": "Market drops",
+  "minimum": "47",
+  "events": [
+    "start",
+    "confirm",
+    "advance",
+    "advance"
+  ],
+  "phase": "skipped",
+  "quote": "46990000000000000000",
+  "required": "47000000000000000000",
+  "spent": "0",
+  "received": "0",
+  "remaining": "67000000000000000000",
+  "requests": 0,
+  "gas": "0",
+  "elapsed": 225,
+  "limits": "Synthetic arithmetic only. No chain evidence or proof of original intent."
+}

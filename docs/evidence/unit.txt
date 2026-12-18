@@ -1,0 +1,4 @@
+ RUN  v5.1.2 /workspace/new-project
+ Test Files  2 passed (2)
+      Tests  59 passed (59)
+   Duration  8.59s (import 73%, tests 19%, transform 8%)

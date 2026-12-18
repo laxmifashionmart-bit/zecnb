@@ -1,0 +1,47 @@
+import { ShieldCheck } from "lucide-react";
+export default function Privacy() {
+  return (
+    <main className="page wrap narrow stack paper">
+      <ShieldCheck color="var(--gold)" size={38} />
+      <h1>What becomes public?</h1>
+      <p>
+        Shielded funding does not hide a BNB Chain trade. Timing and amounts can
+        link transfers.
+      </p>
+      {[
+        [
+          "Source wallet",
+          "Noir can share authorized shielded and transparent addresses and balances with this device. Your wallet controls spending keys and proofs. A shielded selection alone does not establish origin.",
+        ],
+        [
+          "Deposit and refund",
+          "The deposit and Zcash refund addresses are transparent. The funding provider can associate them with the requested amount and destination. Refund status requires separate confirmation.",
+        ],
+        [
+          "Market and RPC reads",
+          "The server and RPC see the address for balance checks and spend size for quotes. The minimum stays on this device during preview. Provider previews disclose the required USDT, refund and destination addresses.",
+        ],
+        [
+          "BNB Smart Chain",
+          "Balances, approvals, gas, recipient, token path, spend, deadline and enforced minimum can be public. A reverted purchase may still cost gas. Review unused allowances in your wallet.",
+        ],
+        [
+          "History and export",
+          "Simulation records stay in this browser. Live inputs stay in memory unless you save an encrypted plan. Clearing site data removes local records. A public evidence export can link wallets and transactions. Share only with consent.",
+        ],
+        [
+          "Interrupted transfer",
+          "Never send twice. Locate the source transaction in your wallet, check the original deposit status and wait for independent finality. Contact provider support with only the reference they need. No refund time is guaranteed.",
+        ],
+      ].map(([h, p]) => (
+        <section key={h}>
+          <h2>{h}</h2>
+          <p>{p}</p>
+        </section>
+      ))}
+      <a className="link" href="/demo">
+        Try a wallet-free replay →
+      </a>
+    </main>
+  );
+}

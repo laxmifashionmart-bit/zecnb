@@ -1,0 +1,4 @@
+Read-only V2 benchmark · BSC 140014119 2026-12-18T06:05:18.000Z
+50 USDT 35.813773369 CAKE / 27 bps 35.800577493 CAKE / 51 bps gas price (current wei) 50000000
+67 USDT 47.988223813 CAKE / 27 bps 47.972512886 CAKE / 51 bps gas price (current wei) 50000000
+100 USDT 71.617747353 CAKE / 28 bps 71.600009458 CAKE / 51 bps gas price (current wei) 50000000

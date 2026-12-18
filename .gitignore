@@ -1,0 +1,11 @@
+.next/
+node_modules/
+.env*
+!.env.example
+test-results/
+playwright-report/
+*.tsbuildinfo
+.vercel/
+next-env.d.ts
+docs/ZECNB-Master-Prompt.md
+*.log

@@ -1,0 +1,8 @@
+Block 140015101 · 2s ago · Indicative
+[
+  '1.39591 USDT / CAKE\nVolume · USD',
+  'USDT → CAKE\n47.9882238 CAKE · 0.27% impact',
+  'USDT → WBNB → CAKE\n47.9887744 CAKE · 0.51% impact'
+]
+Client errors []
+Favorite and contract filter OK

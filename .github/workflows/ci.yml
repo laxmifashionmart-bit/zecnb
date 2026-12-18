@@ -1,0 +1,36 @@
+name: ZECNB
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: pnpm/action-setup@v4
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm audit --prod --audit-level high
+      - run: pnpm lint && pnpm typecheck && pnpm test && pnpm test:evm
+      - run: pnpm build && pnpm run scan
+      - run: pnpm exec playwright install --with-deps chromium webkit
+      - run: pnpm test:e2e
+      - run: pnpm verify:receipt docs/evidence/refusal.json
+  optional-read-only:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: pnpm/action-setup@v4
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm run doctor && pnpm test:fork
+        env:
+          BSC_FORK_RPC_URL: ${{ secrets.BSC_FORK_RPC_URL }}
+          BSC_FORK_BLOCK: ${{ vars.BSC_FORK_BLOCK }}

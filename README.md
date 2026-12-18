@@ -1,0 +1,71 @@
+# ZECNB
+
+Fund with ZEC. Trade on BNB Chain.
+
+ZECNB lets a Zcash holder choose a minimum CAKE purchase before funding a fixed USDT budget. Conversion into USDT is separate. If a fresh price fails the floor, the purchase is skipped. There is no automatic trade, guaranteed fill or automatic conversion back to ZEC.
+
+This release combines a wallet-free simulation, a read-only terminal, verification tools and isolated EVM tests. Mainnet sending, approvals, swaps, returns and shielding are disabled in code.
+
+![ZECNB](docs/evidence/desktop-home.png)
+
+## Run locally
+
+Use Node 24 LTS and pnpm 11.25.0. The validated checkout uses Linux x64 for Anvil. Start from the directory containing package.json. No API key is required for the replay.
+
+~~~sh
+pnpm install --frozen-lockfile
+pnpm dev
+~~~
+
+After installation the one-command replay is `pnpm dev`, then open [localhost:3000/demo](http://localhost:3000/demo). The local web server must be running. No remote API is needed for the simulation. For a production build run `pnpm build && pnpm start`. On hosts requiring an HTTPS proxy set NODE_USE_ENV_PROXY=1 before startup. The Cloud preview is for its owner only.
+
+1. Choose **Limit met**. Review funding and select **Simulate funding**. Wait or step manually. Approve 67 simulated USDT, review the purchase, then simulate it. The receipt shows the enforced minimum and actual simulated output.
+2. Choose **Market drops**. Repeat the funding review. The refreshed 46.99 CAKE is below 47.00, so the wallet keeps 67.00 USDT and zero purchase requests are made.
+3. Try **Drops after approval**, wallet timeout, unknown status, partial delivery, surplus or expiry. Reload to resume paused. Export a redacted receipt and check it on /verify.
+
+[Mobile refusal](docs/evidence/mobile-Market-drops.png) · [Terminal](docs/evidence/desktop-trade.png) · [Captioned walkthrough](docs/evidence/walkthrough.mp4)
+
+## Architecture
+
+| Location | Responsibility |
+|---|---|
+| src/app and src/components | App Router pages, accessible controls, scoped API handlers and chart |
+| src/domain | Decimal parsing, versioned terms and digest, transitions, minimum rule, evidence schemas and position accounting |
+| src/replay and src/storage | Event-driven synthetic orders, per-tab locking, reload recovery, encrypted live drafts |
+| src/adapters | Wallet discovery, provider validation, public market reads, BSC registry checks, transaction planning and chain evidence |
+| tests and scripts | Unit, browser, local EVM and pinned fork checks, doctor, verifier and captioned video |
+| brand-kit and public | Original ZECNB assets and the navigation, favicon and wave assets used by the app |
+
+Trade data comes from live BSC and GeckoTerminal where reachable. The indicative chart never sets transaction outputs. All human amounts are parsed to integers for decisions. The required minimum is the greatest of the accepted floor, route floor and the freshly quoted quantity reduced by slippage with upward rounding. Fee and gas currencies stay separate. Minimum and target stay local for public market reads. Quote refresh never initiates a wallet action.
+
+## Commands
+
+~~~sh
+pnpm run doctor
+pnpm lint
+pnpm typecheck
+pnpm test
+pnpm test:evm
+pnpm test:fork
+pnpm build
+pnpm run scan
+pnpm exec playwright install --with-deps chromium webkit
+pnpm test:e2e
+pnpm verify:receipt docs/evidence/refusal.json
+pnpm audit --prod
+~~~
+
+pnpm 11 reserves the bare doctor command. Use **pnpm run doctor** for this project. The production browser suite starts a server automatically on 3000 or uses TEST_URL. With a running server and network, `node scripts/smoke.mjs` verifies quote and chart rendering. With ffmpeg installed, `node scripts/walkthrough.mjs` reproduces the captioned cut from browser captures. The default fork command skips unless both variables are set. See [verification](docs/verification.md) for a reproducible example.
+
+## Deployment and rollback
+
+Create a fresh **read-only** Node 24 deployment only with authorization. Use the Next.js preset in Vercel, or an equivalent Node host with HTTPS, frozen pnpm installation and the build/start commands above. No separate database is needed. The app must have access to its configured RPC and chart domains. Copy .env.example to .env.local for local overrides. Keep server-only production values in the host secret manager. Never commit .env.local or set public credentials.
+
+- Pin APP_ORIGIN to the exact HTTPS origin without a trailing slash. A localhost origin matching the Host header works for development. Use exact origins for each preview environment. Do not accept arbitrary forwarded hosts.
+- Keep all ZECNB flags false. The example execution flags are reserved and do not enable a sender. ZECNB_ALLOW_DRY enables only a transparent, signed dry quote when a developer API key and approved inputs are available. Clear the legal and registration conditions first.
+- BSC_RPC_URL and BSC_FALLBACK_RPC_URL default to public endpoints. BSC_FORK_* belong only in the test environment. Optional COINGECKO_PLAN takes demo or pro with a matching server-only key. Without a key the public GeckoTerminal feed is used.
+- Set UPSTASH_REDIS_REST_URL and UPSTASH_REDIS_REST_TOKEN for every multi-instance deployment. Production Vercel API checks fail closed if missing. Single-instance checks use an in-process limit. Configure edge abuse controls, HTTPS, and log redaction. Disable request-body logging and analytics. The proxy issues nonce-based CSP.
+- Check /api/health for read-only status, /demo offline from upstream services, /trade with a fresh V2 quote, /markets, /orders, /privacy and /verify. Confirm funding/prepare rejects requests even when override flags are supplied. Check wallet compatibility with a dedicated account before any public announcement.
+- On regression disable dry previews and restore the previous read-only artifact and its environment. Keep the journal readable. Do not clear user storage or retry operations. No deployment or external account creation is part of this checkout.
+
+[Build status](BUILD_STATUS.md) · [Integrations](docs/integrations.md) · [Privacy and safety](docs/privacy-and-safety.md) · [Verification](docs/verification.md) · [Submission draft](docs/submission.md)

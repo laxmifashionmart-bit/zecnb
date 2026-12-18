@@ -1,0 +1,3 @@
+BSC fork 140012351 both paths verified
+Exact approval, simulation, receipt and token deltas passed
+Missing approval, moved pool and expired purchase reverted. USDT unchanged, allowance retained.
