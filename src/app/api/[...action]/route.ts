@@ -1,3 +1,4 @@
+import { vercelBudget } from "@/adapters/firewall";
 import { type NextRequest } from "next/server";
 import { z } from "zod";
 import { getAddress } from "viem";
@@ -48,7 +49,10 @@ async function permit() {
     });
     return r.ok && (await r.json())[0].result <= 240;
   }
-  if (process.env.VERCEL_ENV === "production") return false;
+  if (process.env.VERCEL_ENV === "production") {
+    if (url || token) return false;
+    return vercelBudget();
+  }
   if (last !== slot) {
     last = slot;
     count = 0;

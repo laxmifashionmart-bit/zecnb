@@ -36,6 +36,9 @@ importers:
       '@tanstack/react-query':
         specifier: 5.108.7
         version: 5.108.7(@types/react@19.3.4)(react@19.3.1)
+      '@vercel/firewall':
+        specifier: 2.0.2
+        version: 2.0.2
       lightweight-charts:
         specifier: 5.4.0
         version: 5.4.0
@@ -1145,6 +1148,10 @@ packages:
     resolution: {integrity: sha512-DpLMlAqlrk4zBVK3DiDjwKD0oq7pZNy+8BiIBRuByqb6dm5jsdoLMhIiyh/xR7+WejaW/1Ui+XgbgMNa4+zWJg==}
     cpu: [x64]
     os: [win32]
+
+  '@vercel/firewall@2.0.2':
+    resolution: {integrity: sha512-VrXNShq9JdvXnUio/29Pdb9HTdEaUHV8Q8PulV8arUfWwB5sMwgqbqaSIRf6E0DvHTmVLioBp+vegWkDinR2eQ==}
+    engines: {node: '>= 22'}
 
   '@vitest/mocker@5.1.2':
     resolution: {integrity: sha512-UGc97wUIy0Ji2+9GxzHEJiOhiwkaukgE7VYcUNnjpX3sWnwQ8XogmNXX4WyOukxYgKb8Nh2XFa7KId0ZjpmVhQ==}
@@ -3979,6 +3986,8 @@ snapshots:
 
   '@unrs/resolver-binding-win32-x64-msvc@1.13.0':
     optional: true
+
+  '@vercel/firewall@2.0.2': {}
 
   '@vitest/mocker@5.1.2(vite@8.4.4(@types/node@24.19.5)(esbuild@0.28.2)(tsx@4.23.16))':
     dependencies:
