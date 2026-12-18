@@ -26,6 +26,10 @@ export default function Privacy() {
           "Balances, approvals, gas, recipient, token path, spend, deadline and enforced minimum can be public. A reverted purchase may still cost gas. Review unused allowances in your wallet.",
         ],
         [
+          "BSC Testnet",
+          "The separate testnet page uses chain 97 only. Your chosen wallet RPC sees public balance and contract requests. Pending test amounts, wallet address and transaction details stay in local browser storage for recovery. Testnet activity is public. No ZEC is sent.",
+        ],
+        [
           "History and export",
           "Imports, favorites and simulation records stay in this browser. Live inputs stay in memory unless you save an encrypted plan. Clearing site data removes local records. A public evidence export can link wallets and transactions. Share only with consent.",
         ],

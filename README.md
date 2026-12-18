@@ -6,6 +6,10 @@ Search for a BNB Chain market or paste a BEP-20 contract. Choose a ZEC deposit c
 
 This release combines a wallet-free simulation, a read-only terminal, verification tools and isolated EVM tests. Mainnet sending, approvals, swaps, returns and shielding are disabled in code.
 
+[Test with faucet funds on BSC Testnet](https://zecnb.vercel.app/testnet) · [Steps and safety checks](docs/testnet.md)
+
+The separate testnet page supports user-confirmed chain 97 swaps from tBNB into test USDC, purchases of test CAKE and sales back to test USDC. It cannot move native ZEC. Mainnet remains read-only.
+
 ![ZECNB](docs/evidence/desktop-home.png)
 
 ## Run locally
@@ -70,7 +74,7 @@ pnpm 11 reserves the bare doctor command. Use **pnpm run doctor** for this proje
 
 ## Deployment and rollback
 
-Create a fresh **read-only** Node 24 deployment only with authorization. Use the Next.js preset in Vercel, or an equivalent Node host with HTTPS, frozen pnpm installation and the build/start commands above. No separate database is needed. The app must have access to its configured RPC and chart domains. Copy .env.example to .env.local for local overrides. Keep server-only production values in the host secret manager. Never commit .env.local or set public credentials.
+Create a Node 24 deployment with **mainnet read-only** only with authorization. Use the Next.js preset in Vercel, or an equivalent Node host with HTTPS, frozen pnpm installation and the build/start commands above. No separate database is needed. The app must have access to its configured RPC and chart domains. Copy .env.example to .env.local for local overrides. Keep server-only production values in the host secret manager. Never commit .env.local or set public credentials.
 
 - Pin APP_ORIGIN to the exact HTTPS origin without a trailing slash. A localhost origin matching the Host header works for development. Use exact origins for each preview environment. Do not accept arbitrary forwarded hosts.
 - Keep all ZECNB flags false. The example execution flags are reserved and do not enable a sender. ZECNB_ALLOW_DRY enables only a transparent, signed dry quote when a developer API key and approved inputs are available. Clear the legal and registration conditions first.

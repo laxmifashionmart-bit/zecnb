@@ -1514,3 +1514,11 @@ body:has(.drawer[open]) {
 .history:has(.loader) .plot {
   height: 160px;
 }
+
+.test97 { overflow-wrap: anywhere; max-width: 720px; }
+.test97balance { display: grid; grid-template-columns: repeat(auto-fit,minmax(175px,1fr)); gap: 12px; font-family: var(--mono); }
+.test97balance > div { background: var(--soft); padding: 12px; border-radius: 10px; font-size: 13px; }
+.test97 .controls .btn { padding: 0 10px; }
+.test97 .btn { white-space: normal; }
+.test97 details[open] summary { margin-bottom: 12px; }
+.test97 .field input { font-size: 16px; }

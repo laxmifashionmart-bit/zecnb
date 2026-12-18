@@ -20,6 +20,7 @@ export function Frame({ children }: { children: React.ReactNode }) {
     ["Trade", "/trade"],
     ["Markets", "/markets"],
     ["Portfolio", "/portfolio"],
+    ["Testnet", "/testnet"],
     ...(home
       ? [["How it works", "/#how"]]
       : [

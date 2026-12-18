@@ -202,7 +202,7 @@ export default function Home() {
           ],
           [
             "Can I trade with real funds?",
-            "This build supports simulations and read-only checks. Sending, approving and purchasing are disabled. A live transaction could cost gas even if it reverts.",
+            "Mainnet transfers are disabled. Use Testnet with free tBNB to practice wallet transactions, or try the wallet-free demo. Testnet does not convert ZEC.",
           ],
         ].map(([q, a]) => (
           <details key={q}>

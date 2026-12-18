@@ -20,6 +20,7 @@
     "test:evm": "tsx scripts/evm.ts",
     "probe:markets": "tsx scripts/markets.ts",
     "test:any-fork": "tsx scripts/any-fork.ts",
+    "test:net97": "tsx scripts/testnet-fork.ts",
     "test:browser-fork": "BROWSER_FORK=1 tsx scripts/any-fork.ts",
     "scan": "node scripts/scan.mjs"
   },

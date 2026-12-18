@@ -968,6 +968,9 @@ function Terminal({
             Privacy & risks
           </a>
         </small>
+        <a className="link" href="/testnet">
+          Trade with testnet funds ↗
+        </a>
         <a className="btn secondary" href="/demo">
           Try demo <ArrowRight size={16} />
         </a>
