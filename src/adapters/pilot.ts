@@ -1,3 +1,7 @@
+import { preflight, buying, nextBuy, reconcileBuy } from "./buy";
+import { purchaseIntent, routeSchema, offerSchema } from "../domain/buy";
+import { hash } from "../domain/evidence";
+import type { Hash } from "viem";
 import {
   verifyQuoteSignature,
   type OneClickQuoteResponse,
@@ -230,6 +234,8 @@ export async function pilot(data: z.infer<typeof payload>) {
     ))
   )
     return { error: "Wallet verification failed or expired." };
+  if (t.buy && data.action !== "status")
+    ensure(buying(), "Mainnet purchases paused.");
   const assets = await catalog();
   if (data.action === "preview" || data.action === "prepare") {
     const dry = data.action === "preview";
@@ -246,8 +252,12 @@ export async function pilot(data: z.infer<typeof payload>) {
       pilotRequest(t, assets, dry),
     );
     const pricing = verifyPilotQuote(response, t, assets, dry);
-    if (dry) return { pricing, dry: response };
+    const market = t.buy
+      ? await preflight(purchaseIntent(t, pricing.minimum))
+      : undefined;
+    if (dry) return { pricing: { ...pricing, market }, dry: response };
     const ticket = ticketSchema.parse({
+      binding: market?.min,
       deposit: response.quote.depositAddress,
       reference: response.correlationId,
       signature: response.signature,
@@ -258,7 +268,7 @@ export async function pilot(data: z.infer<typeof payload>) {
       deadline: pricing.deadline,
     });
     checkTicket(t, ticket);
-    return { ticket, pricing };
+    return { ticket, pricing: { ...pricing, market } };
   }
   const { ticket } = data;
   const current = await api(
@@ -276,7 +286,11 @@ export async function pilot(data: z.infer<typeof payload>) {
       "Deposit is not unused.",
     );
     await pilotSnapshot();
-    return { unused: true, signature: ticket.signature };
+    if (t.buy) ensure(ticket.binding);
+    const market = t.buy
+      ? await preflight(purchaseIntent(t, ticket.minimum), raw(ticket.binding!))
+      : undefined;
+    return { unused: true, signature: ticket.signature, market };
   }
   const result: Result = { status, verified: false };
   if (!data.source || status !== "SUCCESS") return result;
@@ -333,4 +347,57 @@ export async function pilot(data: z.infer<typeof payload>) {
     destination: proof.destination,
     minimum: ticket.minimum,
   };
+}
+
+// The server can prepare and check a transaction. Only the connected wallet can submit it.
+const order = z
+  .object({ auth: authSchema, ticket: ticketSchema, source: sourceId })
+  .strict();
+const tradePayload = z.discriminatedUnion("action", [
+  order.extend({
+    action: z.literal("review"),
+    paid: z.string().regex(/^(0|[1-9][0-9]{0,77})$/),
+    revoke: routeSchema.optional(),
+  }),
+  order.extend({
+    action: z.literal("receipt"),
+    offer: offerSchema,
+    hash,
+    approval: hash.optional(),
+  }),
+]);
+export async function trade(rawData: unknown) {
+  const data = tradePayload.parse(rawData);
+  const { auth, ticket, source } = data;
+  ensure(
+    pilotEnabled() &&
+      auth.terms.buy &&
+      ticket.binding &&
+      (await authorized(
+        auth,
+        auth.terms.recipient,
+        process.env.APP_ORIGIN!,
+        true,
+      )),
+  );
+  const t = purchaseIntent(auth.terms, ticket.minimum);
+  if (data.action === "receipt") {
+    return read((c) =>
+      reconcileBuy(
+        c,
+        t,
+        ticket,
+        data.offer,
+        data.hash.toLowerCase() as Hash,
+        data.approval as Hash | undefined,
+      ),
+    );
+  }
+  ensure(buying() || data.revoke, "Mainnet purchases paused.");
+  const result: Result = data.revoke
+    ? { verified: false, status: "REVOKE" }
+    : ((await pilot({ action: "status", auth, ticket, source })) as Result);
+  return read((c) =>
+    nextBuy(c, t, ticket, result, raw(data.paid, true), data.revoke),
+  );
 }

@@ -1,3 +1,6 @@
+import { nextBuy, reconcileBuy } from "../src/adapters/buy";
+import { sendBuy } from "../src/adapters/submit";
+import type { Ticket } from "../src/domain/pilot";
 import { browserFork } from "./browser-fork";
 import { strict as assert } from "node:assert";
 import { spawn } from "node:child_process";
@@ -319,6 +322,142 @@ export async function anyFork() {
       );
       if (browser) await browser.receipt(p);
       return { plan, received, receipt: p };
+    }
+    if (process.env.ZEC_BUY_FORK === "1") {
+      assert(url.startsWith("http://127.0.0.1:") && (await c.getAutomine()));
+      process.env.ZECNB_ENABLE_ZEC_BUYS = "true";
+      for (const venue of [2, 3] as const) {
+        const target = await deploy(venue === 2 ? 6 : 9, venue);
+        const spend = 5n * unit;
+        await refresh();
+        const quote = await market(rpc, {
+          target,
+          spend,
+          account,
+          side: "buy",
+        });
+        assert(quote.state === "eligible" && quote.best && quote.simulation);
+        const t: Intent = {
+          version: 2,
+          chain: 56,
+          account,
+          side: "buy",
+          source: "1click-transparent",
+          policy,
+          settlement: USDT,
+          target,
+          code: quote.asset.code,
+          implementation: quote.asset.implementation,
+          decimals: quote.asset.decimals,
+          gasCap: unit,
+          floor: quote.min - 1n,
+          slip: 50n,
+          expiry: seconds(Date.now()) + 3600n,
+          depositCap: 1000000n,
+          spend,
+        };
+        // Deliberately synthetic provider inputs in the isolated test harness only.
+        const ticket: Ticket = {
+          binding: String(quote.min),
+          minimum: String(spend),
+          estimate: String(spend),
+          deadline: Date.now() + 3600000,
+          expires: Date.now() + 30000,
+          reference: "fork",
+          deposit: "fork",
+          signature: "fork",
+          block: String(quote.blockNumber),
+        };
+        const delivery = {
+          status: "SUCCESS",
+          verified: true,
+          source: "a".repeat(64),
+          recipient: account,
+          minimum: String(spend),
+          available: String(await bal(USDT)),
+          delivered: String(spend),
+        };
+        const before = await bal(USDT);
+        let paid = 0n,
+          approval: Hex | undefined;
+        const provider = {
+          request: async ({
+            method,
+            params,
+          }: {
+            method: string;
+            params?: unknown[];
+          }) => {
+            if (method === "eth_accounts") return [account];
+            if (method === "eth_chainId") return "0x38";
+            assert(
+              [
+                "eth_getTransactionCount",
+                "eth_call",
+                "eth_sendTransaction",
+              ].includes(method),
+            );
+            const reply = await fetch(url, {
+              method: "POST",
+              headers: { "content-type": "application/json" },
+              body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
+            }).then((r) => r.json());
+            if (reply.error) throw Error(reply.error.message);
+            return reply.result;
+          },
+        };
+        for (const action of ["approve", "swap"]) {
+          const plan = async () => {
+            await refresh();
+            return nextBuy(rpc, t, ticket, delivery, paid);
+          };
+          const shown = await plan();
+          assert.equal(shown.action, action);
+          const hash = await sendBuy(
+            provider,
+            t,
+            ticket,
+            paid,
+            shown,
+            plan,
+            async () => {},
+            async () => {
+              throw Error("Rejected");
+            },
+          );
+          await mined(hash);
+          const result = await reconcileBuy(
+            rpc,
+            t,
+            ticket,
+            shown,
+            hash,
+            approval,
+          );
+          assert(result.success);
+          paid += BigInt(result.gas);
+          if (action === "approve") approval = hash;
+          else {
+            assert(
+              result.receipt && BigInt(result.receipt.received) >= quote.min,
+            );
+            assert.equal(before - (await bal(USDT)), spend);
+            console.log(
+              "Wallet path",
+              shown.route.venue,
+              "verified",
+              target,
+              "received",
+              result.receipt.received,
+              "floor",
+              quote.min,
+              "gas",
+              paid,
+            );
+          }
+        }
+      }
+      return;
     }
     if (process.env.ONLY_V3) {
       const t = await deploy(8, 3);

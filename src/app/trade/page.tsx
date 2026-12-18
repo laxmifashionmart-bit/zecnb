@@ -4,6 +4,8 @@ import { useQuery } from "@tanstack/react-query";
 import { formatUnits } from "viem";
 import { z } from "zod";
 import { LockKeyhole, RefreshCw, ArrowRight, ArrowDown } from "lucide-react";
+import { Funding } from "@/components/funding";
+import { buyPlan, type Selection } from "@/domain/buy";
 import { Chart } from "@/components/market";
 import {
   Selector,
@@ -113,11 +115,19 @@ type Quote = Wire<Snapshot>;
 type Market = { item: Item; side: Side };
 export default function Trade() {
   const w = useWallet();
+  const [checkout, open] = useState<Selection>();
+  const [draft, remember] = useState<typeof initial>();
+  const status = useQuery({
+    queryKey: ["health"],
+    queryFn: () => api<{ zecBuys?: boolean; funding: boolean }>("health"),
+  });
   const [m, M] = useState<Market>(),
     [error, E] = useState(""),
     [tab, T] = useState(false);
   useEffect(() => {
     function load() {
+      open(undefined);
+      remember(undefined);
       const q = new URLSearchParams(location.search);
       try {
         ensure(!q.has("chain") || q.get("chain") === "56");
@@ -141,12 +151,15 @@ export default function Trade() {
     return () => window.removeEventListener("popstate", load);
   }, []);
   function choose(item: Item, side: Side = m?.side ?? "buy") {
+    remember(undefined);
     if (item.address === USDT) side = "buy";
     M({ item, side });
     T(false);
     E("");
     window.history.pushState(null, "", link(item.address, side === "sell"));
   }
+  if (checkout)
+    return <Funding w={w} selection={checkout} back={() => open(undefined)} />;
   return (
     <main className="terminal page stack">
       <div className="flex spread">
@@ -154,7 +167,7 @@ export default function Trade() {
           <h1>Trade</h1>
           <span className="badge">
             <i />
-            Read-only
+            {status.data?.zecBuys ? "Mainnet · ZEC buys" : "Read-only"}
           </span>
           <small>BNB Smart Chain · 56</small>
         </div>
@@ -182,6 +195,12 @@ export default function Trade() {
               key={m.item.address + m.side}
               w={w}
               m={m}
+              draft={draft}
+              checkout={(selection, terms) => {
+                remember(terms);
+                open(selection);
+                window.scrollTo(0, 0);
+              }}
               choose={choose}
               compare={() => T(true)}
             />
@@ -196,18 +215,22 @@ function Terminal({
   m,
   choose,
   compare,
+  draft,
+  checkout,
 }: {
   w: WalletState;
   m: Market;
   choose: (i: Item, s?: Side) => void;
   compare: () => void;
+  draft?: typeof initial;
+  checkout: (selection: Selection, terms: typeof initial) => void;
 }) {
   const scope = w.evm?.a,
     target = m.item.address,
     side = m.side,
     buy = side === "buy",
     only = target === USDT;
-  const [f, F] = useState(initial),
+  const [f, F] = useState(draft ?? initial),
     [now, U] = useState(0),
     [msg, M] = useState(""),
     [key, K] = useState(""),
@@ -283,7 +306,10 @@ function Terminal({
   });
   const health = useQuery({
     queryKey: ["health"],
-    queryFn: () => api<{ funding: boolean }>("health"),
+    queryFn: () =>
+      api<{ funding: boolean; zecBuys?: boolean; publicFunding?: boolean }>(
+        "health",
+      ),
   });
   const s = quotes.isError ? undefined : quotes.data,
     best = s?.best;
@@ -311,6 +337,12 @@ function Terminal({
     Number(review.data.deadline) > now / 1000
       ? review.data
       : undefined;
+  const mainnet = !!(
+    buy &&
+    !wallet &&
+    health.data?.publicFunding &&
+    (only || health.data?.zecBuys)
+  );
   let reason = "",
     limit = 0n;
   try {
@@ -324,49 +356,69 @@ function Terminal({
     if (f.cap && !wallet) zat(f.cap);
     bps(f.slip);
     ensure(slip >= 0, "Maximum slippage is 500 bps.");
-    ensure(
-      spend,
-      wallet
-        ? "Enter the amount to trade."
-        : "Enter ZEC to request a guaranteed USDT budget, or set a fixed USDT budget.",
-    );
-    ensure(s, "Comparing PancakeSwap V2 and V3…");
-    ensure(fresh, "Quote stale. Check again.");
-    ensure(
-      s.asset.address === target &&
-        s.asset.code === a.code &&
-        s.asset.implementation === a.implementation &&
-        s.asset.decimals === a.decimals &&
-        s.account === scope &&
-        s.side === side &&
-        s.spend === String(spend),
-      "Asset changed. Refresh contract details.",
-    );
-    ensure(s.state === "eligible", reasons[s.state]);
-    ensure(floor, "Enter a minimum in " + out + ".");
-    limit = only ? spend : decision(q, floor, BigInt(slip)).min;
-    ensure(
-      limit <= q && limit === BigInt(s.min),
-      "Below your minimum. Do not fund.",
-    );
-    ensure(scope, "Connect BSC to check your balance and gas.");
-    if (!only) {
+    const auto = mainnet && !f.spend;
+    if (auto) {
+      ensure(only || floor, "Enter a minimum in " + out + ".");
+      ensure(only || (f.gas && wei(f.gas) > 0n), "Enter a BNB gas budget.");
       ensure(
-        gas && s.wallet && BigInt(s.wallet.bnb) >= gas,
-        "Insufficient BNB for gas. Top up before funding.",
+        only || Date.parse(f.expiry) > now + 1800000,
+        "Allow at least 30 minutes for settlement.",
       );
       ensure(
-        f.gas && wei(f.gas) >= gas,
-        "Set a BNB limit that covers the gas estimate.",
-      );
-      ensure(
-        Date.parse(f.expiry) > now + (wallet ? 90000 : 1800000),
-        wallet
-          ? "Allow at least 90 seconds."
-          : "Allow at least 30 minutes for settlement.",
+        f.cap && zat(f.cap) < 5000000n,
+        "Enter ZEC below 0.05 to leave room for the fee.",
       );
     }
-    if (!wallet) {
+    if (!auto) {
+      ensure(
+        spend,
+        wallet
+          ? "Enter the amount to trade."
+          : "Enter ZEC to request a guaranteed USDT budget, or set a fixed USDT budget.",
+      );
+      ensure(s, "Comparing PancakeSwap V2 and V3…");
+      ensure(fresh, "Quote stale. Check again.");
+      ensure(
+        s.asset.address === target &&
+          s.asset.code === a.code &&
+          s.asset.implementation === a.implementation &&
+          s.asset.decimals === a.decimals &&
+          s.account === scope &&
+          s.side === side &&
+          s.spend === String(spend),
+        "Asset changed. Refresh contract details.",
+      );
+      ensure(s.state === "eligible", reasons[s.state]);
+      ensure(floor, "Enter a minimum in " + out + ".");
+      limit = only ? spend : decision(q, floor, BigInt(slip)).min;
+      ensure(
+        limit <= q && limit === BigInt(s.min),
+        "Below your minimum. Do not fund.",
+      );
+      ensure(scope, "Connect BSC to check your balance and gas.");
+      if (!only) {
+        ensure(
+          gas && s.wallet && BigInt(s.wallet.bnb) >= gas,
+          "Insufficient BNB for gas. Top up before funding.",
+        );
+        ensure(
+          f.gas && wei(f.gas) >= gas,
+          "Set a BNB limit that covers the gas estimate.",
+        );
+        ensure(
+          Date.parse(f.expiry) > now + (wallet ? 90000 : 1800000),
+          wallet
+            ? "Allow at least 90 seconds."
+            : "Allow at least 30 minutes for settlement.",
+        );
+      }
+    }
+    if (mainnet)
+      ensure(
+        f.cap && zat(f.cap) < 5000000n,
+        "Enter ZEC below 0.05 to leave room for the fee.",
+      );
+    if (!wallet && !mainnet) {
       ensure(w.noir && f.cap, "Connect Noir and set a ZEC ceiling.");
       ensure(
         health.data?.funding,
@@ -382,10 +434,33 @@ function Terminal({
     !!a &&
     !!scope &&
     !!w.noir &&
+    !mainnet &&
     !!health.data?.funding &&
     !!units(f.cap, 8) &&
     slip >= 0 &&
     !current;
+  function start() {
+    if (!a || !mainnet || reason) return;
+    try {
+      const plan = only
+        ? undefined
+        : buyPlan.parse({
+            target: a.address,
+            code: a.code,
+            implementation: a.implementation,
+            symbol: a.symbol,
+            decimals: a.decimals,
+            floor: String(floor),
+            spend: spend ? String(spend) : undefined,
+            slip,
+            gasCap: String(wei(f.gas)),
+            expiry: String(seconds(Date.parse(f.expiry))),
+          });
+      checkout({ plan, zec: f.cap, minimum: f.spend }, f);
+    } catch {
+      M("Check the contract, minimum, budget and trade expiry.");
+    }
+  }
   async function previewFunding() {
     if (!w.evm || !w.noir || (!canSize && reason)) return;
     P(true);
@@ -720,7 +795,11 @@ function Terminal({
         {buy && !existing && (
           <div className="pay">
             {field("cap", "You pay · ZEC")}
-            <small>Deposit ceiling · ZEC network fee extra</small>
+            <small>
+              {mainnet
+                ? "Exact ZEC · amount plus fee budget up to 0.05 ZEC"
+                : "Deposit ceiling · ZEC network fee extra"}
+            </small>
           </div>
         )}
         {!buy && select}
@@ -778,6 +857,12 @@ function Terminal({
               ? "Optional fixed spend"
               : "0.00",
         )}
+        {mainnet && (
+          <small>
+            Leave the budget blank to use the guaranteed USDT minimum. A fixed
+            budget must fit the delivery. Surplus stays in your wallet.
+          </small>
+        )}
         {!only && field("minimum", "Your minimum · " + out)}
         <div className="stack estimate">
           <div className="split">
@@ -817,8 +902,10 @@ function Terminal({
         <p role="status" className="note">
           {reason ||
             (wallet
-              ? "Simulation passed. Inspect the exact call. Signing is locked."
-              : "Dry preview shares refund and destination with 1Click. Transparent funding only.")}
+              ? "Review only. For a mainnet purchase choose Buy with ZEC."
+              : mainnet
+                ? "Continue to review funding and check the route before any payment."
+                : "Dry preview shares refund and destination with 1Click. Transparent funding only.")}
         </p>
         {s && s.state !== "eligible" && (
           <div className="flex">
@@ -846,6 +933,24 @@ function Terminal({
               {field("slip", "Slippage · bps")}
             </div>
             {field("expiry", "Latest trade · local time")}
+            {mainnet && (
+              <button
+                className="link"
+                onClick={() => {
+                  const end = new Date(Date.now() + 7200000);
+                  F({
+                    ...f,
+                    expiry: new Date(
+                      end.getTime() - end.getTimezoneOffset() * 60000,
+                    )
+                      .toISOString()
+                      .slice(0, 16),
+                  });
+                }}
+              >
+                Set expiry in 2 hours
+              </button>
+            )}
             <div className="split">
               <span>BNB provision</span>
               <strong>{gas ? amount(gas) : "—"} BNB</strong>
@@ -886,9 +991,9 @@ function Terminal({
             <Contract address={target} />
             {!wallet && (
               <span>
-                ZEC → USDT · 1Click transparent only. Deadline 20 minutes.
-                Wallet fee and full debit unavailable without a validated
-                deposit. Shielded funding unavailable.
+                ZEC → USDT · 1Click transparent only. Check the live deadline at
+                review. Wallet fee and full debit unavailable without a
+                validated deposit. Shielded funding unavailable.
               </span>
             )}
             {best && (
@@ -935,14 +1040,18 @@ function Terminal({
             (!!reason && !canSize) ||
             !!current
           }
-          onClick={wallet ? reviewWallet : previewFunding}
+          onClick={mainnet ? start : wallet ? reviewWallet : previewFunding}
         >
-          <LockKeyhole size={16} />
+          {!mainnet && <LockKeyhole size={16} />}
           {busy
             ? "Checking…"
-            : wallet
-              ? "Review exact call"
-              : "Preview funding"}
+            : mainnet
+              ? only
+                ? "Continue to mainnet funding"
+                : "Review ZEC purchase"
+              : wallet
+                ? "Review exact call"
+                : "Preview funding"}
         </button>
         {msg && <p>{msg}</p>}
         {exact && (
@@ -957,19 +1066,22 @@ function Terminal({
               <summary>Calldata</summary>
               <code data-testid="calldata">{exact.call.data}</code>
             </details>
-            <button className="btn" disabled>
-              Signing disabled
-            </button>
+            <small>
+              Existing balances are review-only. Start a new ZEC-funded purchase
+              to enable wallet confirmation.
+            </small>
           </section>
         )}
         <small>
-          Nothing submitted. Return to ZEC is unavailable. Keep USDT on BSC.{" "}
+          {mainnet
+            ? "After funding, confirm each BSC step separately. If the price falls below your minimum, keep USDT."
+            : "Nothing submitted. Return to ZEC is unavailable."}{" "}
           <a className="link" href="/privacy">
             Privacy & risks
           </a>
         </small>
         <a className="link" href="/fund">
-          Fund with native ZEC on mainnet ↗
+          Fund USDT only or resume an order ↗
         </a>
         <a className="link" href="/testnet">
           Trade with testnet funds ↗

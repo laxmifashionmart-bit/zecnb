@@ -27,7 +27,7 @@ export default function Privacy() {
         ],
         [
           "Mainnet wallet funding",
-          "Funding requires a transparent ZEC source and refund address. ZECNB and 1Click receive both wallet addresses, amount and order details. Your BSC wallet signs a message for quote access. Only Noir can authorize the ZEC payment. The encrypted recovery record stays in this browser. Exporting evidence can link both transaction histories.",
+          "Funding requires a transparent ZEC source and refund address. ZECNB and 1Click receive both wallet addresses, amount and order details. Your BSC wallet signs a message for quote access. Only Noir can authorize the ZEC payment. Buy orders also disclose the target contract and price limits to ZECNB. Each USDT allowance and token swap requires a separate BSC wallet confirmation. The encrypted recovery record stays in this browser. Exporting evidence can link both transaction histories.",
         ],
         [
           "BSC Testnet",

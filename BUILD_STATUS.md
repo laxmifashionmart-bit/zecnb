@@ -1,5 +1,9 @@
 # ZECNB · build log
 
+## Protected ZEC buys · 2026-12-18
+
+[Wallet-confirmed purchasing](docs/zec-buys.md) binds the target and user limits to the funding request, gates spending on verified delivery and adds a persistent BSC receipt sequence. The isolated wallet fork at block 140033425 verified V2 and V3 purchases of newly deployed six- and nine-decimal assets with synthetic funds. No live mainnet payment or purchase is claimed.
+
 ## Public wallet funding · 2026-12-18
 
 [Mainnet funding](docs/mainnet.md) is now open to eligible users with their own wallets. A new deployment setting explicitly enables the public route. Removed the invitation and receiver allowlist. The BSC signature is bound to the funding terms and recipient. Previous authorizations can only recover status. The 0.05 ZEC request ceiling, public-origin requirement, USDT minimum, explicit Noir confirmation and trading locks remain in effect. Live settlement evidence is still outstanding.

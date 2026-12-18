@@ -1,4 +1,5 @@
-import { pilot, pilotEnabled, payload } from "@/adapters/pilot";
+import { buying } from "@/adapters/buy";
+import { trade, pilot, pilotEnabled, payload } from "@/adapters/pilot";
 import { vercelBudget } from "@/adapters/firewall";
 import { type NextRequest } from "next/server";
 import { z } from "zod";
@@ -80,7 +81,8 @@ async function body(req: NextRequest) {
   return JSON.parse(str + decoder.decode());
 }
 const health = () => ({
-  mode: "read-only",
+  mode: buying() && pilotEnabled() ? "zec-buys" : "read-only",
+  zecBuys: buying() && pilotEnabled(),
   zecPilot: pilotEnabled(),
   publicFunding: pilotEnabled(),
   inviteRequired: false,
@@ -88,7 +90,8 @@ const health = () => ({
   writes: false,
   approval: false,
   return: false,
-  reason: "Mainnet trading and server-side sends disabled",
+  reason:
+    "Server-side sends disabled. Check zecBuys for wallet-confirmed purchases.",
 });
 export async function GET(req: NextRequest, ctx: Context) {
   const path = (await ctx.params).action.join("/");
@@ -145,6 +148,11 @@ export async function POST(req: NextRequest, ctx: Context) {
     if (!(await permit())) return reply({}, 429);
     const data = await body(req);
 
+    if (path === "zec-buy") {
+      if (!pilotEnabled())
+        return reply({ error: "Mainnet funding unavailable" }, 403);
+      return reply(await trade(data));
+    }
     if (path === "pilot") {
       if (!pilotEnabled())
         return reply({ error: "Mainnet funding unavailable" }, 403);
@@ -322,6 +330,25 @@ export async function POST(req: NextRequest, ctx: Context) {
     }
     return reply({}, 404);
   } catch (e) {
+    if (
+      (path === "pilot" || path === "zec-buy") &&
+      e instanceof Error &&
+      [
+        "Mainnet purchases paused.",
+        "Allow at least 30 minutes for settlement.",
+        "No eligible route at your minimum. Check the token, price and liquidity.",
+        "Insufficient BNB or gas budget.",
+        "Market or account changed",
+        "Stale or blocked market",
+        "Insufficient gas or simulation",
+        "Below minimum",
+        "Cumulative gas cap exceeded",
+        "BNB budget exceeded.",
+        "Wait for pending BSC transactions.",
+        "Verified delivery or available USDT insufficient.",
+      ].includes(e.message)
+    )
+      return reply({ reason: e.message }, 409);
     return e instanceof z.ZodError || e instanceof SyntaxError
       ? reply({ error: "Invalid request" }, 400)
       : reply({ error: "Check unavailable. No action taken." }, 503);

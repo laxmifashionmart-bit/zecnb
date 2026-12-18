@@ -31,6 +31,10 @@ export async function api<T>(
         }
       : {},
   );
+  if (response.status === 409 && (name === "pilot" || name === "zec-buy")) {
+    const { reason } = await response.json();
+    if (typeof reason === "string") throw Error("Trade check: " + reason);
+  }
   if (!response.ok) throw Error("Check unavailable");
   return response.json();
 }

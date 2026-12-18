@@ -2,7 +2,7 @@
 
 ZECNB lets Zcash holders fund their own BNB Smart Chain wallet with native ZEC from Noir. The new [mainnet funding page](https://zecnb.vercel.app/fund) uses 1Click to deliver USDT on chain 56, checks a user-defined minimum and verifies finalized token transfers. This brings ZEC holders into BSC payments and markets while keeping the spending decision in their hands.
 
-Run `pnpm exec tsx scripts/zec-quote.ts` for a live signed quote without a wallet. Follow the [reproduction and verification guide](mainnet.md). A funded test and consented transaction hashes are still pending. The public market walkthrough below demonstrates separate trading functionality.
+Run `pnpm exec tsx scripts/zec-quote.ts` for a live signed quote without a wallet. Follow the [reproduction and verification guide](mainnet.md). A funded test and consented transaction hashes are still pending. The [protected buy flow](zec-buys.md) extends verified funding to eligible PancakeSwap markets.
 
 # Phase 2 judge walkthrough
 

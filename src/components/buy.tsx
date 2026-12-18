@@ -1,0 +1,361 @@
+"use client";
+import { useEffect, useRef, useState } from "react";
+import { formatUnits, isHash, type Hash } from "viem";
+import { api, Wallets, type WalletState } from "./wallets";
+import { account } from "@/adapters/wallet";
+import { sendBuy } from "@/adapters/submit";
+import { ensure, raw, seconds } from "@/domain/amount";
+import {
+  purchaseIntent,
+  initialPurchase,
+  offerSchema,
+  validateOffer,
+  type Offer,
+  type PurchaseState,
+} from "@/domain/buy";
+import type { Saved } from "@/domain/pilot";
+import { spender } from "@/domain/market";
+import { proof } from "@/domain/proof";
+import { pilotKey, savePurchase } from "@/storage/pilot";
+import { download } from "@/storage/replay";
+
+const amount = (v: string | bigint, d = 18) => formatUnits(BigInt(v), d);
+const labels = {
+  approve: "Approve exact USDT",
+  reset: "Reset previous allowance",
+  swap: "Buy tokens",
+  revoke: "Revoke USDT allowance",
+};
+type Props = {
+  record: Saved;
+  password: string;
+  w: WalletState;
+  save: (r: Saved) => void;
+  disabled: boolean;
+  enabled: boolean;
+  onBusy: (b: boolean) => void;
+};
+export function Purchase({
+  record,
+  password,
+  w,
+  save,
+  disabled,
+  enabled,
+  onBusy,
+}: Props) {
+  const { auth, ticket, source } = record;
+  const plan = auth.terms.buy!;
+  const t = purchaseIntent(auth.terms, ticket.minimum);
+  const state = record.purchase ?? initialPurchase();
+  const { pending, receipt, approved, steps } = state;
+  const paid = raw(state.paid, true);
+  const [offer, set] = useState<Offer>(),
+    [message, notify] = useState(""),
+    [replacement, input] = useState("");
+  const active = useRef(false);
+  useEffect(() => {
+    set(undefined);
+    notify("");
+  }, [w.evm, record]);
+  const connected = w.evm?.a === t.account;
+  const units = (v: string | bigint) =>
+    amount(v, t.decimals) + " " + plan.symbol;
+  const query = { auth, ticket, source };
+  const run = async (fn: () => Promise<void>) => {
+    if (disabled || active.current) return;
+    active.current = true;
+    onBusy(true);
+    notify("");
+    try {
+      ensure(navigator.locks && source && steps.length < 12);
+      await navigator.locks.request(
+        pilotKey,
+        { ifAvailable: true },
+        async (held) => {
+          ensure(held, "Another tab is active.");
+          await fn();
+        },
+      );
+    } catch (e) {
+      set(undefined);
+      notify(
+        e instanceof Error &&
+          /^(Trade check:|Terms changed|Nonce changed|Wallet simulation|Review expired|Order changed|Another tab|Account changed|Switch to|Route changed)/.test(
+            e.message,
+          )
+          ? e.message
+          : pending
+            ? "Transaction pending or unverified. Check wallet history and finality. Do not resend."
+            : "Review unavailable or canceled. Check wallet history before continuing. Unspent USDT stays in your wallet.",
+      );
+    } finally {
+      active.current = false;
+      onBusy(false);
+    }
+  };
+  async function load(revoke = false) {
+    ensure(
+      !pending &&
+        w.evm &&
+        (!revoke ? enabled && !state.stopped && !receipt : approved),
+    );
+    await account(w.evm.p, false, t.account);
+    const next = offerSchema.parse(
+      await api("zec-buy", {
+        ...query,
+        action: "review",
+        paid: state.paid,
+        revoke: revoke ? approved : undefined,
+      }),
+    );
+    ensure((next.action === "revoke") === revoke);
+    validateOffer(t, ticket, next, paid);
+    if (approved)
+      ensure(
+        spender(approved) === spender(next.route) &&
+          (revoke || next.action === "swap"),
+        "Route changed. Revoke the prior allowance before a new approval.",
+      );
+    await account(w.evm.p, false, t.account);
+    return next;
+  }
+  async function submit(shown: Offer) {
+    ensure(w.evm && !pending);
+    set(undefined);
+    let current = record;
+    const persist = async (next: PurchaseState) => {
+      current = await savePurchase(current, next, password);
+      save(current);
+    };
+    const hash = await sendBuy(
+      w.evm.p,
+      t,
+      ticket,
+      paid,
+      shown,
+      () => load(shown.action === "revoke"),
+      () => persist({ ...state, pending: { offer: shown } }),
+      () => persist(state),
+    );
+    await persist({ ...state, pending: { offer: shown, hash } });
+  }
+  async function reconcile() {
+    ensure(pending);
+    const hash = replacement.trim() || pending.hash;
+    ensure(hash && isHash(hash));
+    const { action, route } = pending.offer;
+    const approval = approved
+      ? steps.findLast((s) => s.action === "approve")?.hash
+      : undefined;
+    const outcome = await api<{
+      success: boolean;
+      gas: string;
+      receipt?: unknown;
+    }>("zec-buy", {
+      ...query,
+      action: "receipt",
+      offer: pending.offer,
+      hash,
+      approval,
+    });
+    ensure(typeof outcome.success === "boolean");
+    const updated: PurchaseState = {
+      ...state,
+      paid: String(paid + raw(outcome.gas)),
+      pending: undefined,
+      steps: [
+        ...steps,
+        { action, gas: outcome.gas, hash: hash.toLowerCase() as Hash },
+      ],
+    };
+    if (action === "swap") {
+      updated.receipt = proof.parse(outcome.receipt);
+      ensure(
+        updated.receipt.target === t.target &&
+          updated.receipt.recipient === t.account &&
+          updated.receipt.purchase === hash.toLowerCase() &&
+          updated.receipt.minimum === pending.offer.min,
+      );
+      if (outcome.success) updated.approved = undefined;
+    } else if (outcome.success)
+      updated.approved = action === "approve" ? route : undefined;
+    if (!outcome.success) updated.stopped = true;
+    save(await savePurchase(record, updated, password));
+    input("");
+  }
+  return (
+    <section className="box stack">
+      <h2>
+        {receipt?.status === "completed"
+          ? "Purchase verified"
+          : pending
+            ? "Check BSC transaction"
+            : "Protected purchase"}
+      </h2>
+      <code>
+        {plan.symbol} · {t.target}
+      </code>
+      <p>
+        {amount(t.spend)} USDT fixed spend · Your minimum {units(t.floor)} ·
+        Protected minimum {units(ticket.binding!)}
+      </p>
+      <p>
+        Gas used {amount(paid)} of {amount(t.gasCap)} BNB · Order ends{" "}
+        {new Date(Number(t.expiry) * 1000).toLocaleString()}
+      </p>
+      {steps.map((s) => (
+        <a
+          className="link"
+          href={"https://bscscan.com/tx/" + s.hash}
+          key={s.hash}
+          target="_blank"
+          rel="noreferrer"
+        >
+          {labels[s.action]} · {s.hash.slice(0, 12)}… · {amount(s.gas)} BNB ↗
+        </a>
+      ))}
+      {receipt && (
+        <>
+          <strong>
+            {receipt.status === "completed"
+              ? units(receipt.received) + " received"
+              : "Swap reverted. Gas was spent."}
+          </strong>
+          <p>
+            {receipt.venue} · Enforced minimum {units(receipt.minimum)}
+          </p>
+          <button
+            className="btn secondary"
+            onClick={() => download(receipt, "zecnb-bsc-buy")}
+          >
+            Export public purchase receipt
+          </button>
+          <a className="link" href="/portfolio">
+            Open portfolio →
+          </a>
+        </>
+      )}
+      {state.stopped && (
+        <p>
+          Transaction reverted. The purchase has stopped. Check outstanding
+          allowances.
+        </p>
+      )}
+      {pending ? (
+        <section className="stack">
+          <strong>
+            {labels[pending.offer.action]} · Pending or unknown. Do not
+            resubmit.
+          </strong>
+          {pending.hash && (
+            <a
+              className="link"
+              href={"https://bscscan.com/tx/" + pending.hash}
+              target="_blank"
+              rel="noreferrer"
+            >
+              <code>{pending.hash}</code>
+            </a>
+          )}
+          <label className="field">
+            Missing or replacement hash · nonce {pending.offer.nonce}
+            <input
+              value={replacement}
+              onChange={(e) => input(e.target.value)}
+              placeholder="0x…"
+            />
+          </label>
+          <button
+            className="btn"
+            disabled={disabled || !(pending.hash || isHash(replacement))}
+            onClick={() => run(reconcile)}
+          >
+            Verify finalized transaction
+          </button>
+          <small>
+            Only a matching transaction can advance this order. Check your BSC
+            wallet if the prompt closed.
+          </small>
+        </section>
+      ) : (!receipt && !state.stopped) || approved ? (
+        <>
+          <Wallets w={w} />
+          {!connected && (
+            <p>Connect the original receiving wallet on BNB Smart Chain.</p>
+          )}
+          {approved && (
+            <>
+              <p>
+                Exact allowance granted to {spender(approved)}. Revoke it if you
+                stop before swapping.
+              </p>
+              <button
+                disabled={disabled || !connected}
+                className="btn secondary"
+                onClick={() => run(async () => set(await load(true)))}
+              >
+                Review allowance revocation
+              </button>
+            </>
+          )}
+          {!receipt && !state.stopped && (
+            <>
+              <p>
+                Recheck the funded balance, token and price before each step. If
+                blocked, keep USDT. Approval alone does not buy tokens.
+              </p>
+              <button
+                className="btn"
+                disabled={!enabled || disabled || !connected}
+                onClick={() => run(async () => set(await load()))}
+              >
+                Review next purchase step
+              </button>
+            </>
+          )}
+          {offer && connected && (
+            <>
+              <strong>
+                {labels[offer.action]} · {offer.route.venue}
+              </strong>
+              {offer.action !== "revoke" && (
+                <p>
+                  Quote {units(offer.quote)} · Minimum {units(offer.min)}
+                </p>
+              )}
+              <code>
+                {offer.route.path.join(" → ")} {offer.route.fees.join(" / ")}
+              </code>
+              <code>Router · {spender(offer.route)}</code>
+              <p>
+                Maximum fee {amount(raw(offer.gas) * raw(offer.gasPrice))} BNB ·
+                Review expires{" "}
+                {new Date(Number(offer.deadline) * 1000).toLocaleTimeString()}
+              </p>
+              <details>
+                <summary>Exact call · chain 56 · 0 BNB value</summary>
+                <code>{offer.to}</code>
+                <code>{offer.data}</code>
+              </details>
+              <small>
+                Reject changes in the wallet, including higher fees or an
+                unlimited allowance. A reverted transaction costs gas.
+              </small>
+              <button
+                className="btn"
+                disabled={
+                  disabled || raw(offer.deadline) <= seconds(Date.now())
+                }
+                onClick={() => run(() => submit(offer))}
+              >
+                {labels[offer.action]} in wallet
+              </button>
+            </>
+          )}
+        </>
+      ) : null}
+      {message && <p role="alert">{message}</p>}
+    </section>
+  );
+}

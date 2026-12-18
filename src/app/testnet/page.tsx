@@ -571,7 +571,8 @@ export default function Testnet() {
           <a className="link" href="/demo">
             open replay
           </a>
-          . The mainnet terminal remains read-only.
+          . Mainnet ZEC purchases use real funds and separate wallet
+          confirmations.
         </p>
       </main>
     </>

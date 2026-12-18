@@ -127,7 +127,7 @@ const steps = [
   [
     RefreshCw,
     "Review the trade",
-    "Check a fresh token quote. Mainnet funding stops at USDT.",
+    "Confirm the protected purchase in your BSC wallet, or keep the USDT.",
   ],
 ] as const;
 export default function Home() {
@@ -196,7 +196,7 @@ export default function Home() {
         {[
           [
             "Is my exchange rate locked?",
-            "No. Set a USDT minimum for the ZEC conversion. The terminal uses a separate minimum for token quotes.",
+            "No. Set a USDT minimum for the ZEC conversion. A separate on-chain minimum protects the token purchase.",
           ],
           [
             "What if the market moves?",
@@ -204,7 +204,7 @@ export default function Home() {
           ],
           [
             "Can I trade with real funds?",
-            "You can convert transparent ZEC from Noir to USDT in your own BNB Smart Chain wallet. Mainnet token trading remains disabled. Testnet and the wallet-free demo are also available.",
+            "You can convert transparent ZEC from Noir to USDT in your own BNB Smart Chain wallet. Select a BEP-20 contract in Trade to buy with the verified delivery when market and safety checks pass. Keep BNB for gas. Testnet and the wallet-free demo are also available.",
           ],
         ].map(([q, a]) => (
           <details key={q}>

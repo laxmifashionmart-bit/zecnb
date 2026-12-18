@@ -1,0 +1,27 @@
+# Protected purchases with native ZEC
+
+[Open Trade](https://zecnb.vercel.app/trade) · [Funding and evidence](mainnet.md) · [Resume an order](https://zecnb.vercel.app/fund)
+
+The mainnet purchase flow starts in Trade. A holder can select a BEP-20 contract without a developer listing, fund a controlled BNB Smart Chain account through 1Click and use that verified delivery to buy on PancakeSwap V2 or V3. The standalone Fund page still delivers USDT without a trade. Sales, spending unrelated wallet balances and returns to ZEC remain outside the live authorization.
+
+## Wallet walkthrough
+
+1. Use desktop NoirWallet with transparent native ZEC, an injected EVM wallet on BNB Smart Chain (56) and some BNB for gas. Use only your own wallets, where eligible. Both chains are public and linkable. See the [funding risks](mainnet.md).
+2. In **Buy with ZEC**, search or paste a contract. Check the full address with the issuer. Token names are unreliable. Choose a ZEC input, minimum token quantity, slippage in basis points, total BNB gas budget and local expiry. Allow over 30 minutes for settlement. The 0.05 ZEC limit includes the Zcash fee budget. Wallets control final fees.
+3. To spend a specific USDT amount, enter it as the budget. Otherwise the final guaranteed USDT minimum becomes the fixed spend. Select **Review ZEC purchase**, connect the wallets, and set the ZEC network fee ceiling and a positive minimum USDT delivery. The latter must cover a fixed budget. Your BSC message binds the contract, decimals, implementation, minimum, expiry and budgets. It cannot spend funds.
+4. Review the signed estimate, then prepare and check the actual single-use deposit. Compare the firm USDT spend, surplus, token minimum, impact, route, network fees and timing. An unavailable route, failed simulation, insufficient BNB or missed floor prevents the Noir request. Only confirm in Noir if the exact transparent transfer matches. Never pay the deposit manually.
+5. Use **Check provider and BSC**. The app matches the source hash, signed provider order, exact recipient, finalized USDT transfers and balance changes. A pre-existing USDT balance cannot replace a short delivery. If funding is delayed, wait and check history. Never pay again.
+6. After verified arrival, choose **Review next purchase step**. Check the original account, verified router, exact spend, gas and minimum. If needed, individually review and confirm a zero reset, exact USDT approval and the swap. Reject unfamiliar calls, fee changes or unlimited allowances. After each submission, wait for finality and use **Verify finalized transaction**. The app never initiates the next step on its own.
+7. A price or route change can block execution or require another review. Revoke any unused allowance through the order or the wallet. Conversion is irreversible. A skipped purchase leaves USDT in the wallet and a reverted transaction can still cost gas. A malicious token can change after simulation. Passing checks cannot guarantee future sale or value.
+8. To resume after closing a tab, use **Fund** in the original browser profile and enter your local recovery password. Recheck delivery and reconnect the same BSC wallet. If a wallet outcome is unknown, inspect wallet history and enter a matching transaction hash. A replacement must match the sender, nonce and exact protected call. Never resubmit an ambiguous prompt. Clearing site data destroys local recovery. Separate devices do not share locks.
+9. Save both the linked funding evidence and the public purchase receipt before closing the record. Check the purchase JSON on /verify. Sharing evidence can reveal the relationship between the Zcash and BSC accounts.
+
+## Price and spend limits
+
+The funding leg uses a 1Click exact-input quote with 50 bps tolerance and a user-defined USDT minimum. The purchase uses integer token units and enforces the greatest of the user floor, the accepted pre-funding minimum, and the fresh output reduced by slippage and rounded upward. The verified router call encodes that minimum and a deadline of at most 90 seconds. V2 uses a recipient balance delta. V3 uses exact input on supported standard tokens. Unsafe, unverified, illiquid or unsupported contracts and routes are blocked. USDT itself is funding-only.
+
+## Deployment and tests
+
+Follow [public funding setup](mainnet.md). Set the server-only ZECNB_ENABLE_ZEC_BUYS=true on the HTTPS deployment and redeploy. Check /api/health for publicFunding and zecBuys. To pause new purchases, disable the buy flag and redeploy. Keep funding enabled for tracking, in-flight receipt checks and allowance revocation. There is no server signer. Use a provider that supports historical reads, finalized blocks, eth_simulateV1, gas estimates and pending nonces.
+
+Run `pnpm test`, `pnpm build`, and `pnpm test:e2e`. The browser tests use simulated wallets and provider data. Run `ZEC_BUY_FORK=1 pnpm test:any-fork` on Linux with Anvil and a fork-capable BSC endpoint. This mode sends transactions only to a local fork using disposable accounts, synthetic delivery and newly deployed 6- and 9-decimal assets. The default `pnpm test:any-fork` includes the adverse price test. No fork receipt proves a real cross-chain purchase. Live end-to-end evidence requires the user's wallet confirmations.

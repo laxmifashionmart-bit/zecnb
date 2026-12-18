@@ -1,0 +1,882 @@
+"use client";
+import { useEffect, useState, useRef } from "react";
+import { formatUnits, toHex } from "viem";
+import { Purchase } from "./buy";
+import {
+  purchaseIntent,
+  checkIndication,
+  indicationSchema,
+  type Selection,
+  type Indication,
+} from "@/domain/buy";
+import { Wallets, type WalletState, api } from "@/components/wallets";
+import { account } from "@/adapters/wallet";
+import { ensure, parse, raw, zat } from "@/domain/amount";
+import { USDT } from "@/domain/registry";
+import {
+  pilotTerms,
+  authSchema,
+  ticketSchema,
+  pilotMessage,
+  checkTicket,
+  checkCost,
+  sourceId,
+  type Saved,
+  type Pricing,
+  type Auth,
+  type Result,
+} from "@/domain/pilot";
+import { download } from "@/storage/replay";
+import {
+  markAttempt,
+  updateSource,
+  pilotKey,
+  recoverPilot,
+  used,
+} from "@/storage/pilot";
+
+const zec = (n: string | bigint) => formatUnits(BigInt(n), 8) + " ZEC";
+const usdt = (n: string) => formatUnits(raw(n, true), 18) + " USDT";
+const display = (ms: number) => new Date(ms).toLocaleString();
+type Review = { auth: Auth; pricing: Pricing; dry?: unknown; firm?: Saved };
+const actionErrors = {
+  preview:
+    "No signed preview. Check your wallet signature, 1Click access, balance, amount and USDT minimum.",
+  prepare: "No usable deposit. Refresh the quote. No transfer requested.",
+  pay: "Check Noir activity before trying anything else. Never pay a deposit twice.",
+  status:
+    "Evidence unavailable. Check your wallet and try tracking later. Never resend.",
+  unlock: "Could not open this browser’s receipt. Check the local password.",
+};
+export function Funding({
+  w,
+  selection,
+  back,
+}: {
+  w: WalletState;
+  selection?: Selection;
+  back?: () => void;
+}) {
+  const plan = selection?.plan;
+  const [buys, enable] = useState(false);
+  const [trading, processing] = useState(false);
+  function inspect(auth: Auth, p: Pricing, binding = 0n) {
+    if (!auth.terms.buy) return;
+    const t = purchaseIntent(auth.terms, p.minimum);
+    checkIndication(t, indicationSchema.parse(p.market), binding);
+  }
+
+  const [live, L] = useState<boolean>(),
+    [amount, A] = useState(selection?.zec ?? ""),
+    [floor, F] = useState(selection?.minimum ?? ""),
+    [cap, C] = useState(""),
+    [password, K] = useState("");
+  const [consent, Y] = useState(false),
+    [accept, T] = useState(false),
+    [review, R] = useState<Review>(),
+    [saved, S] = useState<Saved>(),
+    [locked, Q] = useState<boolean>();
+  const [busy, B] = useState(false),
+    [note, N] = useState(""),
+    [source, X] = useState(""),
+    [result, U] = useState<Result>(),
+    [clock, D] = useState(0);
+  const barrier = useRef(false);
+  const { evm, noir } = w;
+  useEffect(() => {
+    api<{ publicFunding?: boolean; zecBuys?: boolean }>("health")
+      .then((h) => {
+        L(h.publicFunding === true);
+        enable(h.zecBuys === true);
+      })
+      .catch(() => L(false));
+    try {
+      Q(!!localStorage.getItem(pilotKey));
+    } catch {
+      N("Enable local storage for recovery and reload before funding.");
+    }
+    const sync = (e: StorageEvent) => {
+      if (!e.key || e.key === pilotKey) {
+        R(undefined);
+        S(undefined);
+        U(undefined);
+        T(false);
+        Q(!!localStorage.getItem(pilotKey));
+        N("Funding activity changed in another tab. Reopen the record.");
+      }
+    };
+    window.addEventListener("storage", sync);
+    const timer = setInterval(() => D(Date.now()), 1000);
+    return () => {
+      window.removeEventListener("storage", sync);
+      clearInterval(timer);
+    };
+  }, []);
+  useEffect(() => {
+    R(undefined);
+    T(false);
+    Y(false);
+  }, [evm, noir]);
+  function reset() {
+    T(false);
+    R(undefined);
+    N("");
+  }
+  async function run(
+    phase: keyof typeof actionErrors,
+    fn: () => Promise<void>,
+  ) {
+    if (barrier.current) return;
+    barrier.current = true;
+    B(true);
+    N("");
+    try {
+      await fn();
+    } catch (e) {
+      let text = actionErrors[phase];
+      if (
+        phase !== "unlock" &&
+        e instanceof Error &&
+        e.constructor === Error &&
+        /^(Trade check:|Quote expired|Network fee|Insufficient|Another funding|A funding|Deposit or|Wallet changed|Account changed|Switch to|Enter a plain|Too many decimals|Maximum is|Invalid value|Saved|Wallet disconnected|Use a|Noir account|Order changed|Unable to|No funding)/.test(
+          e.message,
+        )
+      )
+        text = e.message;
+      N(text);
+    } finally {
+      barrier.current = false;
+      B(false);
+    }
+  }
+  async function preview() {
+    ensure(live && evm && noir && consent && !localStorage.getItem(pilotKey));
+    const recipient = await account(evm.p, false, evm.a);
+    const principal = zat(amount),
+      feeCap = zat(cap);
+    ensure(
+      principal + feeCap <= 5000000n,
+      "Maximum is 0.05 ZEC including the fee budget.",
+    );
+    if (plan)
+      ensure(
+        buys && (!plan.spend || parse(floor) >= raw(plan.spend)),
+        "Trade check: Minimum USDT must cover the fixed spend.",
+      );
+    const terms = pilotTerms.parse({
+      buy: plan,
+      nonce: crypto.randomUUID(),
+      issued: Date.now(),
+      recipient,
+      refund: noir.refund,
+      amount: String(principal),
+      floor: String(parse(floor)),
+      feeCap: String(feeCap),
+    });
+    const balance = await noir.current();
+    ensure(
+      parse(balance.transparent, 8, true) > principal,
+      "Insufficient transparent ZEC for this amount plus fees.",
+    );
+    const signature = await evm.p.request({
+      method: "personal_sign",
+      params: [toHex(pilotMessage(terms, location.origin)), recipient],
+    });
+    const auth = authSchema.parse({ terms, signature });
+    await account(evm.p, false, terms.recipient);
+    await noir.current();
+    const { pricing, dry } = await api<{ pricing: Pricing; dry: unknown }>(
+      "pilot",
+      { action: "preview", auth },
+    );
+    ensure(
+      raw(pricing.minimum) >= raw(terms.floor) && pricing.expires > Date.now(),
+    );
+    inspect(auth, pricing);
+    R({ auth, pricing, dry });
+  }
+  async function fee(auth: Auth, deposit: string) {
+    ensure(noir && evm && noir.refund === auth.terms.refund, "Wallet changed.");
+    await account(evm.p, false, auth.terms.recipient);
+    const cost = await noir.fee(deposit, "standard", "transparent");
+    const balance = await noir.current();
+    checkCost(
+      auth.terms,
+      cost.fee,
+      cost.available,
+      parse(balance.transparent, 8, true),
+    );
+    return String(cost.fee);
+  }
+  async function prepare() {
+    ensure(
+      review?.dry &&
+        review.pricing.expires > Date.now() &&
+        consent &&
+        evm &&
+        noir,
+    );
+    const { auth, dry } = review;
+    await account(evm.p, false, auth.terms.recipient);
+    await noir.current();
+    const response = await api<{ ticket: Saved["ticket"]; pricing: Pricing }>(
+      "pilot",
+      { action: "prepare", auth, dry },
+    );
+    const ticket = ticketSchema.parse(response.ticket);
+    checkTicket(auth.terms, ticket);
+    ensure(
+      !localStorage.getItem(used(ticket.deposit)) &&
+        ticket.minimum === response.pricing.minimum &&
+        ticket.estimate === response.pricing.estimate,
+    );
+    inspect(auth, response.pricing);
+    if (plan)
+      ensure(ticket.binding && ticket.binding === response.pricing.market?.min);
+    const price = await fee(auth, ticket.deposit);
+    checkTicket(auth.terms, ticket);
+    R({ auth, pricing: response.pricing, firm: { auth, ticket, fee: price } });
+  }
+  async function pay() {
+    ensure(
+      live &&
+        navigator.locks &&
+        noir &&
+        evm &&
+        accept &&
+        consent &&
+        review?.firm &&
+        password.length >= 12,
+    );
+    const record = review.firm,
+      { auth, ticket } = record;
+    await navigator.locks.request(
+      pilotKey,
+      { ifAvailable: true },
+      async (held) => {
+        ensure(
+          held && !localStorage.getItem(pilotKey),
+          "Another funding request is pending.",
+        );
+        checkTicket(auth.terms, ticket);
+        const [confirmation, currentFee] = await Promise.all([
+          api<{ signature: string; unused: boolean; market?: Indication }>(
+            "pilot",
+            {
+              action: "recheck",
+              auth,
+              ticket,
+            },
+          ),
+          fee(auth, ticket.deposit),
+        ]);
+        ensure(
+          confirmation.unused &&
+            confirmation.signature === ticket.signature &&
+            currentFee === record.fee,
+          "Network fee or deposit changed. Review again.",
+        );
+        checkTicket(auth.terms, ticket);
+        if (auth.terms.buy) {
+          ensure(
+            ticket.binding &&
+              confirmation.market &&
+              review?.pricing.market &&
+              JSON.stringify(confirmation.market.route) ===
+                JSON.stringify(review.pricing.market.route),
+            "Trade check: Route changed. Get a new quote.",
+          );
+          checkIndication(
+            purchaseIntent(auth.terms, ticket.minimum),
+            indicationSchema.parse(confirmation.market),
+            raw(ticket.binding),
+          );
+        }
+        await markAttempt(record, password);
+        Q(true);
+        S(record);
+        R(undefined);
+        T(false);
+        await account(evm.p, false, auth.terms.recipient);
+        const hash = await noir.sendPilot(
+          ticket.deposit,
+          raw(auth.terms.amount),
+          () => {
+            checkTicket(auth.terms, ticket);
+            ensure(
+              localStorage.getItem(pilotKey) &&
+                localStorage.getItem(used(ticket.deposit)),
+              "Saved request missing. Check activity.",
+            );
+          },
+        );
+        const sent = { ...record, source: sourceId.parse(hash) };
+        S(sent);
+        await updateSource(sent, password);
+        N(
+          "Noir returned a transaction ID. Delivery is still unverified. Check progress below.",
+        );
+      },
+    );
+  }
+  async function track() {
+    ensure(saved);
+    let record = saved;
+    if (!record.source && source) {
+      record = { ...saved, source: sourceId.parse(source.trim()) };
+    }
+    const check = await api<Result>("pilot", {
+      action: "status",
+      auth: record.auth,
+      ticket: record.ticket,
+      source: record.source,
+    });
+    if (check.verified) {
+      ensure(
+        check.source === record.source &&
+          check.recipient === record.auth.terms.recipient &&
+          check.destination?.length &&
+          check.delivered &&
+          raw(check.delivered) >= raw(record.ticket.minimum),
+      );
+      if (!saved.source) {
+        await updateSource(record, password);
+        S(record);
+      }
+    }
+    U(check);
+  }
+  const p = review?.pricing,
+    firm = review?.firm;
+  const expired = p && p.expires <= clock;
+  const keyField = (
+    <label className="field">
+      Local recovery password · at least 12 characters
+      <input
+        type="password"
+        autoComplete="off"
+        maxLength={512}
+        value={password}
+        onChange={(e) => K(e.target.value)}
+        disabled={busy}
+      />
+      <small>
+        Use a new password. Never enter your wallet password or recovery phrase.
+        This password stays on this device.
+      </small>
+    </label>
+  );
+  return (
+    <>
+      <div className="banner">Mainnet · Real funds</div>
+      <main className="page wrap narrow stack fundZec">
+        {back && !locked && (
+          <button className="link" disabled={busy} onClick={back}>
+            ← Edit trade
+          </button>
+        )}
+        <h1>
+          {plan && !locked
+            ? "Buy " + plan.symbol + " with ZEC"
+            : "Fund BNB Chain with ZEC"}
+        </h1>
+        <p>
+          Send native transparent ZEC from Noir and receive USDT in your BNB
+          Smart Chain wallet.{" "}
+          {plan && !locked
+            ? "Then review your token purchase separately. Keep BNB for gas. Funding cannot be reversed if the trade is skipped."
+            : "You don’t need BNB to receive USDT."}
+        </p>
+        {!plan && !locked && (
+          <a className="link" href="/trade">
+            Buy a BEP-20 token with price protection →
+          </a>
+        )}
+        {plan && !locked && live && !buys && (
+          <p role="alert">Mainnet purchases are paused.</p>
+        )}
+        {live === false && (
+          <div className="box stack" role="alert">
+            <h2>Funding unavailable</h2>
+            <p>
+              The mainnet route is locked. Do not send funds.{" "}
+              <a className="link" href="/demo">
+                Open simulation
+              </a>
+            </p>
+          </div>
+        )}
+        {note && (
+          <p className="box" role="status">
+            {note}
+          </p>
+        )}
+        {locked === undefined ? (
+          !note && <p role="status">Checking for a saved funding request…</p>
+        ) : locked ? (
+          saved ? (
+            <section className="box stack">
+              <h2>
+                {result?.verified
+                  ? "BSC delivery verified"
+                  : "Check your funding request"}
+              </h2>
+              <strong>Do not send ZEC again.</strong>
+              <p>
+                Check Noir history if the wallet closed, timed out or rejected
+                the request. A transaction ID alone cannot prove delivery.
+              </p>
+              <p>
+                {zec(saved.auth.terms.amount)} → at least{" "}
+                {usdt(saved.ticket.minimum)}
+              </p>
+              <code>BNB Chain recipient · {saved.auth.terms.recipient}</code>
+              <details>
+                <summary>Private tracking details</summary>
+                <p>1Click reference · {saved.ticket.reference}</p>
+                <p>Deposit for lookup only · {saved.ticket.deposit}</p>
+                <p>Deadline · {display(saved.ticket.deadline)}</p>
+                <p>Refund · {saved.auth.terms.refund}</p>
+                <p>Network fee estimate · {zec(saved.fee)}</p>
+              </details>
+              {saved.source ? (
+                <code>Zcash txid · {saved.source}</code>
+              ) : (
+                <label className="field">
+                  If Noir sent ZEC, enter the txid from wallet history
+                  <input
+                    value={source}
+                    onChange={(e) => {
+                      X(e.target.value);
+                      U(undefined);
+                    }}
+                    placeholder="64 hexadecimal characters"
+                    disabled={busy}
+                  />
+                </label>
+              )}
+              <button
+                className="btn"
+                disabled={!live || busy || trading}
+                onClick={() => run("status", track)}
+              >
+                Check provider and BSC
+              </button>
+              {result && (
+                <>
+                  <p>Provider report · {result.status}</p>
+                  {result.verified && result.delivered && result.available ? (
+                    <>
+                      <strong>
+                        {usdt(result.delivered)} received on chain 56
+                      </strong>
+                      <p>Balance when checked · {usdt(result.available)}</p>
+                      <p>
+                        Source txid matched the provider report. Verified the
+                        USDT contract, finalized BSC transfers and balance
+                        changes. This does not prove shielded origin.
+                      </p>
+                      {result.destination?.map((hash, i) => (
+                        <a
+                          key={hash}
+                          className="link"
+                          href={"https://bscscan.com/tx/" + hash}
+                          target="_blank"
+                          rel="noreferrer"
+                        >
+                          Block {result.blocks?.[i]} · {hash} ↗
+                        </a>
+                      ))}
+                      <button
+                        className="btn secondary"
+                        onClick={() =>
+                          download(
+                            {
+                              app: "ZECNB",
+                              scope:
+                                "Provider-linked native ZEC and independently verified BSC delivery. Recheck hashes separately.",
+                              zecTxid: result.source,
+                              zecZatoshis: saved.auth.terms.amount,
+                              chain: 56,
+                              usdt: USDT,
+                              recipient: result.recipient,
+                              transactions: result.destination,
+                              blocks: result.blocks,
+                              deliveredRaw: result.delivered,
+                              minimumRaw: result.minimum,
+                              decimals: 18,
+                            },
+                            "zecnb-mainnet-evidence",
+                          )
+                        }
+                      >
+                        Export linked transaction evidence
+                      </button>
+                      <small>
+                        Sharing this file links your public Zcash and BSC
+                        transactions. It excludes the private authorization,
+                        balance, refund details and provider signature.
+                      </small>
+                    </>
+                  ) : (
+                    <p>
+                      Delivery unverified. Wait for confirmations. For a failed,
+                      incomplete, refunded or delayed transfer, use the private
+                      reference to contact provider support. Refunds can incur
+                      fees.
+                    </p>
+                  )}
+                </>
+              )}
+              {saved.auth.terms.buy &&
+                saved.source &&
+                saved.ticket.binding &&
+                (result?.verified || saved.purchase) && (
+                  <Purchase
+                    record={saved}
+                    password={password}
+                    save={S}
+                    w={w}
+                    disabled={busy || trading}
+                    enabled={!!live && buys && !!result?.verified}
+                    onBusy={processing}
+                  />
+                )}
+              {saved.auth.terms.buy && !result?.verified && (
+                <p>
+                  Verify delivery above before reviewing the purchase. If the
+                  market fails your minimum, keep the USDT. No automatic
+                  purchases.
+                </p>
+              )}
+              <details>
+                <summary>Close this record</summary>
+                <p>
+                  Keep your evidence first. Clearing this encrypted record
+                  cannot cancel a payment. Never clear a pending request to
+                  retry. Closing the record removes access to this purchase.
+                  Check and revoke any unused USDT allowance first.
+                </p>
+                <button
+                  disabled={busy || trading || !!saved.purchase?.pending}
+                  className="link"
+                  onClick={() =>
+                    run("unlock", async () => {
+                      await navigator.locks.request(
+                        pilotKey,
+                        { ifAvailable: true },
+                        async (held) => {
+                          ensure(
+                            held &&
+                              (await recoverPilot(password)).ticket
+                                .signature === saved.ticket.signature,
+                          );
+                          if (
+                            window.confirm(
+                              "Have you independently confirmed the request is settled, refunded or never broadcast? This deletes local recovery data.",
+                            )
+                          ) {
+                            localStorage.removeItem(pilotKey);
+                            location.reload();
+                          }
+                        },
+                      );
+                    })
+                  }
+                >
+                  Remove after reconciling with Noir
+                </button>
+              </details>
+            </section>
+          ) : (
+            <section className="box stack">
+              <h2>Resume an existing request</h2>
+              {keyField}
+              <button
+                disabled={busy || password.length < 12}
+                className="btn"
+                onClick={() =>
+                  run("unlock", async () => S(await recoverPilot(password)))
+                }
+              >
+                Open local record
+              </button>
+            </section>
+          )
+        ) : (
+          <>
+            <section className="box stack">
+              <h2>1. Connect your own wallets</h2>
+              <Wallets w={w} />
+              <p className="note">
+                Use{" "}
+                <a
+                  className="link"
+                  href="https://zknoir.com/"
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  NoirWallet
+                </a>{" "}
+                on Zcash mainnet and your own BSC account on chain 56. No
+                automatic network switch or unshielding.
+              </p>
+            </section>
+            <section className="box stack">
+              <h2>2. Set your terms</h2>
+              {plan && (
+                <>
+                  <code>
+                    {plan.symbol} · {plan.target} · {plan.decimals} decimals
+                  </code>
+                  <strong>
+                    Minimum {formatUnits(raw(plan.floor), plan.decimals)}{" "}
+                    {plan.symbol} · {plan.slip} bps slippage
+                  </strong>
+                  <p>
+                    Spend{" "}
+                    {plan.spend
+                      ? usdt(plan.spend)
+                      : "the firm guaranteed USDT minimum"}
+                    . Gas cap {formatUnits(raw(plan.gasCap), 18)} BNB. Latest
+                    purchase {display(Number(plan.expiry) * 1000)}.
+                  </p>
+                  <small>
+                    Confirm the contract with its issuer. An upgrade, malicious
+                    token or transfer restriction may cause loss. A simulated
+                    sale does not guarantee future sales.
+                  </small>
+                </>
+              )}
+              <p>
+                Maximum 0.05 ZEC including the fee budget. Your wallet sets the
+                final network fee. Review it before signing.
+              </p>
+              {(
+                [
+                  ["ZEC to convert", amount, A],
+                  ["Maximum network fee · ZEC", cap, C],
+                  ["Minimum USDT to receive", floor, F],
+                ] as const
+              ).map(([name, value, set]) => (
+                <label key={name} className="field">
+                  {name}
+                  <input
+                    inputMode="decimal"
+                    disabled={busy || !!review}
+                    value={value}
+                    onChange={(e) => set(e.target.value)}
+                  />
+                </label>
+              ))}
+              <code>USDT · chain 56 · {USDT}</code>
+              {evm && <code>Recipient · {evm.a}</code>}
+              {noir && (
+                <code>Transparent source and refund · {noir.refund}</code>
+              )}
+              <p>
+                1Click processes a public, irreversible conversion with 0.5%
+                quote slippage. Network fees, delays, screening, loss and
+                refunds are possible. ZECNB and 1Click receive both wallet
+                addresses. Transactions may be linked. No guaranteed execution,
+                price or refund time.
+              </p>
+              <details>
+                <summary>Mainnet terms and eligibility</summary>
+                <p>
+                  Use only your own wallets, on your own initiative, where
+                  lawful. Restricted persons and anyone located, organized,
+                  incorporated or ordinarily resident in a restricted
+                  jurisdiction under the provider terms may not use this
+                  service. Do not mask the origin of funds, evade screening or
+                  act for a restricted person.
+                </p>
+                <p>
+                  1Click routes the conversion through the NEAR Intents
+                  protocol. You assume wallet, network, software, asset and
+                  bridge risks, including loss, delays, price changes,
+                  stablecoin depegging and bridge failure. Screening can block
+                  funds indefinitely. This tool offers no recommendation or
+                  inducement to trade.
+                </p>
+                <p>
+                  To the extent permitted by law, you release Intents Technology
+                  and its affiliates, officers, directors, employees,
+                  contractors and agents from all liability. They disclaim all
+                  express, implied and statutory warranties and do not guarantee
+                  pricing, execution or uptime. Using ZECNB gives you no direct
+                  contract with or rights against Intents Technology.
+                </p>
+                <a
+                  className="link"
+                  href="https://docs.near-intents.org/security-compliance/terms-of-service"
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  Provider terms ↗
+                </a>
+              </details>
+              <label className="fundChoice">
+                <input
+                  type="checkbox"
+                  checked={consent}
+                  disabled={busy || !!review}
+                  onChange={(e) => Y(e.target.checked)}
+                />
+                I control both wallets, accept the mainnet terms and choose
+                public transparent ZEC. I am eligible to use 1Click.
+              </label>
+              {!review && (
+                <>
+                  <p className="note">
+                    Sign a message in the BSC wallet to verify ownership for
+                    quote access. This cannot transfer tokens.
+                  </p>
+                  <button
+                    disabled={
+                      !live ||
+                      (plan !== undefined && !buys) ||
+                      !evm ||
+                      !noir ||
+                      !consent ||
+                      !amount ||
+                      !floor ||
+                      !cap ||
+                      busy
+                    }
+                    className="btn"
+                    onClick={() => run("preview", preview)}
+                  >
+                    Verify wallet &amp; preview conversion
+                  </button>
+                </>
+              )}
+            </section>
+            {review && p && (
+              <section className="box stack">
+                <h2>
+                  {firm
+                    ? "4. Review real ZEC payment"
+                    : "3. Review signed estimate"}
+                </h2>
+                <p>Expected net · {usdt(p.estimate)}</p>
+                <strong>Provider minimum · {usdt(p.minimum)}</strong>
+                {plan && p.market && (
+                  <>
+                    <p>
+                      {firm ? "Fixed" : "Proposed"} spend{" "}
+                      {usdt(plan.spend ?? p.minimum)} · Estimated surplus{" "}
+                      {usdt(
+                        String(raw(p.estimate) - raw(plan.spend ?? p.minimum)),
+                      )}
+                    </p>
+                    <p>
+                      Estimated{" "}
+                      {formatUnits(raw(p.market.quote), plan.decimals)}{" "}
+                      {plan.symbol} · Impact{" "}
+                      {formatUnits(BigInt(p.market.impact), 2)}%
+                    </p>
+                    <strong>
+                      Protected minimum{" "}
+                      {formatUnits(raw(p.market.min), plan.decimals)}{" "}
+                      {plan.symbol}
+                    </strong>
+                    <code>
+                      PancakeSwap {p.market.route.venue} ·{" "}
+                      {p.market.route.path.join(" → ")}{" "}
+                      {p.market.route.fees.join(" / ")}
+                    </code>
+                    <small>
+                      BNB provision {formatUnits(raw(p.market.gas), 18)} · Buy
+                      and reverse sale simulated. At settlement a new quote must
+                      clear the protected minimum.
+                    </small>
+                  </>
+                )}
+                <small>
+                  Provider time estimate after confirmation ·{" "}
+                  {p.seconds == null ? "Unavailable" : p.seconds + " seconds"}.
+                  Withdrawal fee · {p.withdrawFee ?? "unreported"}. Refund fee ·{" "}
+                  {p.refundFee ?? "unreported"}. Provider fees are reflected in
+                  output.
+                </small>
+                <p>
+                  {expired
+                    ? "Review expired. Request fresh terms."
+                    : `Review within ${Math.max(0, Math.ceil((p.expires - clock) / 1000))} seconds`}{" "}
+                  · Deposit deadline {display(p.deadline)}
+                </p>
+                {firm ? (
+                  <>
+                    <code>1Click deposit · {firm.ticket.deposit}</code>
+                    <p>Estimated network fee · {zec(firm.fee)}</p>
+                    <strong>
+                      Total estimated debit ·{" "}
+                      {zec(raw(firm.auth.terms.amount) + raw(firm.fee))}
+                    </strong>
+                    <p>
+                      Check the exact address, amount, transparent funding
+                      source and fee inside Noir. Reject any change. Do not pay
+                      manually or after the deadline.
+                    </p>
+                    <label className="fundChoice">
+                      <input
+                        disabled={busy}
+                        type="checkbox"
+                        checked={accept}
+                        onChange={(e) => T(e.target.checked)}
+                      />
+                      {plan &&
+                        "I accept the fixed spend and protected token minimum. "}
+                      I accept the final minimum and authorize one real payment
+                      request in Noir.
+                    </label>
+                    <button
+                      disabled={
+                        busy ||
+                        expired ||
+                        !accept ||
+                        !consent ||
+                        !evm ||
+                        !noir ||
+                        !live
+                      }
+                      className="btn"
+                      onClick={() => run("pay", pay)}
+                    >
+                      Open Noir to send {zec(firm.auth.terms.amount)}
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    {keyField}
+                    <p>
+                      Preparing creates a single-use deposit. It does not send
+                      ZEC. Confirm the recipient-specific network fee next.
+                    </p>
+                    <button
+                      disabled={
+                        busy || expired || password.length < 12 || !live
+                      }
+                      className="btn"
+                      onClick={() => run("prepare", prepare)}
+                    >
+                      Prepare single-use deposit
+                    </button>
+                  </>
+                )}
+                <button className="link" disabled={busy} onClick={reset}>
+                  Cancel and edit terms
+                </button>
+              </section>
+            )}
+          </>
+        )}
+        {busy && <p role="status">Checking your request…</p>}
+        <a className="link" href="/privacy">
+          Privacy and risks
+        </a>
+      </main>
+    </>
+  );
+}

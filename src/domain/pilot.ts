@@ -1,4 +1,10 @@
 import {
+  buyPlan,
+  purchaseState,
+  purchaseMessage,
+  type Indication,
+} from "./buy";
+import {
   getAddress,
   isAddress,
   keccak256,
@@ -32,10 +38,14 @@ export const pilotTerms = z
     amount: units,
     floor: units,
     feeCap: units,
+    buy: buyPlan.optional(),
   })
   .strict()
   .refine(
-    (t) => raw(t.amount) + raw(t.feeCap) <= ceiling && raw(t.floor) > 0n,
+    (t) =>
+      raw(t.amount) + raw(t.feeCap) <= ceiling &&
+      raw(t.floor) > 0n &&
+      (!t.buy?.spend || raw(t.buy.spend) <= raw(t.floor)),
     "Outside pilot limits",
   );
 export type PilotTerms = z.infer<typeof pilotTerms>;
@@ -58,6 +68,7 @@ export const historyAuth = authSchema
   .transform(({ terms, signature }) => ({ terms, signature }));
 export const ticketSchema = z
   .object({
+    binding: units.optional(),
     deposit: z.string().refine(transparent),
     reference: z.string().min(1).max(160),
     signature: z.string().min(60).max(150),
@@ -71,6 +82,7 @@ export const ticketSchema = z
 export type Ticket = z.infer<typeof ticketSchema>;
 export const savedSchema = z
   .object({
+    purchase: purchaseState.optional(),
     auth: historyAuth,
     ticket: ticketSchema,
     fee: units,
@@ -96,6 +108,7 @@ export function pilotMessage(t: PilotTerms, origin: string, legacy = false) {
       ? "I accept the disclosed public transfer risks and provider terms."
       : "I control both wallets and accept the mainnet terms, eligibility rules and risks of public transfers.",
     "Quote access until: " + new Date(t.issued + 600000).toISOString(),
+    ...(t.buy ? purchaseMessage(t.buy) : []),
     "ID: " + t.nonce,
   ].join("\n");
 }
@@ -133,6 +146,7 @@ export function checkCost(
   return send + fee;
 }
 export type Pricing = {
+  market?: Indication;
   estimate: string;
   minimum: string;
   expires: number;

@@ -37,3 +37,32 @@ export async function updateSource(record: Saved, password: string) {
     await seal(json(savedSchema.parse(record)), password),
   );
 }
+
+// Caller holds pilotKey's Web Lock through the prompt. Compare the entire
+// authenticated snapshot so a stale tab cannot overwrite another receipt.
+export async function savePurchase(
+  record: Saved,
+  purchase: NonNullable<Saved["purchase"]>,
+  password: string,
+) {
+  const prior = localStorage.getItem(pilotKey);
+  const current = await recoverPilot(password);
+  const parsed = savedSchema.parse(record);
+  ensure(
+    prior &&
+      parsed.source &&
+      parsed.auth.terms.buy &&
+      parsed.ticket.binding &&
+      json(current) === json(parsed),
+    "Order changed in another tab.",
+  );
+  const updated = savedSchema.parse({ ...parsed, purchase });
+  const box = await seal(json(updated), password);
+  ensure(
+    localStorage.getItem(pilotKey) === prior,
+    "Order changed in another tab.",
+  );
+  localStorage.setItem(pilotKey, box);
+  ensure(localStorage.getItem(pilotKey) === box, "Unable to save transaction.");
+  return updated;
+}
