@@ -30,6 +30,10 @@ test("mainnet funding rejects invalid wallet proof and never submits on connecti
     },
   });
   expect(result.ok()).toBe(false);
+  // Never expose a password field before hydration and the storage check.
+  const shell = await request.get("/fund");
+  expect(shell.ok()).toBe(true);
+  expect(await shell.text()).not.toContain('type="password"');
   await page.route("**/api/health", (r) =>
     r.fulfill({ json: { publicFunding: false } }),
   );
@@ -159,6 +163,9 @@ test("synthetic pilot only prompts after two reviews and recovers without sendin
   );
   await page.reload();
   await page.getByLabel(/Local recovery password/).fill(password);
+  await expect(
+    page.getByRole("button", { name: "Open local record" }),
+  ).toBeEnabled();
   await click("Open local record");
   await expect(page.getByText(/Zcash txid/)).toContainText(source, {
     timeout: 25000,

@@ -51,7 +51,7 @@ export default function Fund() {
     [accept, T] = useState(false),
     [review, R] = useState<Review>(),
     [saved, S] = useState<Saved>(),
-    [locked, Q] = useState(true);
+    [locked, Q] = useState<boolean>();
   const [busy, B] = useState(false),
     [note, N] = useState(""),
     [source, X] = useState(""),
@@ -66,7 +66,7 @@ export default function Fund() {
     try {
       Q(!!localStorage.getItem(pilotKey));
     } catch {
-      N("Enable local storage for recovery.");
+      N("Enable local storage for recovery and reload before funding.");
     }
     const sync = (e: StorageEvent) => {
       if (!e.key || e.key === pilotKey) {
@@ -337,7 +337,9 @@ export default function Fund() {
             {note}
           </p>
         )}
-        {locked ? (
+        {locked === undefined ? (
+          !note && <p role="status">Checking for a saved funding request…</p>
+        ) : locked ? (
           saved ? (
             <section className="box stack">
               <h2>
