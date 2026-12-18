@@ -173,8 +173,8 @@ export function Wallets({ w }: { w: WalletState }) {
           <h2>{side} wallet</h2>
           <p>{privacy}</p>
           <p className="note">
-            Read-only. Connecting BSC shares your address with this server and
-            its RPC to check balances. No signature is requested.
+            Connecting BSC shares your address with this server and its RPC to
+            check balances. Connecting alone requests no signature.
           </p>
           {side === "Noir" ? (
             noir ? (

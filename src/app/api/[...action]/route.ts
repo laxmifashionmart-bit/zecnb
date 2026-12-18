@@ -1,3 +1,4 @@
+import { pilot, pilotEnabled, payload } from "@/adapters/pilot";
 import { vercelBudget } from "@/adapters/firewall";
 import { type NextRequest } from "next/server";
 import { z } from "zod";
@@ -80,11 +81,13 @@ async function body(req: NextRequest) {
 }
 const health = () => ({
   mode: "read-only",
+  zecPilot: pilotEnabled(),
+  inviteRequired: pilotEnabled() && !process.env.ZECNB_PILOT_RECIPIENT,
   funding: previewEnabled(),
   writes: false,
   approval: false,
   return: false,
-  reason: "Execution disabled in this build",
+  reason: "Mainnet trading and server-side sends disabled",
 });
 export async function GET(req: NextRequest, ctx: Context) {
   const path = (await ctx.params).action.join("/");
@@ -141,6 +144,12 @@ export async function POST(req: NextRequest, ctx: Context) {
     if (!(await permit())) return reply({}, 429);
     const data = await body(req);
 
+    if (path === "pilot") {
+      if (!pilotEnabled())
+        return reply({ error: "Private pilot unavailable" }, 403);
+      const result = await pilot(payload.parse(data));
+      return reply(result, "error" in result ? 403 : 200);
+    }
     if (path === "discover") {
       const p = z
         .object({
@@ -298,6 +307,8 @@ export async function POST(req: NextRequest, ctx: Context) {
       return reply(await preview({ ...p, recipient: getAddress(p.recipient) }));
     }
     if (path === "funding/status") {
+      if (!previewEnabled())
+        return reply({ error: "Use private funding recovery." }, 403);
       const p = z
         .object({
           deposit: z.string().refine(transparent),

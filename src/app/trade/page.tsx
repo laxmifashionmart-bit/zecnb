@@ -968,6 +968,9 @@ function Terminal({
             Privacy & risks
           </a>
         </small>
+        <a className="link" href="/fund">
+          Fund with native ZEC · private pilot ↗
+        </a>
         <a className="link" href="/testnet">
           Trade with testnet funds ↗
         </a>

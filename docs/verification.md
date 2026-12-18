@@ -31,7 +31,11 @@ A dedicated account owner can voluntarily construct a strict JSON object for a r
 
 The CLI or opt-in browser check queries canonical transactions, finalized headers, exact contract logs, router path, zero value, enforced floor, deadline and before/after balances. Concurrent block transfers, earlier RPC history missing, replacement uncertainty or a reorg can prevent confirmation. Approval and earlier USDT credit can be checked separately. A public credit is insufficient to attribute funding. The verifier cannot establish shielded origin, provider matching or the time a minimum was chosen. No global success badge. Only consenting demonstration accounts should share evidence.
 
-## Live demonstration gate
+## Native funding
+
+See [mainnet verification](mainnet.md) for the pilot and its separate evidence format.
+
+## Original multi-leg trading gate
 
 No provider has been approved for a live transfer. Before a separately authorized trial, resolve the origin terms in writing, registration and disclosures, check the actual wallet and recipient-specific fee, compare both paths with approved inputs, and confirm deployed source and finality support. Complete review of a write-enabled build including durable encrypted recovery, replacement handling, provider attribution, operation locks, exact approval simulation and explicit per-step consent. Only the owner should operate dedicated, minimally funded wallets. Never record private inputs. Preserve the source ID, provider reference, delivered transfers, allowance, purchase, fees and final balances privately. Publish only consented redacted evidence. A fork, market quote or transparent receipt cannot replace a verifiable end-to-end ZEC transaction.
 

@@ -1,3 +1,9 @@
+# Bringing ZEC to BNB Chain
+
+ZECNB lets Zcash holders fund their own BNB Smart Chain wallet with native ZEC from Noir. The new [owner pilot](https://zecnb.vercel.app/fund) uses 1Click to deliver USDT on chain 56, checks a user-defined minimum and verifies finalized token transfers. This brings ZEC holders into BSC payments and markets while keeping the spending decision in their hands.
+
+Follow the [reproduction and verification guide](mainnet.md). A live test and consented transaction hashes are still pending. The public market walkthrough below demonstrates separate trading functionality.
+
 # Phase 2 judge walkthrough
 
 Open /trade with no wallet. Paste the DOGE contract from the [probe table](phase-2.md). Read the full checksum and eight-decimal precision. Import, enter 25 USDT and compare the available paths. Market results change. Raise the floor above the estimate to see the refusal before funding. Choose USDT to show the no-swap branch.
@@ -10,7 +16,7 @@ For an offline demo, open /demo#markets, try Unlisted token, Funding only, Price
 
 **Fund with ZEC. Trade on BNB Chain.**
 
-Zcash holders face a timing problem. A BNB Chain purchase can become unacceptable while ZEC funding settles. ZECNB records the minimum token output the user wants and checks again after USDT arrives. If the market falls short, the wallet keeps the delivered USDT. The terminal shows a public BSC route, an isolated replay of both outcomes, and a locally tested router minimum. Native funding still needs permission and live evidence.
+Zcash holders face a timing problem. A BNB Chain purchase can become unacceptable while ZEC funding settles. ZECNB records the minimum token output the user wants and checks again after USDT arrives. If the market falls short, the wallet keeps the delivered USDT. The terminal shows a public BSC route, an isolated replay of both outcomes, and a locally tested router minimum. Native funding is restricted to the operator pilot pending live evidence.
 
 ## X draft
 

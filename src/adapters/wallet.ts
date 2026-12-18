@@ -1,5 +1,5 @@
 "use client";
-import { getAddress, isAddress, type Address } from "viem";
+import { formatUnits, getAddress, isAddress, type Address } from "viem";
 import { ensure, parse } from "../domain/amount";
 import { transparent } from "../domain/zcash";
 export interface Provider {
@@ -73,6 +73,21 @@ export async function connectNoir(clear: () => void) {
         "Noir account changed",
       );
       return wallet.getBalance();
+    },
+    async sendPilot(deposit: string, amount: bigint, beforePrompt: () => void) {
+      ensure(
+        amount > 0n &&
+          amount < 5000000n &&
+          transparent(deposit) &&
+          deposit !== z.transparent,
+      );
+      await this.current();
+      beforePrompt();
+      return wallet.signAndSendTransaction({
+        to: deposit,
+        amount: formatUnits(amount, 8),
+        fundingSource: "transparent",
+      });
     },
     async fee(
       deposit: string,

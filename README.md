@@ -4,11 +4,13 @@ Fund with ZEC. Trade on BNB Chain.
 
 Search for a BNB Chain market or paste a BEP-20 contract. Choose a ZEC deposit ceiling or fixed USDT budget and set a minimum in the asset’s own units. The terminal also quotes sales to BSC USDT with a separate USDT floor. Conversion into USDT is separate. If a fresh price fails the floor, the purchase is skipped. There is no automatic trade, guaranteed fill or automatic conversion back to ZEC.
 
-This release combines a wallet-free simulation, a read-only terminal, verification tools and isolated EVM tests. Mainnet sending, approvals, swaps, returns and shielding are disabled in code.
+[Fund a BSC wallet with native ZEC](https://zecnb.vercel.app/fund) · [Mainnet test and evidence guide](docs/mainnet.md)
+
+The private operator pilot routes transparent ZEC through 1Click to BSC USDT with explicit confirmation in Noir. The public trading terminal remains read-only. Mainnet token approvals, DEX trades, returns and shielding are disabled. A wallet-free simulation and isolated EVM tests are available to everyone.
 
 [Test with faucet funds on BSC Testnet](https://zecnb.vercel.app/testnet) · [Steps and safety checks](docs/testnet.md)
 
-The separate testnet page supports user-confirmed chain 97 swaps from tBNB into test USDC, purchases of test CAKE and sales back to test USDC. It cannot move native ZEC. Mainnet remains read-only.
+The separate testnet page supports user-confirmed chain 97 swaps from tBNB into test USDC, purchases of test CAKE and sales back to test USDC. It cannot move native ZEC.
 
 ![ZECNB](docs/evidence/desktop-home.png)
 
@@ -74,13 +76,13 @@ pnpm 11 reserves the bare doctor command. Use **pnpm run doctor** for this proje
 
 ## Deployment and rollback
 
-Create a Node 24 deployment with **mainnet read-only** only with authorization. Use the Next.js preset in Vercel, or an equivalent Node host with HTTPS, frozen pnpm installation and the build/start commands above. No separate database is needed. The app must have access to its configured RPC and chart domains. Copy .env.example to .env.local for local overrides. Keep server-only production values in the host secret manager. Never commit .env.local or set public credentials.
+The default Node 24 deployment is read-only on mainnet. The [operator pilot](docs/mainnet.md) has separate setup instructions. Use the Next.js preset in Vercel, or an equivalent Node host with HTTPS, frozen pnpm installation and the build/start commands above. No separate database is needed. The app must have access to its configured RPC and chart domains. Copy .env.example to .env.local for local overrides. Keep server-only production values in the host secret manager. Never commit .env.local or set public credentials.
 
 - Pin APP_ORIGIN to the exact HTTPS origin without a trailing slash. A localhost origin matching the Host header works for development. Use exact origins for each preview environment. Do not accept arbitrary forwarded hosts.
-- Keep all ZECNB flags false. The example execution flags are reserved and do not enable a sender. ZECNB_ALLOW_DRY enables only a transparent, signed dry quote when a developer API key and approved inputs are available. Clear the legal and registration conditions first.
+- For read-only deployments keep all ZECNB flags false. The example execution flags are reserved and do not enable a sender. ZECNB_ALLOW_DRY enables only a transparent, signed dry quote when a developer API key and approved inputs are available. Clear the legal and registration conditions first.
 - BSC_RPC_URL and BSC_FALLBACK_RPC_URL default to public endpoints. BSC_FORK_* belong only in the test environment. Optional COINGECKO_PLAN takes demo or pro with a matching server-only key. Without a key the public GeckoTerminal feed is used.
 - For shared limits use UPSTASH_REDIS_REST_URL and UPSTASH_REDIS_REST_TOKEN together. Without Upstash, Vercel production requires the project firewall rule described in [integration notes](docs/integrations.md). A missing or unreachable limiter blocks API requests. Single-instance checks use an in-process limit. Configure edge abuse controls, HTTPS, and log redaction. Disable request-body logging and analytics. The proxy issues nonce-based CSP.
 - Check /api/health for read-only status, /demo offline from upstream services, /trade with a fresh V2 or V3 quote, /markets, /orders, /privacy and /verify. Confirm funding/prepare rejects requests even when override flags are supplied. Check wallet compatibility with a dedicated account before any public announcement.
-- On regression disable dry previews and restore the previous read-only artifact and its environment. Keep the journal readable. Do not clear user storage or retry operations. No deployment or external account creation is part of this checkout.
+- On regression disable the pilot and dry previews and restore the previous read-only artifact and its environment. Keep the journal readable. Do not clear user storage or retry operations. No deployment or external account creation is part of this checkout.
 
 [Build status](BUILD_STATUS.md) · [Integrations](docs/integrations.md) · [Privacy and safety](docs/privacy-and-safety.md) · [Verification](docs/verification.md) · [Submission draft](docs/submission.md)

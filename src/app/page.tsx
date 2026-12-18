@@ -161,6 +161,9 @@ export default function Home() {
                 <Play size={17} /> Try demo
               </a>
             </div>
+            <a className="link" href="/fund">
+              Native ZEC funding · private pilot →
+            </a>
           </section>
           <Preview />
         </div>
@@ -202,7 +205,7 @@ export default function Home() {
           ],
           [
             "Can I trade with real funds?",
-            "Mainnet transfers are disabled. Use Testnet with free tBNB to practice wallet transactions, or try the wallet-free demo. Testnet does not convert ZEC.",
+            "Mainnet trading is disabled. A private pilot supports transparent ZEC funding to BSC USDT for the authorized wallet only. Use Testnet with free tBNB or try the wallet-free demo.",
           ],
         ].map(([q, a]) => (
           <details key={q}>

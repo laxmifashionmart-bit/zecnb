@@ -1522,3 +1522,11 @@ body:has(.drawer[open]) {
 .test97 .btn { white-space: normal; }
 .test97 details[open] summary { margin-bottom: 12px; }
 .test97 .field input { font-size: 16px; }
+
+.fundZec {max-width:760px; overflow-wrap:anywhere;}
+.fundZec .field input {font-size:16px}
+.fundZec .fundChoice {display:flex;align-items:flex-start;gap:12px;cursor:pointer;font-size:15px}
+.fundZec input[type=checkbox] {flex:none;width:20px;height:20px;accent-color:var(--gold)}
+.fundZec details[open] summary {margin-bottom:12px}
+.fundZec [role=status] {color:var(--gold)}
+.fundZec .btn {white-space:normal}

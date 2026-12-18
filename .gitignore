@@ -10,3 +10,5 @@ next-env.d.ts
 docs/ZECNB-Master-Prompt.md
 docs/ZECNB-Phase-2-Any-Token.md
 *.log
+
+ZECNB-pilot*.txt

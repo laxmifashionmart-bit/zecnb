@@ -1,6 +1,6 @@
 # Privacy, funding and failure handling
 
-**Read-only release.** Neither this UI nor the server has a mainnet send, allowance or purchase path. The wallet adapter can read accounts and balances, and the user can ask the EVM extension to switch networks. Those are meaningful permissions. Review the wallet name and origin. Do not share seeds, viewing keys, wallet files or recovery secrets. No ownership challenge or generic signature is needed.
+The [operator pilot](mainnet.md) requires a BSC ownership message and separate Noir confirmation to spend transparent mainnet ZEC. The trading terminal stays read-only. Review the wallet name and origin. Do not share seeds, invitations, viewing keys, wallet files or recovery secrets.
 
 ## Who sees what
 
@@ -10,7 +10,7 @@
 - BSC accounts, amounts, transfers, approvals, gas, path, on-chain minimum and deadline are public. Timing and amounts can link transfers. A shielded source cannot make BSC private.
 - Replay history, imported contracts, favorites and explicitly saved public evidence use plaintext local storage. Contract lists use a per-BSC-account key when connected. No wallet connection is triggered by a deep link. A live draft is voluntary, encrypted with AES-256-GCM, a random 12-byte nonce, a fresh 16-byte salt and PBKDF2-SHA256 at 600,000 iterations. Its local storage key discloses the BSC account and chain to this browser. It contains no provider responses. Clearing storage destroys drafts. Passphrases stay on device. Use a dedicated profile. An unlocked compromised device or malicious extension can read the screen.
 - An exported simulation file discloses quantities and decisions. A dedicated public evidence file also exposes account and hash relationships. Verify only with consent. No URL grants access to live records. No third-party analytics or tracking pixels. Serve over HTTPS and suppress body, query, per-order path, wallet, quote and RPC logs at any reverse proxy. Rotate credentials if exposed.
-- Under 1Click §4.1(e) keep API data no longer than 24 hours except for strictly necessary static transaction history. This release persists no such history. Discard transient data at session end. Do not retain raw responses for diagnostics.
+- Under 1Click §4.1(e) keep API data no longer than 24 hours except for strictly necessary static transaction history. The pilot encrypts static order, authorization and tracking details locally and stores a deposit digest to prevent reuse. Discard transient data at session end. Do not retain raw responses for diagnostics.
 
 ## Guards and recovery
 

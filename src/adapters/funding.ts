@@ -55,7 +55,7 @@ export const backoff = (attempt: number, retryAfter = 0) =>
       Math.floor(Math.random() * 500),
   );
 let next = 0;
-async function api(path: string, body?: unknown) {
+export async function api(path: string, body?: unknown) {
   ensure(Date.now() >= next, "Rate limited");
   const res = await fetch(root + path, {
     headers: {
@@ -128,7 +128,10 @@ export function matchQuote(
 ) {
   const q = r.quote;
   for (const [k, v] of Object.entries(req))
-    ensure(r.quoteRequest[k as keyof Req] === v, "Substituted request");
+    ensure(
+      JSON.stringify(r.quoteRequest[k as keyof Req]) === JSON.stringify(v),
+      "Substituted request",
+    );
   ensure(
     Object.keys(r.quoteRequest).every((k) => Object.hasOwn(req, k)),
     "Unexpected quote option",

@@ -26,6 +26,10 @@ export default function Privacy() {
           "Balances, approvals, gas, recipient, token path, spend, deadline and enforced minimum can be public. A reverted purchase may still cost gas. Review unused allowances in your wallet.",
         ],
         [
+          "Private mainnet funding",
+          "The funding pilot requires a transparent ZEC source and refund address. ZECNB and 1Click receive both wallet addresses, amount and order details. Your BSC wallet signs a message for quote access. Only Noir can authorize the ZEC payment. The encrypted recovery record stays in this browser. Exporting evidence can link both transaction histories.",
+        ],
+        [
           "BSC Testnet",
           "The separate testnet page uses chain 97 only. Your chosen wallet RPC sees public balance and contract requests. Pending test amounts, wallet address and transaction details stay in local browser storage for recovery. Testnet activity is public. No ZEC is sent.",
         ],
