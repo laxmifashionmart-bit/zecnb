@@ -128,6 +128,7 @@ export function matchQuote(
   cap: string,
   seen: Set<string>,
   now = Date.now(),
+  validatedDepositEnd?: number,
 ) {
   const q = r.quote;
   for (const [k, v] of Object.entries(req))
@@ -163,7 +164,7 @@ export function matchQuote(
       q.depositAddress &&
         transparent(q.depositAddress) &&
         !seen.has(q.depositAddress) &&
-        Date.parse(q.deadline || "") === end,
+        Date.parse(q.deadline || "") === (validatedDepositEnd ?? end),
       "Unusable deposit",
     );
     seen.add(q.depositAddress);
@@ -214,12 +215,20 @@ export function correlate(
   ref: string,
   recipient: Address,
   expected: string,
+  boundSignature?: string,
 ) {
   const detail = z
     .object({
       status: z.literal("SUCCESS"),
       quoteResponse: z.object({
-        correlationId: z.literal(ref),
+        // The status request ID differs from the quote request ID. When
+        // absent on the nested quote, require its exact verified signature.
+        ...(boundSignature
+          ? {
+              correlationId: z.literal(ref).optional(),
+              signature: z.literal(boundSignature),
+            }
+          : { correlationId: z.literal(ref) }),
         quoteRequest: z.object({ recipient: z.literal(recipient) }),
       }),
       swapDetails: z.object({

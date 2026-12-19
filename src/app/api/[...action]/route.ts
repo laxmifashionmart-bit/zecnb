@@ -335,6 +335,15 @@ export async function POST(req: NextRequest, ctx: Context) {
       e instanceof Error &&
       [
         "Mainnet purchases paused.",
+        "Unexpected Zcash deposit deadline.",
+        "Provider minimum below your USDT floor.",
+        "Expired quote",
+        "Quote expired. Restart the review.",
+        "Deposit is not unused.",
+        "Different deposit",
+        "Unusable deposit",
+        "Unexpected provider terms",
+        "Invalid signature",
         "Allow at least 30 minutes for settlement.",
         "No eligible route at your minimum. Check the token, price and liquidity.",
         "Insufficient BNB or gas budget.",
@@ -349,6 +358,19 @@ export async function POST(req: NextRequest, ctx: Context) {
       ].includes(e.message)
     )
       return reply({ reason: e.message }, 409);
+    if (
+      path === "pilot" &&
+      !(e instanceof z.ZodError || e instanceof SyntaxError)
+    ) {
+      const failure = e instanceof Error ? e.message : "";
+      const reason =
+        failure === "Rate limited"
+          ? "1Click is rate limiting requests. Wait a minute and check again."
+          : failure === "Provider unavailable"
+            ? "1Click could not process the request. Check the amount and try again later."
+            : "Could not verify 1Click or BNB Chain. Check again later.";
+      return reply({ reason }, failure === "Rate limited" ? 429 : 503);
+    }
     return e instanceof z.ZodError || e instanceof SyntaxError
       ? reply({ error: "Invalid request" }, 400)
       : reply({ error: "Check unavailable. No action taken." }, 503);

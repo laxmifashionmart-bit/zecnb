@@ -7,11 +7,14 @@ import type { history } from "@/adapters/discovery";
 type Bars = Awaited<ReturnType<typeof history>>;
 export function Chart({ item }: { item: Item }) {
   const [period, P] = useState("hour");
-  const { data, isPending, isError } = useQuery({
+  const { data, isPending, isError, refetch, isFetching } = useQuery({
     queryKey: ["history", 56, item.address, period],
     queryFn: ({ signal }) =>
       api<Bars>("history", { token: item.address, chain: 56, period }, signal),
     refetchInterval: 60000,
+    staleTime: 55000,
+    retry: 1,
+    retryDelay: 2500,
   });
   const el = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -111,6 +114,15 @@ export function Chart({ item }: { item: Item }) {
         <strong className="price">{usd(latest?.close)}</strong>
         <small>Volume · USD</small>
       </div>
+      {isError && (
+        <button
+          className="link"
+          disabled={isFetching}
+          onClick={() => void refetch()}
+        >
+          Retry chart
+        </button>
+      )}
       <div className="plot" ref={el}>
         {!data && (
           <p className="loader">

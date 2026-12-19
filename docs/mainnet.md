@@ -10,13 +10,19 @@ After installation, run `pnpm exec tsx scripts/zec-quote.ts` using Node 24. This
 
 ## First mainnet test
 
+**If your wallet warns that the site or request is malicious, stop.** Do not sign or fund a deposit while a security warning is unresolved. The simulation needs no wallet.
+
 Anyone eligible under the provider terms can connect their own two wallets. You must control both accounts. No invitation, upload or preapproved recipient is needed. This is a public, linkable transfer. Use dedicated accounts and only a small amount you can afford to lose. The provider sees both addresses. Standalone funding stops at USDT. To buy tokens with a new ZEC delivery, start in [Trade](zec-buys.md). Shielded sources and returns are disabled. Provider availability, minimums, screening, fees, delays and refunds can affect the result.
 
 1. Open /fund in an HTTPS desktop browser with Web Locks, NoirWallet and an injected EVM wallet. Use native **transparent** mainnet ZEC and switch the receiving wallet to BNB Smart Chain (56). Use a BSC account that supports personal message signing. Never upload a wallet file or enter a seed.
 2. Enter the exact ZEC amount, a maximum network fee in ZEC and a positive minimum USDT amount. The amount plus fee budget cannot exceed 0.05 ZEC per request. Accept the public transfer terms. **Verify wallet & preview conversion** prompts for a message signature in the receiving wallet. Read the origin, accounts and amounts. Reject an approval or transaction prompt at this stage.
-3. Inspect the signed 1Click estimate and minimum. The route requests 0.5% slippage and refuses a minimum below your floor. Prepare a single-use deposit only if the estimate is acceptable. A fresh signed quote and recipient-specific Noir fee estimate are checked again. Reviews expire after 30 seconds. Restart an expired review before any send.
+3. Inspect the signed 1Click estimate and minimum. The route requests 0.5% slippage and refuses a minimum below your floor. Prepare a single-use deposit only if the estimate is acceptable. A fresh signed quote and recipient-specific Noir fee estimate are checked again. Reviews expire after 30 seconds. Use **Refresh estimate with verified wallet** to get a new quote for unchanged terms during the original ten-minute authorization. This clears any payment acceptance. A new deposit requires another explicit request. After ten minutes restart wallet verification.
 4. Use a new local recovery password of at least 12 characters. Keep it private. Compare the deposit, refund address, BSC recipient, minimum, fee and deadline. Only the final Noir confirmation can spend ZEC. Reject changes or an expired request. Noir controls the actual fee. Reject a final cost above your budget. Never pay the deposit manually.
 5. Keep the same browser profile and password. The app stores an encrypted record before opening Noir and prevents a repeat prompt. If the outcome is uncertain, **do not send again**. Inspect Noir history and use its txid to recover if needed. Use **Check provider and BSC** to refresh. Wait for finality. Preserve the private reference for provider support if pending, incomplete, failed or refunded. Independent devices and cleared storage do not share this lock.
+
+## Deposit verification
+
+ZECNB requests a one-hour cutoff. 1Click can return a Zcash deadline exactly 72 hours later. The app accepts this extension only when the signed inactivity timestamp matches it, shows both times and keeps the earlier cutoff and 30-second review. On status reads the provider may omit the original support reference and optional request metadata. The app requires the original verified quote signature, deposit, terms, timestamp, deadlines and amounts. A status lookup has its own request ID.
 
 ## Verifiable evidence
 

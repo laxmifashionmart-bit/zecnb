@@ -40,15 +40,25 @@ test("simulated mainnet checkout pins a custom token through funding, approval, 
     )
       return { transparent: t(2), shielded: "synthetic" };
     if (method === "zcash_getBalance")
-      return { transparent: "0.04", shielded: "0", total: "0.04" };
+      return {
+        transparent: "0.01648855",
+        available: "0.00000000",
+        shielded: "0",
+        total: "0.01648855",
+      };
     if (method === "zcash_getMaxTransfer")
-      return { maxAmount: "0.03999", fee: "0.00001" };
+      return { maxAmount: "0.01647855", fee: "0.00001" };
     if (method === "zcash_sendTransaction") return "a".repeat(64);
     throw Error(method);
   });
   await page.addInitScript({
-    content: `const request=({method})=>window.testRequest(method);window.ethereum={request};window.noirwallet={isNoirWallet:true,zcash:{request,on(){},removeListener(){}}};`,
+    content: `let decline=true;const request=async({method})=>{
+ if(method==="personal_sign" && decline){decline=false;throw Object.assign(new Error("User rejected"),{code:4001})}
+ return window.testRequest(method)
+};window.ethereum={request};window.noirwallet={isNoirWallet:true,zcash:{request,on(){},removeListener(){}}};`,
   });
+  let previews = 0,
+    preparations = 0;
   let approved = false,
     blocked = false;
   const market = {
@@ -81,7 +91,7 @@ test("simulated mainnet checkout pins a custom token through funding, approval, 
         allowances: [],
       });
     if (key === "balances")
-      return send({ bnb: "100000000000000000", usdt: "0", block: "1" });
+      return send({ bnb: "6181450000000000", usdt: "0", block: "1" });
     if (key === "discover") return send([]);
     if (key === "price") return send(null);
     if (!["pilot", "zec-buy"].includes(key)) return r.abort();
@@ -95,7 +105,17 @@ test("simulated mainnet checkout pins a custom token through funding, approval, 
       deadline: auth.terms.issued + 3600000,
       market,
     };
-    if (action === "preview") return send({ pricing, dry: { test: true } });
+    if (action === "preview") {
+      if (++previews === 1) pricing.expires = Date.now() + 3000;
+      return send({ pricing, dry: { test: true } });
+    }
+    if (action === "prepare" && ++preparations === 1)
+      return r.fulfill({
+        status: 503,
+        json: {
+          reason: "Could not verify 1Click or BNB Chain. Check again later.",
+        },
+      });
     if (action === "prepare")
       return send({
         pricing,
@@ -188,24 +208,51 @@ test("simulated mainnet checkout pins a custom token through funding, approval, 
   const fill = (name: string | RegExp, v: string) =>
     page.getByLabel(name).fill(v);
   await page.goto("/trade?chain=56&token=" + target);
-  await fill("You pay · ZEC", "0.01");
-  await fill("Your minimum · IRIS", "1");
-  await fill("Gas limit · BNB", "0.002");
-  await click("Set expiry in 2 hours");
-  await click("Review ZEC purchase");
   await click("Connect Noir");
   await click("Connect Noir mainnet");
   await expect(page.getByText("Noir connected")).toBeVisible();
+  await expect(page.getByText(/Available 0.00000000/)).toHaveCount(0);
   await click("Connect BSC");
   await click("Browser wallet");
+  await fill("You pay · ZEC", "0.04");
+  await fill("Your minimum · IRIS", "1");
+  await fill("Gas limit · BNB", "0.01");
+  await click("Set expiry in 2 hours");
+  const review = page.getByRole("button", { name: "Review ZEC purchase" });
+  await expect(page.getByText(/Insufficient transparent ZEC/)).toBeVisible();
+  await expect(
+    page.getByText(/Insufficient BNB for this gas limit/),
+  ).toBeVisible();
+  await expect(review).toBeDisabled();
+  await fill("You pay · ZEC", "0.01");
+  await expect(review).toBeDisabled();
+  await fill("Gas limit · BNB", "0.002");
+  await click("Review ZEC purchase");
   await fill(/Maximum network fee/, "0.0001");
   await fill("Minimum USDT to receive", "4");
   await page.getByRole("checkbox", { name: /I control/ }).check();
   await click(/Verify wallet/);
+  await expect(page.getByText(/Signature declined/)).toBeInViewport();
+  expect(previews).toBe(0);
+  await click(/Verify wallet/);
   await expect(page.getByText("Protected minimum 1.99 IRIS")).toBeVisible();
+  await expect(page.getByText(/Review expired/)).toBeVisible();
+  await click(/Refresh estimate/);
+  await expect(page.getByText(/Review expired/)).toHaveCount(0);
+  expect(previews).toBe(2);
+  expect(calls.filter((x) => x === "personal_sign")).toHaveLength(1);
   const pass = "synthetic-only-for-test";
   await fill(/Local recovery password/, pass);
   await click("Prepare single-use deposit");
+  await expect(page.getByText(/Could not verify 1Click/)).toBeInViewport();
+  expect(calls).not.toContain("zcash_sendTransaction");
+  await click("Prepare single-use deposit");
+  await expect(
+    page.getByText(/Available for this transfer after fees · 0.01647855/),
+  ).toBeVisible();
+  expect(
+    await page.evaluate(() => document.body.scrollWidth <= innerWidth),
+  ).toBe(true);
   await page.getByRole("checkbox", { name: /I accept/ }).check();
   await click(/Open Noir/);
   await expect(page.getByText(/Noir returned/)).toBeVisible({ timeout: 30000 });

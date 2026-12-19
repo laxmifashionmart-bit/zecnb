@@ -31,9 +31,17 @@ export async function api<T>(
         }
       : {},
   );
-  if (response.status === 409 && (name === "pilot" || name === "zec-buy")) {
-    const { reason } = await response.json();
+  if (!response.ok && (name === "pilot" || name === "zec-buy")) {
+    const { reason } = await response.json().catch(() => ({}));
     if (typeof reason === "string") throw Error("Trade check: " + reason);
+    if (response.status === 429)
+      throw Error(
+        "Trade check: Too many requests. Wait a minute before trying again.",
+      );
+    if (response.status === 403)
+      throw Error(
+        "Trade check: Wallet verification expired or failed. Reconnect and review again.",
+      );
   }
   if (!response.ok) throw Error("Check unavailable");
   return response.json();
@@ -112,7 +120,9 @@ export function Wallets({ w }: { w: WalletState }) {
         E("BNB Smart Chain required.");
       } else
         E(
-          "Connection unavailable or canceled. Check your wallet, permissions and network.",
+          choice
+            ? "Connection unavailable or canceled. Check your wallet, permissions and network."
+            : "Unable to connect. Unlock Noir Wallet, check site permissions and try again.",
         );
     } finally {
       P(false);
@@ -143,9 +153,8 @@ export function Wallets({ w }: { w: WalletState }) {
       {!hide && noir && (
         <p className="note">
           ZEC · Shielded {noir.balance.shielded} · Transparent{" "}
-          {noir.balance.transparent} · Available{" "}
-          {noir.balance.available ?? noir.balance.spendable ?? "unreported"} ·
-          Pending not reported separately
+          {noir.balance.transparent} · Spendable transparent ZEC is checked with
+          Noir for the specific deposit and fee.
         </p>
       )}
       {!hide && evm && (

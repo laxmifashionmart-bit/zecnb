@@ -28,6 +28,7 @@ import {
   ticketSchema,
   sourceId,
   checkTicket,
+  zecGraceMs,
   type PilotTerms,
   type Ticket,
   type Auth,
@@ -121,6 +122,7 @@ function safeFields(
   t: PilotTerms,
   assets: Assets,
   dry: boolean,
+  statusTicket?: Ticket,
 ) {
   ensure(verifyQuoteSignature(r), "Invalid signature");
   const { quote: q, quoteRequest: req } = r;
@@ -145,11 +147,18 @@ function safeFields(
     connectedWallets: [t.refund, t.recipient],
   };
   ensure(
-    r.correlationId &&
+    (statusTicket
+      ? r.correlationId === undefined ||
+        r.correlationId === statusTicket.reference
+      : !!r.correlationId) &&
       r.timestamp &&
       q.amountIn === t.amount &&
-      raw(q.minAmountOut) >= raw(t.floor) &&
+      raw(q.minAmountOut) > 0n &&
       raw(q.amountOut) >= raw(q.minAmountOut),
+  );
+  ensure(
+    raw(q.minAmountOut) >= raw(t.floor),
+    "Provider minimum below your USDT floor.",
   );
   ensure(
     !q.depositMemo &&
@@ -162,13 +171,40 @@ function safeFields(
     !q.timeWhenInactive ||
       Date.parse(q.timeWhenInactive) > Date.parse(r.timestamp) + 300000,
   );
+  // Status is a projection of the original signed quote. Only permit the
+  // provider's omitted defaults and null metadata after matching its signature.
+  const fields: Record<string, unknown> = { ...req };
+  if (statusTicket) {
+    ensure(!dry && r.signature === statusTicket.signature, "Different deposit");
+    for (const k of [
+      "quoteWaitingTimeMs",
+      "insured",
+      "connectedWallets",
+    ] as const)
+      if (!Object.hasOwn(fields, k)) fields[k] = expected[k];
+    for (const k of [
+      "virtualChainRecipient",
+      "virtualChainRefundRecipient",
+      "referral",
+    ])
+      if (fields[k] === null) delete fields[k];
+  }
   ensure(
     Object.entries(expected).every(
-      ([k, v]) =>
-        JSON.stringify(v) === JSON.stringify(req[k as keyof typeof req]),
-    ) && Object.keys(req).every((k) => Object.hasOwn(expected, k)),
+      ([k, v]) => JSON.stringify(v) === JSON.stringify(fields[k]),
+    ) && Object.keys(fields).every((k) => Object.hasOwn(expected, k)),
     "Unexpected provider terms",
   );
+  if (dry) return;
+  const requested = Date.parse(expected.deadline);
+  const actual = Date.parse(q.deadline ?? "");
+  if (actual === requested) return;
+  ensure(
+    actual === requested + zecGraceMs &&
+      Date.parse(q.timeWhenInactive ?? "") === actual,
+    "Unexpected Zcash deposit deadline.",
+  );
+  return actual;
 }
 export function verifyPilotQuote(
   r: OneClickQuoteResponse,
@@ -176,14 +212,17 @@ export function verifyPilotQuote(
   assets: Assets,
   dry: boolean,
 ) {
-  safeFields(r, t, assets, dry);
+  const providerDeadline = safeFields(r, t, assets, dry);
   const result = matchQuote(
     r,
     pilotRequest(t, assets, dry),
     t.amount,
     new Set(),
+    Date.now(),
+    providerDeadline,
   );
   return {
+    providerDeadline,
     estimate: result.estimate,
     minimum: result.net,
     expires: result.expires,
@@ -200,14 +239,12 @@ export function bindStatus(
   assets: Assets,
 ) {
   const r: OneClickQuoteResponse = data.quoteResponse;
-  safeFields(r, t, assets, false);
+  const providerDeadline = safeFields(r, t, assets, false, ticket);
   ensure(
-    r.signature === ticket.signature &&
-      r.correlationId === ticket.reference &&
-      r.quote.depositAddress === ticket.deposit &&
+    r.quote.depositAddress === ticket.deposit &&
       r.quote.minAmountOut === ticket.minimum &&
       r.quote.amountOut === ticket.estimate &&
-      Date.parse(r.quote.deadline ?? "") === ticket.deadline &&
+      providerDeadline === ticket.providerDeadline &&
       ticket.deadline === t.issued + 3600000 &&
       Date.parse(r.timestamp) + 30000 === ticket.expires,
     "Different deposit",
@@ -266,6 +303,7 @@ export async function pilot(data: z.infer<typeof payload>) {
       block,
       expires: pricing.expires,
       deadline: pricing.deadline,
+      providerDeadline: pricing.providerDeadline,
     });
     checkTicket(t, ticket);
     return { ticket, pricing: { ...pricing, market } };
@@ -305,12 +343,15 @@ export async function pilot(data: z.infer<typeof payload>) {
       (!details.depositedAmount || details.depositedAmount === t.amount) &&
       raw(details.amountOut) >= raw(ticket.minimum),
   );
+  // The status request has its own correlation ID. Keep the original
+  // support reference, after bindStatus checked the exact signed quote.
   const proof = correlate(
     current,
     origin[0].hash,
     ticket.reference,
     t.recipient,
     details.amountOut,
+    ticket.signature,
   );
   const confirmed = await read(async (c) => {
     const verified = await delivery(

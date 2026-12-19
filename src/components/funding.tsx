@@ -38,7 +38,13 @@ import {
 const zec = (n: string | bigint) => formatUnits(BigInt(n), 8) + " ZEC";
 const usdt = (n: string) => formatUnits(raw(n, true), 18) + " USDT";
 const display = (ms: number) => new Date(ms).toLocaleString();
-type Review = { auth: Auth; pricing: Pricing; dry?: unknown; firm?: Saved };
+type Review = {
+  auth: Auth;
+  pricing: Pricing;
+  dry?: unknown;
+  firm?: Saved;
+  available?: string;
+};
 const actionErrors = {
   preview:
     "No signed preview. Check your wallet signature, 1Click access, balance, amount and USDT minimum.",
@@ -82,6 +88,10 @@ export function Funding({
     [result, U] = useState<Result>(),
     [clock, D] = useState(0);
   const barrier = useRef(false);
+  const feedback = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    if (note) feedback.current?.scrollIntoView({ block: "nearest" });
+  }, [note]);
   const { evm, noir } = w;
   useEffect(() => {
     api<{ publicFunding?: boolean; zecBuys?: boolean }>("health")
@@ -143,6 +153,9 @@ export function Funding({
         )
       )
         text = e.message;
+      if (phase === "preview" && (e as { code?: number } | null)?.code === 4001)
+        text =
+          "Signature declined in your BSC wallet. No deposit or transfer requested.";
       N(text);
     } finally {
       barrier.current = false;
@@ -183,8 +196,21 @@ export function Funding({
       params: [toHex(pilotMessage(terms, location.origin)), recipient],
     });
     const auth = authSchema.parse({ terms, signature });
+    await quote(auth);
+  }
+  async function quote(auth: Auth) {
+    const { terms } = auth;
+    ensure(live && evm && noir && consent && !localStorage.getItem(pilotKey));
+    ensure(
+      noir.refund === terms.refund && evm.a === terms.recipient,
+      "Wallet changed.",
+    );
     await account(evm.p, false, terms.recipient);
-    await noir.current();
+    const latest = await noir.current();
+    ensure(
+      parse(latest.transparent, 8, true) > raw(terms.amount),
+      "Insufficient transparent ZEC for this amount plus fees.",
+    );
     const { pricing, dry } = await api<{ pricing: Pricing; dry: unknown }>(
       "pilot",
       { action: "preview", auth },
@@ -193,6 +219,7 @@ export function Funding({
       raw(pricing.minimum) >= raw(terms.floor) && pricing.expires > Date.now(),
     );
     inspect(auth, pricing);
+    T(false);
     R({ auth, pricing, dry });
   }
   async function fee(auth: Auth, deposit: string) {
@@ -206,7 +233,7 @@ export function Funding({
       cost.available,
       parse(balance.transparent, 8, true),
     );
-    return String(cost.fee);
+    return { fee: String(cost.fee), available: String(cost.available) };
   }
   async function prepare() {
     ensure(
@@ -235,7 +262,12 @@ export function Funding({
       ensure(ticket.binding && ticket.binding === response.pricing.market?.min);
     const price = await fee(auth, ticket.deposit);
     checkTicket(auth.terms, ticket);
-    R({ auth, pricing: response.pricing, firm: { auth, ticket, fee: price } });
+    R({
+      auth,
+      pricing: response.pricing,
+      available: price.available,
+      firm: { auth, ticket, fee: price.fee },
+    });
   }
   async function pay() {
     ensure(
@@ -273,7 +305,7 @@ export function Funding({
         ensure(
           confirmation.unused &&
             confirmation.signature === ticket.signature &&
-            currentFee === record.fee,
+            currentFee.fee === record.fee,
           "Network fee or deposit changed. Review again.",
         );
         checkTicket(auth.terms, ticket);
@@ -349,6 +381,23 @@ export function Funding({
   const p = review?.pricing,
     firm = review?.firm;
   const expired = p && p.expires <= clock;
+  const feedbackText = note && (
+    <p ref={feedback} className="box warn" role="alert">
+      {note}
+    </p>
+  );
+  const overGas =
+    plan &&
+    evm &&
+    w.balances.data &&
+    raw(plan.gasCap) > BigInt(w.balances.data.bnb);
+  let overZec = false;
+  try {
+    if (noir && amount)
+      overZec = zat(amount) >= parse(noir.balance.transparent, 8, true);
+  } catch {
+    /* Invalid decimals are rejected in preview. */
+  }
   const keyField = (
     <label className="field">
       Local recovery password · at least 12 characters
@@ -406,11 +455,7 @@ export function Funding({
             </p>
           </div>
         )}
-        {note && (
-          <p className="box" role="status">
-            {note}
-          </p>
-        )}
+        {locked !== false && feedbackText}
         {locked === undefined ? (
           !note && <p role="status">Checking for a saved funding request…</p>
         ) : locked ? (
@@ -435,7 +480,12 @@ export function Funding({
                 <summary>Private tracking details</summary>
                 <p>1Click reference · {saved.ticket.reference}</p>
                 <p>Deposit for lookup only · {saved.ticket.deposit}</p>
-                <p>Deadline · {display(saved.ticket.deadline)}</p>
+                <p>Original cutoff · {display(saved.ticket.deadline)}</p>
+                {saved.ticket.providerDeadline && (
+                  <p>
+                    1Click deadline · {display(saved.ticket.providerDeadline)}
+                  </p>
+                )}
                 <p>Refund · {saved.auth.terms.refund}</p>
                 <p>Network fee estimate · {zec(saved.fee)}</p>
               </details>
@@ -619,7 +669,8 @@ export function Funding({
                   NoirWallet
                 </a>{" "}
                 on Zcash mainnet and your own BSC account on chain 56. No
-                automatic network switch or unshielding.
+                automatic network switch or unshielding. Stop if your wallet
+                flags this site or a request as unsafe.
               </p>
             </section>
             <section className="box stack">
@@ -669,6 +720,17 @@ export function Funding({
                   />
                 </label>
               ))}
+              {overZec && (
+                <p className="warn" role="alert">
+                  Insufficient transparent ZEC. Leave room for the network fee.
+                </p>
+              )}
+              {overGas && (
+                <p className="warn" role="alert">
+                  Insufficient BNB for this gas limit. Edit the trade or add
+                  BNB.
+                </p>
+              )}
               <code>USDT · chain 56 · {USDT}</code>
               {evm && <code>Recipient · {evm.a}</code>}
               {noir && (
@@ -741,6 +803,8 @@ export function Funding({
                       !consent ||
                       !amount ||
                       !floor ||
+                      overZec ||
+                      !!overGas ||
                       !cap ||
                       busy
                     }
@@ -804,11 +868,24 @@ export function Funding({
                   {expired
                     ? "Review expired. Request fresh terms."
                     : `Review within ${Math.max(0, Math.ceil((p.expires - clock) / 1000))} seconds`}{" "}
-                  · Deposit deadline {display(p.deadline)}
+                  · ZECNB cutoff {display(p.deadline)}
                 </p>
                 {firm ? (
                   <>
                     <code>1Click deposit · {firm.ticket.deposit}</code>
+                    {firm.ticket.providerDeadline && (
+                      <p>
+                        1Click deadline ·{" "}
+                        {display(firm.ticket.providerDeadline)}. The longer
+                        provider window does not extend this review.
+                      </p>
+                    )}
+                    {!w.hide && review.available && (
+                      <p>
+                        Available for this transfer after fees ·{" "}
+                        {zec(review.available)}
+                      </p>
+                    )}
                     <p>Estimated network fee · {zec(firm.fee)}</p>
                     <strong>
                       Total estimated debit ·{" "}
@@ -865,6 +942,23 @@ export function Funding({
                     </button>
                   </>
                 )}
+                {expired && clock < review.auth.terms.issued + 600000 && (
+                  <button
+                    className="btn secondary"
+                    disabled={
+                      busy ||
+                      !consent ||
+                      !evm ||
+                      !noir ||
+                      !live ||
+                      !!overGas ||
+                      overZec
+                    }
+                    onClick={() => run("preview", () => quote(review.auth))}
+                  >
+                    Refresh estimate with verified wallet
+                  </button>
+                )}
                 <button className="link" disabled={busy} onClick={reset}>
                   Cancel and edit terms
                 </button>
@@ -872,6 +966,7 @@ export function Funding({
             )}
           </>
         )}
+        {locked === false && feedbackText}
         {busy && <p role="status">Checking your request…</p>}
         <a className="link" href="/privacy">
           Privacy and risks

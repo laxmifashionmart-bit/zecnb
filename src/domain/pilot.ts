@@ -66,6 +66,9 @@ export const historyAuth = authSchema
       .optional(),
   })
   .transform(({ terms, signature }) => ({ terms, signature }));
+// 1Click may add exactly three days to the Zcash deposit deadline.
+// This provider window never extends the original request or the local review.
+export const zecGraceMs = 72 * 60 * 60 * 1000;
 export const ticketSchema = z
   .object({
     binding: units.optional(),
@@ -77,6 +80,7 @@ export const ticketSchema = z
     block: units,
     expires: z.number().int().positive(),
     deadline: z.number().int().positive(),
+    providerDeadline: z.number().int().positive().optional(),
   })
   .strict();
 export type Ticket = z.infer<typeof ticketSchema>;
@@ -124,6 +128,8 @@ export function checkTicket(t: PilotTerms, ticket: Ticket, now = Date.now()) {
     ticket.expires > now &&
       ticket.expires <= now + 34000 &&
       ticket.deadline === t.issued + 3600000 &&
+      (ticket.providerDeadline === undefined ||
+        ticket.providerDeadline === ticket.deadline + zecGraceMs) &&
       ticket.deadline > now + 1800000,
     "Quote expired. Restart the review.",
   );
@@ -151,6 +157,7 @@ export type Pricing = {
   minimum: string;
   expires: number;
   deadline: number;
+  providerDeadline?: number;
   seconds: number | null;
   refundFee: string | null;
   withdrawFee: string | null;

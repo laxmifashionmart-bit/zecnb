@@ -19,6 +19,13 @@ export default async function Layout({
   return (
     <html lang="en">
       <body>
+        {process.env.APP_ORIGIN === "https://zecnb.vercel.app" && (
+          <aside className="securityNotice" role="alert">
+            MetaMask flagged zecnb.vercel.app. Do not connect a wallet, sign or
+            send funds while this warning is active.{" "}
+            <a href="/demo">Use the simulation</a>
+          </aside>
+        )}
         <Frame>{children}</Frame>
       </body>
     </html>

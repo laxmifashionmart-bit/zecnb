@@ -1,6 +1,7 @@
 import { type Address } from "viem";
 import { z } from "zod";
-import { contract, label } from "../domain/market";
+import { USDT, WBNB } from "../domain/registry";
+import { contract, label, stable } from "../domain/market";
 import { ensure } from "../domain/amount";
 import { bounded, feed, normalize, source } from "./markets";
 
@@ -15,6 +16,7 @@ export type Listing = {
   venue?: string;
   usd?: number;
   liquidity?: number;
+  volume24h?: number;
 };
 const value = (x: unknown) =>
   Number.isFinite(Number(x)) && Number(x) > 0 ? Number(x) : undefined;
@@ -63,6 +65,7 @@ export function geckoRows(data: unknown) {
           source,
           asOf: Date.now(),
           liquidity: value(a.reserve_in_usd),
+          volume24h: value((a.volume_usd as { h24?: unknown } | null)?.h24),
           usd: value(i ? a.quote_token_price_usd : a.base_token_price_usd),
         });
       }
@@ -153,29 +156,70 @@ export async function discover(
     query,
   );
 }
-const pools = (a: Address, signal?: AbortSignal) =>
-  feed(
-    "/networks/bsc/tokens/" + a.toLowerCase() + "/pools?" + include,
-    signal,
-  ).then(geckoRows);
+// Only public market data is shared. A cancelled browser request must
+// not abort the feed for another chart or the price widget.
+function publicCache<T>(ttl: number) {
+  const entries = new Map<string, { at: number; task: Promise<T> }>();
+  return (key: string, load: () => Promise<T>) => {
+    const hit = entries.get(key);
+    if (hit && Date.now() - hit.at < ttl) return hit.task;
+    const task = load().catch((error) => {
+      if (entries.get(key)?.task === task) entries.delete(key);
+      throw error;
+    });
+    if (entries.size >= 128) entries.delete(entries.keys().next().value!);
+    entries.set(key, { at: Date.now(), task });
+    return task;
+  };
+}
+const poolCache = publicCache<Listing[]>(120000);
+const pools = (a: Address) =>
+  poolCache(a, () =>
+    feed("/networks/bsc/tokens/" + a.toLowerCase() + "/pools?" + include).then(
+      geckoRows,
+    ),
+  );
+export function marketPool(rows: Listing[], address: Address) {
+  // Avoid idle pairs whose reported reserve value is driven by an unrelated token.
+  const rank = (r: Listing) =>
+    Number(!!r.volume24h) +
+    Number(
+      !!r.volume24h &&
+        r.pair?.some((a) => a !== address && [USDT, WBNB, stable].includes(a)),
+    );
+  return rows
+    .filter((r) => r.address === address && r.pool && r.pair?.includes(address))
+    .sort(
+      (a, b) =>
+        rank(b) - rank(a) ||
+        (b.volume24h ?? 0) - (a.volume24h ?? 0) ||
+        (b.liquidity ?? 0) - (a.liquidity ?? 0),
+    )[0];
+}
 export async function info(address: Address, signal?: AbortSignal) {
   const results = await Promise.allSettled([
-    pools(address, signal),
+    pools(address),
     dex("token-pairs/v1/bsc/" + address, signal),
   ]);
   const rows = results
     .flatMap((r) => (r.status === "fulfilled" ? r.value : []))
     .filter((a) => a.address === address);
-  return unique(rows)[0] ?? null;
+  return marketPool(rows, address) ?? null;
 }
+const barsCache = publicCache<Awaited<ReturnType<typeof fetchHistory>>>(55000);
 export async function history(
   address: Address,
   period: "hour" | "minute" | "day",
   signal?: AbortSignal,
 ) {
-  const row = unique(await pools(address, signal)).find(
-    (r) => r.address === address,
-  );
+  signal?.throwIfAborted();
+  return barsCache(address + ":" + period, () => fetchHistory(address, period));
+}
+async function fetchHistory(
+  address: Address,
+  period: "hour" | "minute" | "day",
+) {
+  const row = marketPool(await pools(address), address);
   ensure(row?.pool && row.pair && row.pair.includes(address));
   const side = row.pair[0] === address ? "base" : "quote";
   const data = await feed(
@@ -186,10 +230,15 @@ export async function history(
       "?currency=usd&token=" +
       side +
       "&limit=100",
-    signal,
   );
   return {
-    ...normalize(data, period, row.pair),
+    // GeckoTerminal reports the requested token as meta.base even
+    // when it is the quote asset in the underlying pool.
+    ...normalize(
+      data,
+      period,
+      side === "base" ? row.pair : [address, row.pair[0]],
+    ),
     pool: row.pool,
     side,
     address,

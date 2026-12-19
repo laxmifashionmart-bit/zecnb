@@ -343,6 +343,17 @@ function Terminal({
     health.data?.publicFunding &&
     (only || health.data?.zecBuys)
   );
+  const insufficientZec =
+    mainnet &&
+    w.noir &&
+    units(f.cap, 8) > 0n &&
+    units(f.cap, 8) >= units(w.noir.balance.transparent, 8);
+  const insufficientBnb =
+    mainnet &&
+    !only &&
+    w.evm &&
+    w.balances.data &&
+    units(f.gas, 18) > BigInt(w.balances.data.bnb);
   let reason = "",
     limit = 0n;
   try {
@@ -354,6 +365,15 @@ function Terminal({
     if (f.spend) parse(f.spend, input);
     if (f.minimum && !only) parse(f.minimum, d);
     if (f.cap && !wallet) zat(f.cap);
+    if (mainnet && f.cap)
+      ensure(
+        zat(f.cap) < 5000000n,
+        "Enter ZEC below 0.05 to leave room for the fee.",
+      );
+    ensure(
+      !insufficientZec && !insufficientBnb,
+      "Adjust your order to fit your wallet balances.",
+    );
     bps(f.slip);
     ensure(slip >= 0, "Maximum slippage is 500 bps.");
     const auto = mainnet && !f.spend;
@@ -795,6 +815,11 @@ function Terminal({
         {buy && !existing && (
           <div className="pay">
             {field("cap", "You pay · ZEC")}
+            {insufficientZec && (
+              <p className="warn" role="alert">
+                Insufficient transparent ZEC. Leave room for the network fee.
+              </p>
+            )}
             <small>
               {mainnet
                 ? "Exact ZEC · amount plus fee budget up to 0.05 ZEC"
@@ -932,6 +957,12 @@ function Terminal({
               {field("gas", "Gas limit · BNB")}
               {field("slip", "Slippage · bps")}
             </div>
+            {insufficientBnb && (
+              <p className="warn" role="alert">
+                Insufficient BNB for this gas limit. Lower the budget or add
+                BNB.
+              </p>
+            )}
             {field("expiry", "Latest trade · local time")}
             {mainnet && (
               <button

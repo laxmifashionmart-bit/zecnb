@@ -348,3 +348,106 @@ it("never sends malformed proof to the provider", async () => {
   });
   expect(mocks.api).not.toHaveBeenCalled();
 });
+
+it("prepares the extended ZEC deposit and verifies projected status without changing the local cutoff", async () => {
+  const a = await auth();
+  const deadline = new Date(t.issued + 73 * 3600000).toISOString();
+  const firm = signed(false, {}, { deadline, timeWhenInactive: deadline });
+  mocks.api.mockResolvedValueOnce(firm);
+  const prepared = await pilot({
+    action: "prepare",
+    auth: a,
+    dry: { ...signed(true) },
+  });
+  if (!("ticket" in prepared) || !prepared.ticket) throw Error("No ticket");
+  const ticket = prepared.ticket;
+  expect(ticket.deadline).toBe(t.issued + 3600000);
+  expect(ticket.providerDeadline).toBe(Date.parse(deadline));
+  expect(() => checkTicket(t, ticket, ticket.expires)).toThrow();
+  const request: Record<string, unknown> = {
+    ...firm.quoteRequest,
+    referral: null,
+    virtualChainRecipient: null,
+    virtualChainRefundRecipient: null,
+  };
+  for (const key of ["connectedWallets", "insured", "quoteWaitingTimeMs"])
+    delete request[key];
+  const quoteResponse = {
+    ...firm,
+    correlationId: undefined,
+    quoteRequest: request,
+  };
+  const pending = {
+    correlationId: "new-status-request",
+    quoteResponse,
+    status: "PENDING_DEPOSIT",
+    swapDetails: { originChainTxHashes: [], depositedAmount: null },
+  };
+  mocks.api.mockResolvedValueOnce(pending);
+  await expect(
+    pilot({ action: "recheck", auth: a, ticket }),
+  ).resolves.toMatchObject({ unused: true });
+  for (const change of [
+    { correlationId: "wrong" },
+    { signature: "bad" },
+    { quoteRequest: { ...request, insured: true } },
+    { quoteRequest: { ...request, appFees: [{}] } },
+    { quoteRequest: { ...request, connectedWallets: [] } },
+  ])
+    expect(() =>
+      bindStatus(
+        { ...pending, quoteResponse: { ...quoteResponse, ...change } },
+        t,
+        ticket,
+        assets,
+      ),
+    ).toThrow();
+  expect(() =>
+    bindStatus(pending, t, { ...ticket, providerDeadline: undefined }, assets),
+  ).toThrow();
+  expect(() =>
+    bindStatus(pending, t, { ...ticket, signature: "wrong" }, assets),
+  ).toThrow();
+  mocks.api.mockResolvedValueOnce({
+    ...pending,
+    status: "SUCCESS",
+    swapDetails: {
+      amountIn: t.amount,
+      amountOut: "3150000",
+      originChainTxHashes: [{ hash: source }],
+      destinationChainTxHashes: [{ hash: dest }],
+    },
+  });
+  mocks.deliver.mockResolvedValueOnce({
+    delivered: 3150000n,
+    wallet: { usdt: 3200000n },
+  });
+  await expect(
+    pilot({ action: "status", auth: a, ticket, source }),
+  ).resolves.toMatchObject({ verified: true, source });
+});
+it("rejects arbitrary deadline shifts, inactive times and changes to the requested deadline", () => {
+  for (const hours of [0.5, 2, 72, 74]) {
+    const deadline = new Date(t.issued + hours * 3600000).toISOString();
+    expect(() =>
+      verifyPilotQuote(
+        signed(false, {}, { deadline, timeWhenInactive: deadline }),
+        t,
+        assets,
+        false,
+      ),
+    ).toThrow();
+  }
+  const deadline = new Date(t.issued + 73 * 3600000).toISOString();
+  expect(() =>
+    verifyPilotQuote(signed(false, {}, { deadline }), t, assets, false),
+  ).toThrow();
+  expect(() =>
+    verifyPilotQuote(
+      signed(false, { deadline }, { deadline }),
+      t,
+      assets,
+      false,
+    ),
+  ).toThrow();
+});
