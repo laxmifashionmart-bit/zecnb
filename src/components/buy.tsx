@@ -56,8 +56,12 @@ export function Purchase({
   const active = useRef(false);
   useEffect(() => {
     set(undefined);
-    notify("");
   }, [w.evm, record]);
+  // Saving or releasing a pending transaction updates the local record.
+  // Keep the failure visible until the next action or a different order.
+  useEffect(() => {
+    notify("");
+  }, [w.evm, ticket.reference]);
   const connected = w.evm?.a === t.account;
   const units = (v: string | bigint) =>
     amount(v, t.decimals) + " " + plan.symbol;
@@ -81,7 +85,7 @@ export function Purchase({
       set(undefined);
       notify(
         e instanceof Error &&
-          /^(Trade check:|Terms changed|Nonce changed|Wallet simulation|Review expired|Order changed|Another tab|Account changed|Switch to|Route changed)/.test(
+          /^(Trade check:|Terms changed|Nonce changed|Nonce unavailable|Below your minimum|Expired review|Gas budget exceeded|Wallet simulation|Review expired|Order changed|Another tab|Account changed|Switch to|Route changed)/.test(
             e.message,
           )
           ? e.message
@@ -328,6 +332,18 @@ export function Purchase({
                 {offer.route.path.join(" → ")} {offer.route.fees.join(" / ")}
               </code>
               <code>Router · {spender(offer.route)}</code>
+              {offer.action === "approve" && (
+                <p>
+                  Approve exactly {amount(t.spend)} USDT. This only grants an
+                  allowance. Review the swap separately.
+                </p>
+              )}
+              {offer.action !== "revoke" && (
+                <small>
+                  Estimates may move up to {Math.min(plan.slip, 5)} bps during
+                  review. Your minimum stays protected.
+                </small>
+              )}
               <p>
                 Maximum fee {amount(raw(offer.gas) * raw(offer.gasPrice))} BNB ·
                 Review expires{" "}

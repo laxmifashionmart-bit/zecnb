@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from "vitest";
 import { getAddress, zeroHash, maxUint256 } from "viem";
 import { bindMarket, approve, swap, type Path } from "../../src/domain/market";
-import { USDT, CAKE } from "../../src/domain/registry";
+import { USDT, CAKE, WBNB } from "../../src/domain/registry";
 import {
   pilotMessage,
   type Ticket,
@@ -136,7 +136,7 @@ describe("ZEC funded buys", () => {
   });
   it.each([
     { nonce: 2 },
-    { quote: "9999" },
+    { quote: "9994" },
     { gas: "100001" },
     { to: user },
     { block: "110" },
@@ -199,4 +199,184 @@ describe("ZEC funded buys", () => {
       expect(reserve).not.toHaveBeenCalled();
     }
   });
+});
+
+describe("wallet refresh and the reviewed spend", () => {
+  it("preserves the reviewed swap bytes across small price movements in the same pool", () => {
+    const shown = make();
+    for (const quote of ["9995", "10005"]) {
+      const next = {
+        ...shown,
+        quote,
+        block: "119",
+        deadline: String(now + 91n),
+        data: swap(user, path, order.spend, 9970n, now + 91n).data,
+      };
+      expect(revalidate(order, ticket, shown, next, 0n, now).data).toBe(
+        shown.data,
+      );
+    }
+  });
+  it("requires another review if a fresh swap needs a higher minimum, or can no longer meet the old one", () => {
+    const original = make();
+    const originalTicket = { ...ticket, binding: "9950" };
+    function offer(quote: string, min: string): Offer {
+      return {
+        ...original,
+        quote,
+        min,
+        data: swap(user, path, order.spend, BigInt(min), now + 90n).data,
+      };
+    }
+    const first = offer("10000", "9950");
+    expect(() =>
+      revalidate(order, originalTicket, first, offer("10001", "9951"), 0n, now),
+    ).toThrow(/higher minimum/);
+    expect(
+      revalidate(order, originalTicket, offer("10001", "9951"), first, 0n, now)
+        .data,
+    ).toBe(offer("10001", "9951").data);
+    const strict = { ...ticket, binding: "9999" };
+    expect(() =>
+      revalidate(
+        order,
+        strict,
+        offer("10000", "9999"),
+        offer("9998", "9999"),
+        0n,
+        now,
+      ),
+    ).toThrow(/minimum/);
+  });
+  it("preserves exact 6.70 USDT approval for an eligible V3 route despite small market ticks", async () => {
+    const t = {
+      ...order,
+      spend: 6700000000000000000n,
+      floor: 4600000000000000000n,
+      gasCap: 100000000000000n,
+    };
+    const route: Path = {
+      venue: "V3",
+      path: [USDT, WBNB, CAKE],
+      fees: [100, 500],
+    };
+    const tx = approve(user, route, t.spend);
+    const first = {
+      ...make("approve"),
+      order: bindMarket(t).id,
+      route,
+      quote: "4613102038111819699",
+      min: String(t.floor),
+      gas: "58220",
+      gasPrice: "50000000",
+      to: tx.to,
+      data: tx.data,
+    };
+    const next = { ...first, quote: "4613049206206163914", block: "123" };
+    const bound = { ...ticket, binding: String(t.floor) };
+    const calls: unknown[] = [];
+    const request = async ({
+      method,
+      params,
+    }: {
+      method: string;
+      params?: unknown[];
+    }) => {
+      if (method === "eth_accounts") return [user];
+      if (method === "eth_chainId") return "0x38";
+      if (method === "eth_getTransactionCount") return 1;
+      if (method === "eth_call") return "0x01";
+      if (method === "eth_sendTransaction") {
+        calls.push(params);
+        return "0x" + "a".repeat(64);
+      }
+      throw Error(method);
+    };
+    await sendBuy(
+      { request },
+      t,
+      bound,
+      0n,
+      first,
+      async () => next,
+      vi.fn(),
+      vi.fn(),
+    );
+    expect(calls).toEqual([
+      [
+        expect.objectContaining({
+          to: USDT,
+          data: tx.data,
+          value: "0x0",
+          nonce: "0x1",
+          chainId: "0x38",
+        }),
+      ],
+    ]);
+    for (const changed of [
+      { route: { ...route, fees: [100, 2500] } },
+      { data: approve(user, route, maxUint256).data },
+      { nonce: 2 },
+      { gasPrice: "50000001" },
+      { action: "reset" as const, data: approve(user, route, 0n).data },
+    ]) {
+      await expect(
+        sendBuy(
+          { request },
+          t,
+          bound,
+          0n,
+          first,
+          async () => ({ ...next, ...changed }),
+          vi.fn(),
+          vi.fn(),
+        ),
+      ).rejects.toThrow();
+    }
+    expect(calls).toHaveLength(1);
+  });
+  it("does not expand the review threshold above the user's slippage", () => {
+    const t = { ...order, slip: 1n };
+    const a = { ...make("approve"), order: bindMarket(t).id, min: "9999" };
+    expect(() =>
+      revalidate(t, ticket, a, { ...a, quote: "10002", min: "10001" }, 0n, now),
+    ).toThrow(/estimated output/);
+  });
+  it.each([
+    ["0x2", "0x2"],
+    ["0x1", "0x2"],
+    ["", ""],
+    [null, null],
+    [-1, -1],
+  ])(
+    "refuses mismatched or invalid wallet counts before prompting (%s, %s)",
+    async (first, second) => {
+      const counts = [first, second],
+        rejected = vi.fn(),
+        reserve = vi.fn(),
+        send = vi.fn();
+      const request = async ({ method }: { method: string }) => {
+        if (method === "eth_accounts") return [user];
+        if (method === "eth_chainId") return "0x38";
+        if (method === "eth_getTransactionCount") return counts.shift();
+        if (method === "eth_call") return "0x01";
+        return send();
+      };
+      await expect(
+        sendBuy(
+          { request },
+          order,
+          ticket,
+          0n,
+          make("approve"),
+          async () => make("approve"),
+          reserve,
+          rejected,
+        ),
+      ).rejects.toThrow(/Nonce/);
+      expect(send).not.toHaveBeenCalled();
+      expect(reserve).toHaveBeenCalledTimes(first === "0x1" ? 1 : 0);
+      expect(rejected).toHaveBeenCalledTimes(first === "0x1" ? 1 : 0);
+    },
+  );
 });

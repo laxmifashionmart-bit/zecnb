@@ -209,16 +209,56 @@ export function revalidate(
   const tx = validateOffer(order, ticket, first, paid, now);
   validateOffer(order, ticket, next, paid, now);
   ensure(
-    first.action === next.action &&
-      first.nonce === next.nonce &&
-      json(first.route) === json(next.route) &&
-      first.min === next.min &&
-      first.quote === next.quote &&
-      raw(next.block) >= raw(first.block) &&
-      raw(first.deadline) <= raw(next.deadline) &&
-      raw(first.gas) >= raw(next.gas) &&
-      first.gasPrice === next.gasPrice,
-    "Terms changed. Review again.",
+    first.action === next.action,
+    "Terms changed. The required wallet action changed. Review again.",
   );
+  ensure(
+    first.nonce === next.nonce,
+    "Nonce changed. Check BSC activity before reviewing again.",
+  );
+  ensure(
+    json(first.route) === json(next.route),
+    "Route changed. Review the new path, fees and spender.",
+  );
+  ensure(
+    raw(next.block) >= raw(first.block) &&
+      raw(first.deadline) <= raw(next.deadline),
+    "Terms changed. The refreshed block or deadline is older. Review again.",
+  );
+  ensure(
+    raw(first.gas) >= raw(next.gas) && first.gasPrice === next.gasPrice,
+    "Terms changed. Review updated network fees.",
+  );
+
+  // A pool's last few output digits often move between blocks. This is
+  // a review threshold only, never additional slippage on the transaction.
+  if (first.action !== "revoke") {
+    const before = raw(first.quote),
+      fresh = raw(next.quote);
+    const drift = before > fresh ? before - fresh : fresh - before;
+    const tolerance = order.slip < 5n ? order.slip : 5n;
+    ensure(
+      drift * 10_000n <= before * tolerance,
+      "Terms changed. The estimated output moved. Review the refreshed price.",
+    );
+    ensure(
+      fresh >= raw(first.min),
+      "Terms changed. Price below the reviewed minimum. Keep USDT or review later.",
+    );
+    if (first.action === "swap") {
+      // Submit only the original bytes. They must still enforce both the
+      // reviewed minimum and every minimum computed from the fresh quote.
+      ensure(
+        !decision(
+          fresh,
+          order.floor,
+          order.slip,
+          raw(ticket.binding!),
+          raw(first.min),
+        ).reason,
+        "Terms changed. A higher minimum is required. Review the updated swap.",
+      );
+    }
+  }
   return tx;
 }

@@ -20,8 +20,14 @@ The mainnet purchase flow starts in Trade. A holder can select a BEP-20 contract
 
 The funding leg uses a 1Click exact-input quote with 50 bps tolerance and a user-defined USDT minimum. The purchase uses integer token units and enforces the greatest of the user floor, the accepted pre-funding minimum, and the fresh output reduced by slippage and rounded upward. The verified router call encodes that minimum and a deadline of at most 90 seconds. V2 uses a recipient balance delta. V3 uses exact input on supported standard tokens. Unsafe, unverified, illiquid or unsupported contracts and routes are blocked. USDT itself is funding-only.
 
+Before a wallet prompt, the app checks the latest quote against the reviewed one. Both must qualify. The estimate may move by up to 5 basis points (0.05%) or the chosen slippage, whichever is smaller. This tolerance does not increase slippage. The original swap call must still enforce every required minimum. A refreshed price below the reviewed minimum, a higher required swap minimum, a new route or action, a changed nonce or gas price, or a larger gas limit requires another review.
+
+If the wallet and chain report different nonces, check the same account on BNB Smart Chain for pending transactions. Wait for finality before reviewing again. Never force a nonce or repeat a deposit. After order expiry, any unspent USDT stays in your wallet. Revoke any unused allowance.
+
 ## Deployment and tests
 
 Follow [public funding setup](mainnet.md). Set the server-only ZECNB_ENABLE_ZEC_BUYS=true on the HTTPS deployment and redeploy. Check /api/health for publicFunding and zecBuys. To pause new purchases, disable the buy flag and redeploy. Keep funding enabled for tracking, in-flight receipt checks and allowance revocation. There is no server signer. Use a provider that supports historical reads, finalized blocks, eth_simulateV1, gas estimates and pending nonces.
 
 Run `pnpm test`, `pnpm build`, and `pnpm test:e2e`. The browser tests use simulated wallets and provider data. Run `ZEC_BUY_FORK=1 pnpm test:any-fork` on Linux with Anvil and a fork-capable BSC endpoint. This mode sends transactions only to a local fork using disposable accounts, synthetic delivery and newly deployed 6- and 9-decimal assets. The default `pnpm test:any-fork` includes the adverse price test. No fork receipt proves a real cross-chain purchase. Live end-to-end evidence requires the user's wallet confirmations.
+
+To reproduce the CAKE approval and purchase on an isolated historical fork, run `BSC_FORK_BLOCK=140196752 ZEC_BUY_CAKE=1 pnpm test:any-fork` with an archive endpoint. It uses synthetic funds, a 6.70 USDT spend, a 4.60 CAKE minimum, 50 bps slippage and a 0.0001 BNB gas cap. The test fixes the local gas price at 0.05 gwei to model the BSC fee quote. It verifies both finalized calls, the exact debit and the protected purchase receipt.

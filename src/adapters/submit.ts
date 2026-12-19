@@ -5,6 +5,32 @@ import type { Ticket } from "../domain/pilot";
 import { revalidate, validateOffer, type Offer } from "../domain/buy";
 import { account, type Provider } from "./wallet";
 
+// Some injected wallets return a numeric count rather than the RPC hex quantity.
+// Never coerce an empty response, missing value or unsafe number to a nonce.
+async function checkNonce(p: Provider, t: Intent, expected: number) {
+  const pending = await p.request({
+    method: "eth_getTransactionCount",
+    params: [t.account, "pending"],
+  });
+  ensure(
+    (typeof pending === "string" &&
+      /^(0x[0-9a-fA-F]{1,16}|[0-9]{1,16})$/.test(pending)) ||
+      (typeof pending === "number" &&
+        Number.isSafeInteger(pending) &&
+        pending >= 0),
+    "Nonce unavailable. Check the wallet's BNB Chain connection and review again.",
+  );
+  const actual = BigInt(pending);
+  ensure(
+    actual === BigInt(expected),
+    "Nonce changed. Wallet reports " +
+      actual +
+      ", BSC review expected " +
+      expected +
+      ". Check pending BSC transactions. Do not resubmit a pending transaction.",
+  );
+}
+
 export async function sendBuy(
   p: Provider,
   t: Intent,
@@ -26,17 +52,11 @@ export async function sendBuy(
     gas: toHex(raw(shown.gas)),
     gasPrice: toHex(raw(shown.gasPrice)),
   };
-  const [nonce, call] = await Promise.all([
-    p.request({
-      method: "eth_getTransactionCount",
-      params: [t.account, "pending"],
-    }),
-    p.request({ method: "eth_call", params: [params, "latest"] }),
-  ]);
-  ensure(
-    typeof nonce === "string" && BigInt(nonce) === BigInt(shown.nonce),
-    "Nonce changed. Review again.",
-  );
+  await checkNonce(p, t, shown.nonce);
+  const call = await p.request({
+    method: "eth_call",
+    params: [params, "latest"],
+  });
   ensure(
     typeof call === "string" &&
       (shown.action === "swap" || call === "0x" || BigInt(call) === 1n),
@@ -47,6 +67,7 @@ export async function sendBuy(
   await reserve();
   try {
     await account(p, false, t.account);
+    await checkNonce(p, t, shown.nonce);
     validateOffer(t, ticket, shown, paid);
   } catch (e) {
     await rejected();

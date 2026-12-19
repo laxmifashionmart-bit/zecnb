@@ -18,6 +18,9 @@ test("simulated mainnet checkout pins a custom token through funding, approval, 
     target = getAddress("0x" + "2".repeat(40));
   const route: Path = { venue: "V2", path: [USDT, target], fees: [] };
   const calls: string[] = [];
+  // The first review loses its nonce while saving the pending step.
+  const initialNonces = ["0x0", "0x1"];
+  let reviews = 0;
   await page.exposeFunction("testRequest", (method: string) => {
     calls.push(method);
     if (method === "eth_chainId") return "0x38";
@@ -25,9 +28,10 @@ test("simulated mainnet checkout pins a custom token through funding, approval, 
       return [recipient];
     if (method === "personal_sign") return "0x" + "1".repeat(130);
     if (method === "eth_getTransactionCount")
-      return calls.filter((x) => x === "eth_sendTransaction").length
-        ? "0x1"
-        : "0x0";
+      return (
+        initialNonces.shift() ??
+        (calls.includes("eth_sendTransaction") ? "0x1" : "0x0")
+      );
     if (method === "eth_call") return "0x01";
     if (method === "eth_sendTransaction")
       return "0x" + String(calls.filter((x) => x === method).length).repeat(64);
@@ -156,7 +160,7 @@ test("simulated mainnet checkout pins a custom token through funding, approval, 
         action: approved ? "swap" : "approve",
         order: bindMarket(order).id,
         route,
-        quote: market.quote,
+        quote: ++reviews % 2 === 0 ? "1999900" : market.quote,
         min: market.min,
         deadline: String(deadline),
         gas: "120000",
@@ -256,9 +260,22 @@ test("simulated mainnet checkout pins a custom token through funding, approval, 
   await page.getByRole("checkbox", { name: /I accept/ }).check();
   await click(/Open Noir/);
   await expect(page.getByText(/Noir returned/)).toBeVisible({ timeout: 30000 });
+  await page.goto("/fund");
+  await fill(/Local recovery password/, pass);
+  await click("Open local record");
   await click("Check provider and BSC");
+  await click("Connect BSC");
+  await click("Browser wallet");
   await click("Review next purchase step");
   expect(calls).not.toContain("eth_sendTransaction");
+  await expect(page.getByText(/Estimates may move up to 5 bps/)).toBeVisible();
+  await click("Approve exact USDT in wallet");
+  await expect(
+    page.getByText(/Nonce changed. Wallet reports 1, BSC review expected 0/),
+  ).toBeVisible();
+  expect(calls).not.toContain("eth_sendTransaction");
+  await expect(page.getByText(/Pending or unknown/)).toHaveCount(0);
+  await click("Review next purchase step");
   await click("Approve exact USDT in wallet");
   await expect(page.getByText(/Pending or unknown/)).toBeVisible({
     timeout: 20000,

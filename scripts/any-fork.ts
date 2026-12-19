@@ -62,6 +62,7 @@ const abi = parseAbi([
 ]);
 export async function anyFork() {
   const bytecode = await compile();
+  const cakeCase = process.env.ZEC_BUY_CAKE === "1";
   const port = 22000 + Math.floor(Math.random() * 8000),
     url = "http://127.0.0.1:" + port;
   const upstream =
@@ -80,7 +81,7 @@ export async function anyFork() {
       "--chain-id",
       "56",
       "--gas-price",
-      "1000000000",
+      cakeCase ? "50000000" : "1000000000",
       "--fork-url",
       upstream,
       "--fork-block-number",
@@ -104,6 +105,9 @@ export async function anyFork() {
       .extend(publicActions)
       .extend(walletActions);
     const rpc = client(url);
+    // Anvil's EIP-1559 tip defaults to 1 gwei even with --gas-price.
+    // Model the 0.05 gwei legacy BSC quote for this loopback-only case.
+    if (cakeCase) rpc.getGasPrice = async () => 50_000_000n;
     let ok = false;
     for (let i = 0; i < 200 && anvil.exitCode === null; i++) {
       try {
@@ -323,18 +327,27 @@ export async function anyFork() {
       if (browser) await browser.receipt(p);
       return { plan, received, receipt: p };
     }
-    if (process.env.ZEC_BUY_FORK === "1") {
+    if (cakeCase || process.env.ZEC_BUY_FORK === "1") {
       assert(url.startsWith("http://127.0.0.1:") && (await c.getAutomine()));
       process.env.ZECNB_ENABLE_ZEC_BUYS = "true";
-      for (const venue of [2, 3] as const) {
-        const target = await deploy(venue === 2 ? 6 : 9, venue);
-        const spend = 5n * unit;
+      if (cakeCase) {
+        await seed(account, (749n * unit) / 100n);
+        await c.setNonce({ address: account, nonce: 1 });
+        await c.setBalance({ address: account, value: (6n * unit) / 1000n });
+      }
+      for (const venue of cakeCase ? ([3] as const) : ([2, 3] as const)) {
+        const target = cakeCase
+          ? CAKE
+          : await deploy(venue === 2 ? 6 : 9, venue);
+        const spend = cakeCase ? (67n * unit) / 10n : 5n * unit;
+        const floor = cakeCase ? (46n * unit) / 10n : 1n;
         await refresh();
         const quote = await market(rpc, {
           target,
           spend,
           account,
           side: "buy",
+          floor,
         });
         assert(quote.state === "eligible" && quote.best && quote.simulation);
         const t: Intent = {
@@ -349,8 +362,8 @@ export async function anyFork() {
           code: quote.asset.code,
           implementation: quote.asset.implementation,
           decimals: quote.asset.decimals,
-          gasCap: unit,
-          floor: quote.min - 1n,
+          gasCap: cakeCase ? unit / 10000n : unit,
+          floor: cakeCase ? floor : quote.min - 1n,
           slip: 50n,
           expiry: seconds(Date.now()) + 3600n,
           depositCap: 1000000n,
