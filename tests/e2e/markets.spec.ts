@@ -128,3 +128,38 @@ test("no-key market simulations stay offline through refresh", async ({
   await expect(page.getByText(/Funding blocked/)).toBeVisible();
   expect(requests).toEqual([]);
 });
+
+test("interrupted candle feed shows dated price samples without volume", async ({
+  page,
+}) => {
+  const now = Math.floor(Date.now() / 1000);
+  await page.route("**/api/**", (r) => {
+    if (r.request().url().endsWith("/api/history"))
+      return r.fulfill({
+        json: {
+          kind: "samples",
+          address: CAKE,
+          source: "DefiLlama",
+          period: "hour",
+          gaps: 0,
+          bars: [
+            { time: now - 3600, close: 2 },
+            { time: now - 1, close: 3 },
+          ],
+        },
+      });
+    if (r.request().url().endsWith("/api/price"))
+      return r.fulfill({ json: null });
+    return r.fulfill({ status: 503 });
+  });
+  await page.goto("/trade");
+  const tab = page.getByRole("button", { name: "Chart & routes" });
+  if (await tab.isVisible()) await tab.click();
+  await expect(page.getByText("USD samples · No volume")).toBeVisible();
+  await expect(page.getByText(/DefiLlama/)).toBeVisible();
+  await expect(page.locator(".plot canvas").first()).toBeAttached();
+  await expect(page.getByText("Volume · USD")).toHaveCount(0);
+  expect(
+    await page.evaluate(() => document.body.scrollWidth <= innerWidth),
+  ).toBe(true);
+});

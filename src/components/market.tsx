@@ -22,7 +22,7 @@ export function Chart({ item }: { item: Item }) {
     let active = true,
       dispose: (() => void) | undefined;
     void import("lightweight-charts").then(
-      ({ createChart, CandlestickSeries, HistogramSeries }) => {
+      ({ createChart, CandlestickSeries, HistogramSeries, LineSeries }) => {
         if (!el.current || !active) return;
         const chart = createChart(el.current, {
           autoSize: true,
@@ -43,40 +43,60 @@ export function Chart({ item }: { item: Item }) {
           },
           timeScale: { timeVisible: period !== "day", borderVisible: false },
         });
-        const series = chart.addSeries(CandlestickSeries, {
-          upColor: "#54c69d",
-          downColor: "#f27b82",
-          wickUpColor: "#54c69d",
-          wickDownColor: "#f27b82",
-          borderVisible: false,
-          priceFormat: {
-            type: "custom",
-            minMove: 1e-18,
-            base: 1e18,
-            formatter: (x: number) => x.toPrecision(6),
-          },
-        });
-        const vol = chart.addSeries(HistogramSeries, {
-          priceFormat: { type: "volume" },
-          priceScaleId: "volume",
-          priceLineVisible: false,
-          lastValueVisible: false,
-        });
-        vol
-          .priceScale()
-          .applyOptions({ scaleMargins: { top: 0.82, bottom: 0 } });
-        const bars = data.bars.map((b) => ({
-          ...b,
-          time: b.time as import("lightweight-charts").UTCTimestamp,
-        }));
-        series.setData(bars);
-        vol.setData(
-          bars.map((b) => ({
-            time: b.time,
-            value: b.volume,
-            color: b.open < b.close ? "#20453d" : "#512e35",
-          })),
-        );
+        if (data.kind === "samples") {
+          const line = chart.addSeries(LineSeries, {
+            color: "#f6b834",
+            lineWidth: 2,
+            pointMarkersVisible: true,
+            priceFormat: {
+              type: "custom",
+              minMove: 1e-18,
+              base: 1e18,
+              formatter: (x: number) => x.toPrecision(6),
+            },
+          });
+          line.setData(
+            data.bars.map((b) => ({
+              time: b.time as import("lightweight-charts").UTCTimestamp,
+              value: b.close,
+            })),
+          );
+        } else {
+          const series = chart.addSeries(CandlestickSeries, {
+            upColor: "#54c69d",
+            downColor: "#f27b82",
+            wickUpColor: "#54c69d",
+            wickDownColor: "#f27b82",
+            borderVisible: false,
+            priceFormat: {
+              type: "custom",
+              minMove: 1e-18,
+              base: 1e18,
+              formatter: (x: number) => x.toPrecision(6),
+            },
+          });
+          const vol = chart.addSeries(HistogramSeries, {
+            priceFormat: { type: "volume" },
+            priceScaleId: "volume",
+            priceLineVisible: false,
+            lastValueVisible: false,
+          });
+          vol
+            .priceScale()
+            .applyOptions({ scaleMargins: { top: 0.82, bottom: 0 } });
+          const bars = data.bars.map((b) => ({
+            ...b,
+            time: b.time as import("lightweight-charts").UTCTimestamp,
+          }));
+          series.setData(bars);
+          vol.setData(
+            bars.map((b) => ({
+              time: b.time,
+              value: b.volume,
+              color: b.open < b.close ? "#20453d" : "#512e35",
+            })),
+          );
+        }
         chart.timeScale().fitContent();
         dispose = () => chart.remove();
       },
@@ -112,7 +132,11 @@ export function Chart({ item }: { item: Item }) {
       </div>
       <div className="split">
         <strong className="price">{usd(latest?.close)}</strong>
-        <small>Volume · USD</small>
+        <small>
+          {data?.kind === "samples"
+            ? "USD samples · No volume"
+            : "Volume · USD"}
+        </small>
       </div>
       {isError && (
         <button
@@ -141,11 +165,18 @@ export function Chart({ item }: { item: Item }) {
             (isError || stale ? " · stale" : "")
           : ""}{" "}
         · Indicative only{" "}
-        {data && (
-          <code>
-            {" "}
-            · {data.side} · {data.pool}
-          </code>
+        {data?.kind === "samples" ? (
+          <span>
+            · Contract price samples at available timestamps. Pool candles
+            unavailable.
+          </span>
+        ) : (
+          data && (
+            <code>
+              {" "}
+              · {data.side} · {data.pool}
+            </code>
+          )
         )}
       </small>
       <small>

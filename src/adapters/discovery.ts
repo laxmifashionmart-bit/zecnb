@@ -219,6 +219,85 @@ async function fetchHistory(
   address: Address,
   period: "hour" | "minute" | "day",
 ) {
+  try {
+    return await poolHistory(address, period);
+  } catch (error) {
+    // A provider outage may fall back to spot observations. Invalid
+    // pair identity and malformed candles still fail verification.
+    if (
+      !(error instanceof Error) ||
+      !(
+        error.message === "Market feed unavailable" ||
+        error.name === "TimeoutError" ||
+        error.message === "fetch failed"
+      )
+    )
+      throw error;
+    const key = "bsc:" + address.toLowerCase();
+    const interval = { minute: "1m", hour: "1h", day: "1d" }[period];
+    const data = await bounded(
+      await fetch(
+        "https://coins.llama.fi/chart/" + key + "?span=100&period=" + interval,
+        {
+          redirect: "error",
+          signal: AbortSignal.timeout(4500),
+          next: { revalidate: 60 },
+        },
+      ),
+    );
+    return priceHistory(data, address, period);
+  }
+}
+
+export function priceHistory(
+  data: unknown,
+  address: Address,
+  period: "minute" | "hour" | "day",
+  now = Date.now(),
+) {
+  const key = "bsc:" + address.toLowerCase();
+  const records = z
+    .object({ coins: z.record(z.string(), z.unknown()) })
+    .parse(data);
+  const { prices } = z
+    .object({
+      confidence: z.number().min(0.8).max(1),
+      prices: z
+        .array(
+          z.object({
+            timestamp: z.number().int().positive(),
+            price: z.number().positive().finite(),
+          }),
+        )
+        .max(200),
+    })
+    .parse(records.coins[key]);
+  const step = { minute: 60, hour: 3600, day: 86400 }[period];
+  const rows = new Map<number, number>();
+  for (const { timestamp, price } of prices) {
+    ensure(timestamp <= now / 1000);
+    if (timestamp >= now / 1000 - 101 * step) rows.set(timestamp, price);
+  }
+  const bars = Array.from(rows, ([time, close]) => ({ time, close })).sort(
+    (a, b) => a.time - b.time,
+  );
+  ensure(bars.length >= 2, "Insufficient history");
+  return {
+    source: "DefiLlama",
+    kind: "samples" as const,
+    period,
+    address,
+    bars,
+    asOf: now,
+    gaps: bars.slice(1).filter((bar, i) => bar.time - bars[i].time > step * 1.5)
+      .length,
+  };
+}
+
+async function poolHistory(
+  address: Address,
+  period: "minute" | "hour" | "day",
+) {
   const row = marketPool(await pools(address), address);
   ensure(row?.pool && row.pair && row.pair.includes(address));
   const side = row.pair[0] === address ? "base" : "quote";
@@ -239,6 +318,7 @@ async function fetchHistory(
       period,
       side === "base" ? row.pair : [address, row.pair[0]],
     ),
+    kind: "candles" as const,
     pool: row.pool,
     side,
     address,
