@@ -154,7 +154,7 @@ test("interrupted candle feed shows dated price samples without volume", async (
   });
   await page.goto("/trade");
   const tab = page.getByRole("button", { name: "Chart & routes" });
-  if (await tab.isVisible()) await tab.click();
+  if ((page.viewportSize()?.width ?? 0) <= 810) await tab.click();
   await expect(page.getByText("USD samples · No volume")).toBeVisible();
   await expect(page.getByText(/DefiLlama/)).toBeVisible();
   await expect(page.locator(".plot canvas").first()).toBeAttached();
