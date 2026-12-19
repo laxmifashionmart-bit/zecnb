@@ -68,7 +68,9 @@ export async function nextBuy(
 ) {
   const account = t.account;
   ensure(
-    ticket.binding && t.side === "buy" && t.source === "1click-transparent",
+    ticket.binding &&
+      t.side === "buy" &&
+      (t.source === "1click-transparent" || t.source === "1click-shielded"),
   );
   const [chain, latest, pending] = await Promise.all([
     c.getChainId(),

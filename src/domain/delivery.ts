@@ -54,7 +54,10 @@ export function advance(
   const { id } = bindMarket(t);
   ensure(t.side === "buy");
   if (!prev) {
-    ensure(e.op === "confirm funding" && t.source === "1click-transparent");
+    ensure(
+      e.op === "confirm funding" &&
+        (t.source === "1click-transparent" || t.source === "1click-shielded"),
+    );
     return {
       account: t.account,
       terms: id,

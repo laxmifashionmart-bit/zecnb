@@ -451,3 +451,35 @@ it("rejects arbitrary deadline shifts, inactive times and changes to the request
     ),
   ).toThrow();
 });
+
+it("binds the selected source and settlement mode and rejects public substitution", async () => {
+  const legacy = await auth();
+  const terms = pilotTerms.parse({ ...t, shielded: true, confidential: true });
+  expect(await authorized({ ...legacy, terms }, owner.address, origin)).toBe(
+    false,
+  );
+  const request = pilotRequest(terms, assets, true);
+  expect(request.confidentiality).toBe("basic");
+  expect(request).not.toHaveProperty("connectedWallets");
+  expect(() =>
+    verifyPilotQuote(
+      signed(true, { confidentiality: "public" }, {}, terms),
+      terms,
+      assets,
+      true,
+    ),
+  ).toThrow();
+  expect(
+    verifyPilotQuote(signed(true, {}, {}, terms), terms, assets, true).minimum,
+  ).toBe(t.floor);
+  const verified = {
+    terms,
+    signature: await owner.signMessage({
+      message: pilotMessage(terms, origin),
+    }),
+  };
+  await expect(pilot({ action: "preview", auth: verified })).rejects.toThrow(
+    /session required/,
+  );
+  expect(mocks.api).not.toHaveBeenCalled();
+});

@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { formatUnits } from "viem";
 import { z } from "zod";
 import { LockKeyhole, RefreshCw, ArrowRight, ArrowDown } from "lucide-react";
+import { Estimate } from "@/components/route-estimate";
 import { Funding } from "@/components/funding";
 import { buyPlan, type Selection } from "@/domain/buy";
 import { Chart } from "@/components/market";
@@ -21,6 +22,7 @@ import {
 } from "@/components/tokens";
 import {
   Wallets,
+  SourceChoice,
   useWallet,
   api,
   type WalletState,
@@ -173,6 +175,9 @@ export default function Trade() {
         </div>
         <Wallets w={w} />
       </div>
+      {status.data?.zecBuys && w.noir && m?.side === "buy" && (
+        <SourceChoice w={w} />
+      )}
       {error && (
         <section className="box stack">
           <p>{error}</p>
@@ -250,6 +255,7 @@ function Terminal({
     side,
     scope,
     w.noir?.refund,
+    w.source,
     f.cap,
     f.slip,
     existing,
@@ -347,7 +353,7 @@ function Terminal({
     mainnet &&
     w.noir &&
     units(f.cap, 8) > 0n &&
-    units(f.cap, 8) >= units(w.noir.balance.transparent, 8);
+    units(f.cap, 8) >= units(w.noir.balance[w.source], 8);
   const insufficientBnb =
     mainnet &&
     !only &&
@@ -817,7 +823,7 @@ function Terminal({
             {field("cap", "You pay · ZEC")}
             {insufficientZec && (
               <p className="warn" role="alert">
-                Insufficient transparent ZEC. Leave room for the network fee.
+                Insufficient {w.source} ZEC. Leave room for the network fee.
               </p>
             )}
             <small>
@@ -888,6 +894,32 @@ function Terminal({
             budget must fit the delivery. Surplus stays in your wallet.
           </small>
         )}
+        {buy &&
+          !wallet &&
+          units(f.cap, 8) > 0n &&
+          units(f.cap, 8) < 5000000n && (
+            <details>
+              <summary>Compare 1Click routes</summary>
+              <p className="note">
+                Separate estimates for this ZEC amount. No wallet addresses are
+                shared. A gas quote spends the full example amount and does not
+                reserve it for a purchase. PancakeSwap needs BNB for approvals
+                and swaps.
+              </p>
+              <div className="stack">
+                <Estimate action="gas" amount={units(f.cap, 8)} />
+                {a && (
+                  <Estimate
+                    action="direct"
+                    amount={units(f.cap, 8)}
+                    token={target}
+                    symbol={item.symbol}
+                    decimals={a.decimals}
+                  />
+                )}
+              </div>
+            </details>
+          )}
         {!only && field("minimum", "Your minimum · " + out)}
         <div className="stack estimate">
           <div className="split">
@@ -1022,8 +1054,8 @@ function Terminal({
             <Contract address={target} />
             {!wallet && (
               <span>
-                ZEC → USDT · 1Click transparent only. Check the live deadline at
-                review. Wallet fee and full debit unavailable without a
+                ZEC → USDT · 1Click · {w.source} source. Check the live deadline
+                at review. Wallet fee and full debit unavailable without a
                 validated deposit. Shielded funding unavailable.
               </span>
             )}

@@ -20,8 +20,11 @@ function scan(folder, bundle = false) {
       throw Error("Possible credential in " + file);
     if (
       bundle &&
-      (/ONECLICK_API_KEY|COINGECKO_API_KEY|BSC_FORK_RPC_URL/.test(source) ||
+      (/TEMPLAR_API_KEY|ONECLICK_API_KEY|COINGECKO_API_KEY|BSC_FORK_RPC_URL/.test(
+        source,
+      ) ||
         [
+          "TEMPLAR_API_KEY",
           "ONECLICK_API_KEY",
           "COINGECKO_API_KEY",
           "UPSTASH_REDIS_REST_TOKEN",

@@ -2,11 +2,13 @@
 import { TradeReceipt } from "@/components/trade-receipt";
 import { receipts } from "@/domain/proof";
 import { download } from "@/storage/replay";
-import { useState, useRef } from "react";
+import { useEffect, useState, useRef } from "react";
 import { checkReplay } from "@/domain/evidence";
 export default function Verify() {
   const [msg, M] = useState(""),
     [live, L] = useState<typeof receipts._output>();
+  const [ready, setReady] = useState(false);
+  useEffect(() => setReady(true), []);
   const version = useRef(0);
   async function check() {
     const current = ++version.current;
@@ -39,12 +41,14 @@ export default function Verify() {
           Receipt JSON · up to 16 KB
           <input
             type="file"
+            disabled={!ready}
             accept=".json,application/json"
             onChange={async (e) => {
               const file = e.target.files?.[0];
+              e.target.value = "";
               const current = ++version.current;
               L(undefined);
-              M("");
+              M("Reading receipt…");
               try {
                 if (!file || file.size > 16384) throw Error();
                 const data = JSON.parse(await file.text());

@@ -116,7 +116,7 @@ export type Intent = {
   implementation: Hex;
   account: Address;
   side: Side;
-  source: "1click-transparent" | "wallet";
+  source: "1click-transparent" | "1click-shielded" | "wallet";
   settlement: typeof USDT;
   spend: bigint;
   floor: bigint;
@@ -146,7 +146,8 @@ export function bindMarket(t: Intent) {
       (t.source === "wallet"
         ? t.depositCap === 0n
         : t.side === "buy" &&
-          t.source === "1click-transparent" &&
+          (t.source === "1click-transparent" ||
+            t.source === "1click-shielded") &&
           t.depositCap > 0n &&
           t.depositCap <= 2100000000000000n),
   );

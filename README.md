@@ -2,11 +2,23 @@
 
 Fund with ZEC. Trade on BNB Chain.
 
+## Noir and lending development branch
+
+[Wallet capability matrix](docs/noir-coverage.md) · [Borrowing integration and testing](docs/borrow.md)
+
+Choose **Connect Noir → Check Noir compatibility** for a local check before granting access. Compatible Noir builds can supply both Zcash and BSC accounts. Separate account permissions are required. The original BSC wallet selector remains available. Funding supports a shielded or transparent source. A shielded send still has a public deposit, a transparent refund address and a public payout.
+
+Optional [confidential settlement](https://docs.near-intents.org/integration/distribution-channels/1click-api/authentication) requires a separate 1Click user session. Only sign an empty intent for session authentication. The browser discards the refresh token. A short-lived access token passes through the application server for provider requests and can reveal private 1Click account data. The app never requests history or private balances. Use a dedicated receiving account. Reconnect the same account and renew the session to recover a confidential order. Never proceed through a wallet safety warning.
+
+The borrowing screen uses live market reads and dry conversion quotes. The loan lifecycle is an isolated rehearsal. Real loan execution is disabled. These branch features still need installed-wallet tests.
+
+## Existing application
+
 Search for a BNB Chain market or paste a BEP-20 contract. Choose a ZEC deposit ceiling or fixed USDT budget and set a minimum in the asset’s own units. The terminal also quotes sales to BSC USDT with a separate USDT floor. Conversion into USDT is separate. If a fresh price fails the floor, the purchase is skipped. There is no automatic trade, guaranteed fill or automatic conversion back to ZEC.
 
 [Fund a BSC wallet with native ZEC](https://zecnb.vercel.app/fund) · [Mainnet test and evidence guide](docs/mainnet.md)
 
-Public mainnet funding routes transparent ZEC through 1Click to BSC USDT with explicit confirmation in Noir. In [Trade](https://zecnb.vercel.app/trade), select a BEP-20 contract and choose **Review ZEC purchase** to buy with a verified funding delivery. See the [protected purchase guide](docs/zec-buys.md). Mainnet sales, independent wallet-balance trades, returns and shielding are disabled. A wallet-free simulation and isolated EVM tests are available to everyone.
+Public mainnet funding routes the selected ZEC source through 1Click to BSC USDT with explicit confirmation in Noir. In [Trade](https://zecnb.vercel.app/trade), select a BEP-20 contract and choose **Review ZEC purchase** to buy with a verified funding delivery. See the [protected purchase guide](docs/zec-buys.md). Mainnet sales, independent wallet-balance trades, returns and shielding are disabled. A wallet-free simulation and isolated EVM tests are available to everyone.
 
 [Test with faucet funds on BSC Testnet](https://zecnb.vercel.app/testnet) · [Steps and safety checks](docs/testnet.md)
 

@@ -75,7 +75,7 @@ export function purchaseIntent(t: PilotTerms, minimum: string): Intent {
     chain: 56,
     policy,
     side: "buy",
-    source: "1click-transparent",
+    source: t.shielded ? "1click-shielded" : "1click-transparent",
     account: t.recipient,
     settlement: USDT,
     target: p.target,

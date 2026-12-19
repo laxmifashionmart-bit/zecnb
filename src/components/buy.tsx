@@ -106,12 +106,17 @@ export function Purchase({
     );
     await account(w.evm.p, false, t.account);
     const next = offerSchema.parse(
-      await api("zec-buy", {
-        ...query,
-        action: "review",
-        paid: state.paid,
-        revoke: revoke ? approved : undefined,
-      }),
+      await api(
+        "zec-buy",
+        {
+          ...query,
+          action: "review",
+          paid: state.paid,
+          revoke: revoke ? approved : undefined,
+        },
+        undefined,
+        revoke ? undefined : w.access(auth.terms),
+      ),
     );
     ensure((next.action === "revoke") === revoke);
     validateOffer(t, ticket, next, paid);
@@ -284,7 +289,7 @@ export function Purchase({
         </section>
       ) : (!receipt && !state.stopped) || approved ? (
         <>
-          <Wallets w={w} />
+          {!auth.terms.confidential && <Wallets w={w} />}
           {!connected && (
             <p>Connect the original receiving wallet on BNB Smart Chain.</p>
           )}

@@ -38,6 +38,8 @@ export const pilotTerms = z
     amount: units,
     floor: units,
     feeCap: units,
+    confidential: z.literal(true).optional(),
+    shielded: z.literal(true).optional(),
     buy: buyPlan.optional(),
   })
   .strict()
@@ -104,7 +106,13 @@ export function pilotMessage(t: PilotTerms, origin: string, legacy = false) {
     "No token approval, withdrawal or BSC transaction.",
     "Recipient (chain 56): " + t.recipient,
     "USDT: " + USDT,
-    "Transparent ZEC: " + formatUnits(raw(t.amount), 8),
+    (t.shielded ? "Shielded ZEC to public deposit: " : "Transparent ZEC: ") +
+      formatUnits(raw(t.amount), 8),
+    ...(t.confidential
+      ? [
+          "1Click confidential settlement (basic). Public deposit and BSC payout.",
+        ]
+      : []),
     "Network fee cap (ZEC): " + formatUnits(raw(t.feeCap), 8),
     "Minimum USDT: " + formatUnits(raw(t.floor), 18),
     "Refund address digest: " + keccak256(toHex(t.refund)),
@@ -138,7 +146,7 @@ export function checkCost(
   t: PilotTerms,
   fee: bigint,
   available: bigint,
-  transparentBalance: bigint,
+  sourceBalance: bigint,
 ) {
   const send = raw(t.amount);
   ensure(
@@ -146,8 +154,10 @@ export function checkCost(
     "Network fee exceeds your limit.",
   );
   ensure(
-    available >= send && transparentBalance >= send + fee,
-    "Insufficient available transparent ZEC including fees.",
+    available >= send && sourceBalance >= send + fee,
+    "Insufficient available " +
+      (t.shielded ? "shielded" : "transparent") +
+      " ZEC including fees.",
   );
   return send + fee;
 }

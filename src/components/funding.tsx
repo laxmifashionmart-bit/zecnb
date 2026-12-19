@@ -9,7 +9,13 @@ import {
   type Selection,
   type Indication,
 } from "@/domain/buy";
-import { Wallets, type WalletState, api } from "@/components/wallets";
+import {
+  SessionChoice,
+  SourceChoice,
+  Wallets,
+  type WalletState,
+  api,
+} from "@/components/wallets";
 import { account } from "@/adapters/wallet";
 import { ensure, parse, raw, zat } from "@/domain/amount";
 import { USDT } from "@/domain/registry";
@@ -84,7 +90,7 @@ export function Funding({
     [locked, Q] = useState<boolean>();
   const [busy, B] = useState(false),
     [note, N] = useState(""),
-    [source, X] = useState(""),
+    [txid, X] = useState(""),
     [result, U] = useState<Result>(),
     [clock, D] = useState(0);
   const barrier = useRef(false);
@@ -92,7 +98,7 @@ export function Funding({
   useEffect(() => {
     if (note) feedback.current?.scrollIntoView({ block: "nearest" });
   }, [note]);
-  const { evm, noir } = w;
+  const { evm, noir, source } = w;
   useEffect(() => {
     api<{ publicFunding?: boolean; zecBuys?: boolean }>("health")
       .then((h) => {
@@ -126,7 +132,7 @@ export function Funding({
     R(undefined);
     T(false);
     Y(false);
-  }, [evm, noir]);
+  }, [evm, noir, source, w.confidential]);
   function reset() {
     T(false);
     R(undefined);
@@ -177,6 +183,8 @@ export function Funding({
         "Trade check: Minimum USDT must cover the fixed spend.",
       );
     const terms = pilotTerms.parse({
+      confidential: w.confidential ? true : undefined,
+      shielded: source === "shielded" ? true : undefined,
       buy: plan,
       nonce: crypto.randomUUID(),
       issued: Date.now(),
@@ -188,9 +196,10 @@ export function Funding({
     });
     const balance = await noir.current();
     ensure(
-      parse(balance.transparent, 8, true) > principal,
-      "Insufficient transparent ZEC for this amount plus fees.",
+      parse(balance[source], 8, true) > principal,
+      "Insufficient " + source + " ZEC for this amount plus fees.",
     );
+    w.access(terms);
     const signature = await evm.p.request({
       method: "personal_sign",
       params: [toHex(pilotMessage(terms, location.origin)), recipient],
@@ -202,18 +211,23 @@ export function Funding({
     const { terms } = auth;
     ensure(live && evm && noir && consent && !localStorage.getItem(pilotKey));
     ensure(
-      noir.refund === terms.refund && evm.a === terms.recipient,
+      !!terms.confidential === w.confidential &&
+        !!terms.shielded === (source === "shielded") &&
+        noir.refund === terms.refund &&
+        evm.a === terms.recipient,
       "Wallet changed.",
     );
     await account(evm.p, false, terms.recipient);
     const latest = await noir.current();
     ensure(
-      parse(latest.transparent, 8, true) > raw(terms.amount),
-      "Insufficient transparent ZEC for this amount plus fees.",
+      parse(latest[source], 8, true) > raw(terms.amount),
+      "Insufficient " + source + " ZEC for this amount plus fees.",
     );
     const { pricing, dry } = await api<{ pricing: Pricing; dry: unknown }>(
       "pilot",
       { action: "preview", auth },
+      undefined,
+      w.access(terms),
     );
     ensure(
       raw(pricing.minimum) >= raw(terms.floor) && pricing.expires > Date.now(),
@@ -225,13 +239,17 @@ export function Funding({
   async function fee(auth: Auth, deposit: string) {
     ensure(noir && evm && noir.refund === auth.terms.refund, "Wallet changed.");
     await account(evm.p, false, auth.terms.recipient);
-    const cost = await noir.fee(deposit, "standard", "transparent");
+    ensure(
+      !!auth.terms.shielded === (source === "shielded"),
+      "Funding source changed.",
+    );
+    const cost = await noir.fee(deposit, "standard", source);
     const balance = await noir.current();
     checkCost(
       auth.terms,
       cost.fee,
       cost.available,
-      parse(balance.transparent, 8, true),
+      parse(balance[source], 8, true),
     );
     return { fee: String(cost.fee), available: String(cost.available) };
   }
@@ -249,6 +267,8 @@ export function Funding({
     const response = await api<{ ticket: Saved["ticket"]; pricing: Pricing }>(
       "pilot",
       { action: "prepare", auth, dry },
+      undefined,
+      w.access(auth.terms),
     );
     const ticket = ticketSchema.parse(response.ticket);
     checkTicket(auth.terms, ticket);
@@ -299,6 +319,8 @@ export function Funding({
               auth,
               ticket,
             },
+            undefined,
+            w.access(auth.terms),
           ),
           fee(auth, ticket.deposit),
         ]);
@@ -341,6 +363,7 @@ export function Funding({
               "Saved request missing. Check activity.",
             );
           },
+          source,
         );
         const sent = { ...record, source: sourceId.parse(hash) };
         S(sent);
@@ -354,15 +377,20 @@ export function Funding({
   async function track() {
     ensure(saved);
     let record = saved;
-    if (!record.source && source) {
-      record = { ...saved, source: sourceId.parse(source.trim()) };
+    if (!record.source && txid) {
+      record = { ...saved, source: sourceId.parse(txid.trim()) };
     }
-    const check = await api<Result>("pilot", {
-      action: "status",
-      auth: record.auth,
-      ticket: record.ticket,
-      source: record.source,
-    });
+    const check = await api<Result>(
+      "pilot",
+      {
+        action: "status",
+        auth: record.auth,
+        ticket: record.ticket,
+        source: record.source,
+      },
+      undefined,
+      w.access(record.auth.terms),
+    );
     if (check.verified) {
       ensure(
         check.source === record.source &&
@@ -394,7 +422,7 @@ export function Funding({
   let overZec = false;
   try {
     if (noir && amount)
-      overZec = zat(amount) >= parse(noir.balance.transparent, 8, true);
+      overZec = zat(amount) >= parse(noir.balance[source], 8, true);
   } catch {
     /* Invalid decimals are rejected in preview. */
   }
@@ -430,8 +458,8 @@ export function Funding({
             : "Fund BNB Chain with ZEC"}
         </h1>
         <p>
-          Send native transparent ZEC from Noir and receive USDT in your BNB
-          Smart Chain wallet.{" "}
+          Send native ZEC from Noir and receive USDT in your BNB Smart Chain
+          wallet.{" "}
           {plan && !locked
             ? "Then review your token purchase separately. Keep BNB for gas. Funding cannot be reversed if the trade is skipped."
             : "You don’t need BNB to receive USDT."}
@@ -476,6 +504,12 @@ export function Funding({
                 {usdt(saved.ticket.minimum)}
               </p>
               <code>BNB Chain recipient · {saved.auth.terms.recipient}</code>
+              {saved.auth.terms.confidential && (
+                <>
+                  <Wallets w={w} />
+                  <SessionChoice w={w} restore />
+                </>
+              )}
               <details>
                 <summary>Private tracking details</summary>
                 <p>1Click reference · {saved.ticket.reference}</p>
@@ -486,6 +520,10 @@ export function Funding({
                     1Click deadline · {display(saved.ticket.providerDeadline)}
                   </p>
                 )}
+                <p>
+                  ZEC source ·{" "}
+                  {saved.auth.terms.shielded ? "shielded" : "transparent"}
+                </p>
                 <p>Refund · {saved.auth.terms.refund}</p>
                 <p>Network fee estimate · {zec(saved.fee)}</p>
               </details>
@@ -495,7 +533,7 @@ export function Funding({
                 <label className="field">
                   If Noir sent ZEC, enter the txid from wallet history
                   <input
-                    value={source}
+                    value={txid}
                     onChange={(e) => {
                       X(e.target.value);
                       U(undefined);
@@ -656,8 +694,10 @@ export function Funding({
         ) : (
           <>
             <section className="box stack">
-              <h2>1. Connect your own wallets</h2>
+              <h2>1. Connect your accounts</h2>
               <Wallets w={w} />
+              <SourceChoice w={w} disabled={busy || !!review} />
+              <SessionChoice w={w} disabled={busy || !!review || !live} />
               <p className="note">
                 Use{" "}
                 <a
@@ -722,7 +762,7 @@ export function Funding({
               ))}
               {overZec && (
                 <p className="warn" role="alert">
-                  Insufficient transparent ZEC. Leave room for the network fee.
+                  Insufficient {source} ZEC. Leave room for the network fee.
                 </p>
               )}
               {overGas && (
@@ -734,7 +774,9 @@ export function Funding({
               <code>USDT · chain 56 · {USDT}</code>
               {evm && <code>Recipient · {evm.a}</code>}
               {noir && (
-                <code>Transparent source and refund · {noir.refund}</code>
+                <code>
+                  ZEC source · {source} · Public refund · {noir.refund}
+                </code>
               )}
               <p>
                 1Click processes a public, irreversible conversion with 0.5%
@@ -785,8 +827,8 @@ export function Funding({
                   disabled={busy || !!review}
                   onChange={(e) => Y(e.target.checked)}
                 />
-                I control both wallets, accept the mainnet terms and choose
-                public transparent ZEC. I am eligible to use 1Click.
+                I control both accounts, accept the mainnet terms and choose{" "}
+                {source} ZEC for a public deposit. I am eligible to use 1Click.
               </label>
               {!review && (
                 <>
@@ -796,6 +838,7 @@ export function Funding({
                   </p>
                   <button
                     disabled={
+                      (w.confidential && !w.authorized) ||
                       !live ||
                       (plan !== undefined && !buys) ||
                       !evm ||
@@ -892,8 +935,8 @@ export function Funding({
                       {zec(raw(firm.auth.terms.amount) + raw(firm.fee))}
                     </strong>
                     <p>
-                      Check the exact address, amount, transparent funding
-                      source and fee inside Noir. Reject any change. Do not pay
+                      Check the exact address, amount, {source} funding source
+                      and fee inside Noir. Reject any change. Do not pay
                       manually or after the deadline.
                     </p>
                     <label className="fundChoice">
@@ -950,6 +993,7 @@ export function Funding({
                       !consent ||
                       !evm ||
                       !noir ||
+                      (w.confidential && !w.authorized) ||
                       !live ||
                       !!overGas ||
                       overZec

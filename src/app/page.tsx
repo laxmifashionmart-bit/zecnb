@@ -164,6 +164,11 @@ export default function Home() {
             <a className="link" href="/fund">
               Fund with real ZEC on mainnet →
             </a>
+            <div>
+              <a className="link" href="/borrow">
+                Explore borrowing against ZEC →
+              </a>
+            </div>
           </section>
           <Preview />
         </div>
@@ -185,7 +190,7 @@ export default function Home() {
         <div className="boundary row">
           <ShieldCheck />
           <p>
-            Mainnet funding uses transparent ZEC. The deposit and BNB Chain
+            Choose shielded or transparent ZEC. The deposit and BNB Chain
             transactions are public. Timing and amounts can link transfers.
           </p>
           <a href="/privacy">
@@ -203,8 +208,12 @@ export default function Home() {
             "If the fresh estimate falls below your minimum, the purchase is skipped. Delivered USDT stays in your wallet. Returning to ZEC would require a new trade.",
           ],
           [
+            "Do I need two wallet extensions?",
+            "Noir can handle Zcash and BNB Chain when both providers are available. Approve each account separately. You can choose a different BSC wallet if needed.",
+          ],
+          [
             "Can I trade with real funds?",
-            "You can convert transparent ZEC from Noir to USDT in your own BNB Smart Chain wallet. Select a BEP-20 contract in Trade to buy with the verified delivery when market and safety checks pass. Keep BNB for gas. Testnet and the wallet-free demo are also available.",
+            "You can convert ZEC from Noir to USDT in your own BNB Smart Chain wallet. Select a BEP-20 contract in Trade to buy with the verified delivery when market and safety checks pass. Keep BNB for gas. Testnet and the wallet-free demo are also available.",
           ],
         ].map(([q, a]) => (
           <details key={q}>

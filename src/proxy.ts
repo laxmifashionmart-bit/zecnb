@@ -2,7 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 export function proxy(req: NextRequest) {
   const nonce = btoa(crypto.randomUUID());
   const policy =
-    "default-src 'self'; base-uri 'none'; object-src 'none'; form-action 'self'; frame-ancestors 'none'; img-src 'self' data:; font-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'" +
+    "default-src 'self'; base-uri 'none'; object-src 'none'; form-action 'self'; frame-ancestors 'none'; img-src 'self' data:; font-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' https://1click.chaindefuser.com/v0/auth/authenticate" +
     (process.env.NODE_ENV === "development" ? " ws:" : "") +
     "; script-src 'self' 'nonce-" +
     nonce +

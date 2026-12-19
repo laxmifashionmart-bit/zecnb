@@ -112,9 +112,11 @@ export function pilotRequest(t: PilotTerms, assets: Assets, dry: boolean) {
   );
   return {
     ...req,
-    confidentiality: "public",
+    confidentiality: t.confidential ? "basic" : "public",
     depositMode: "SIMPLE",
-    connectedWallets: [t.refund, t.recipient],
+    ...(t.shielded || t.confidential
+      ? {}
+      : { connectedWallets: [t.refund, t.recipient] }),
   };
 }
 function safeFields(
@@ -142,9 +144,11 @@ function safeFields(
     recipient: t.recipient,
     refundTo: t.refund,
     deadline: new Date(t.issued + 3600000).toISOString(),
-    confidentiality: "public",
+    confidentiality: t.confidential ? "basic" : "public",
     depositMode: "SIMPLE",
-    connectedWallets: [t.refund, t.recipient],
+    ...(t.shielded || t.confidential
+      ? {}
+      : { connectedWallets: [t.refund, t.recipient] }),
   };
   ensure(
     (statusTicket
@@ -181,7 +185,8 @@ function safeFields(
       "insured",
       "connectedWallets",
     ] as const)
-      if (!Object.hasOwn(fields, k)) fields[k] = expected[k];
+      if (Object.hasOwn(expected, k) && !Object.hasOwn(fields, k))
+        fields[k] = expected[k];
     for (const k of [
       "virtualChainRecipient",
       "virtualChainRefundRecipient",
@@ -259,9 +264,15 @@ export async function pilotSnapshot() {
     return String(block.number);
   });
 }
-export async function pilot(data: z.infer<typeof payload>) {
+export async function pilot(data: z.infer<typeof payload>, session?: string) {
   ensure(pilotEnabled());
   const t = data.auth.terms;
+  if (t.confidential)
+    ensure(
+      session && /^[A-Za-z0-9._-]{20,4096}$/.test(session),
+      "1Click session required.",
+    );
+  else session = undefined;
   if (
     !(await authorized(
       data.auth,
@@ -284,10 +295,10 @@ export async function pilot(data: z.infer<typeof payload>) {
         true,
       );
     const block = await pilotSnapshot();
-    const response: OneClickQuoteResponse = await api(
-      "quote",
-      pilotRequest(t, assets, dry),
-    );
+    const req = pilotRequest(t, assets, dry);
+    const response: OneClickQuoteResponse = session
+      ? await api("quote", req, session)
+      : await api("quote", req);
     const pricing = verifyPilotQuote(response, t, assets, dry);
     const market = t.buy
       ? await preflight(purchaseIntent(t, pricing.minimum))
@@ -309,9 +320,10 @@ export async function pilot(data: z.infer<typeof payload>) {
     return { ticket, pricing: { ...pricing, market } };
   }
   const { ticket } = data;
-  const current = await api(
-    "status?depositAddress=" + encodeURIComponent(ticket.deposit),
-  );
+  const path = "status?depositAddress=" + encodeURIComponent(ticket.deposit);
+  const current = session
+    ? await api(path, undefined, session)
+    : await api(path);
   const status = bindStatus(current, t, ticket, assets);
   const details = current.swapDetails;
   if (data.action === "recheck") {
@@ -407,7 +419,7 @@ const tradePayload = z.discriminatedUnion("action", [
     approval: hash.optional(),
   }),
 ]);
-export async function trade(rawData: unknown) {
+export async function trade(rawData: unknown, session?: string) {
   const data = tradePayload.parse(rawData);
   const { auth, ticket, source } = data;
   ensure(
@@ -437,7 +449,10 @@ export async function trade(rawData: unknown) {
   ensure(buying() || data.revoke, "Mainnet purchases paused.");
   const result: Result = data.revoke
     ? { verified: false, status: "REVOKE" }
-    : ((await pilot({ action: "status", auth, ticket, source })) as Result);
+    : ((await pilot(
+        { action: "status", auth, ticket, source },
+        session,
+      )) as Result);
   return read((c) =>
     nextBuy(c, t, ticket, result, raw(data.paid, true), data.revoke),
   );

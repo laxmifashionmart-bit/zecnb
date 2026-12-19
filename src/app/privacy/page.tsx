@@ -22,12 +22,20 @@ export default function Privacy() {
           "The server and RPC see the address for balance checks and spend size for quotes. Simulation sends your contract, amount, limit and BSC account (if connected) to the RPC. Search and chart providers can see queries and contracts. They never receive Zcash details. Provider previews disclose the required USDT, refund and destination addresses.",
         ],
         [
+          "Optional confidential settlement",
+          "1Click handles the middle swap on a private shard. Public endpoints, timing and amounts can still link the transfers. The receiving account signs an empty intent to start an optional session. Your browser sends the access token through ZECNB for 1Click requests. It also permits private balance and history reads, which ZECNB never requests. Ending the local session clears the access token from app state. It does not revoke it at the provider.",
+        ],
+        [
+          "Borrowing",
+          "Market reads require no wallet. Quotes use throwaway addresses. Position checks share the NEAR account with Templar, and optional universal account lookup links a BSC address to it. Loan terms, liquidations and token transfers can be public. Incognito contract calls remain public.",
+        ],
+        [
           "BNB Smart Chain",
           "Balances, approvals, gas, recipient, token path, spend, deadline and enforced minimum can be public. A reverted purchase may still cost gas. Review unused allowances in your wallet.",
         ],
         [
           "Mainnet wallet funding",
-          "Funding requires a transparent ZEC source and refund address. ZECNB and 1Click receive both wallet addresses, amount and order details. Your BSC wallet signs a message for quote access. Only Noir can authorize the ZEC payment. Buy orders also disclose the target contract and price limits to ZECNB. Each USDT allowance and token swap requires a separate BSC wallet confirmation. The encrypted recovery record stays in this browser. Exporting evidence can link both transaction histories.",
+          "You may select shielded or transparent ZEC. A shielded input can hide the sending address on Zcash. The deposit and refund addresses are transparent. ZECNB and 1Click receive both wallet addresses, amount and order details. Your BSC wallet signs a message for quote access. Only Noir can authorize the ZEC payment. Buy orders also disclose the target contract and price limits to ZECNB. Each USDT allowance and token swap requires a separate BSC wallet confirmation. The encrypted recovery record stays in this browser. Exporting evidence can link both transaction histories.",
         ],
         [
           "BSC Testnet",

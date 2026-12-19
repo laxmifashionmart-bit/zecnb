@@ -134,6 +134,9 @@ export default function Portfolio() {
   return (
     <main className="page wrap narrow stack">
       <h1>Portfolio</h1>
+      <a className="link" href="/borrow#positions">
+        Monitor ZEC collateral and USDC debt →
+      </a>
       <p>Wallet-scoped balances · BNB Smart Chain · Read-only</p>
       <section className="box stack">
         <Wallets w={w} />

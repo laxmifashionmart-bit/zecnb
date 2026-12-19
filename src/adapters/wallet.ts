@@ -8,6 +8,48 @@ export interface Provider {
   removeListener?: (e: string, cb: () => void) => void;
 }
 export type Choice = { name: string; provider: Provider };
+// Check only local provider surfaces. No permission, account or signing requests.
+export function noirCapabilities() {
+  const injected = (
+    window as Window & {
+      noirwallet?: {
+        isNoirWallet?: boolean;
+        version?: unknown;
+        zcash?: Provider;
+        ethereum?: Provider;
+        multichain?: { getTokenList?: unknown };
+        bitcoin?: unknown;
+        near?: unknown;
+        solana?: unknown;
+      };
+    }
+  ).noirwallet;
+  if (!injected?.isNoirWallet) return null;
+  return {
+    version:
+      typeof injected.version === "string" &&
+      /^\d+\.\d+\.\d+$/.test(injected.version)
+        ? injected.version
+        : "unknown",
+    zcash: typeof injected.zcash?.request === "function",
+    evm: typeof injected.ethereum?.request === "function",
+    sessions: !!injected.multichain,
+    tokens: typeof injected.multichain?.getTokenList === "function",
+    bitcoin: !!injected.bitcoin,
+    near: !!injected.near,
+    solana: !!injected.solana,
+  };
+}
+export function noirEvm(): Choice | undefined {
+  const injected = (
+    window as Window & {
+      noirwallet?: { isNoirWallet?: boolean; ethereum?: Provider };
+    }
+  ).noirwallet;
+  const p = injected?.ethereum;
+  if (injected?.isNoirWallet && typeof p?.request === "function")
+    return { name: "NoirWallet · BNB Chain", provider: p };
+}
 export function discover(update: (items: Choice[]) => void) {
   const found = new Map<Provider, string>();
   const add = (provider: Provider, name: string) => {
@@ -15,6 +57,8 @@ export function discover(update: (items: Choice[]) => void) {
     found.set(provider, name.slice(0, 50));
     update([...found].map(([provider, name]) => ({ name, provider })));
   };
+  const noir = noirEvm();
+  if (noir) add(noir.provider, noir.name);
   const on = (event: Event) => {
     const d = (event as CustomEvent).detail;
     if (typeof d?.info?.name === "string") add(d.provider, d.info.name);
@@ -56,11 +100,28 @@ export async function connectNoir(clear: () => void) {
       z.transparent === wallet.transparentAddress,
     "Noir mainnet address unavailable",
   );
-  const balance = await wallet.getBalance();
+  const version = wallet.extensionVersion;
+  if (version) {
+    const [major, minor, patch] = version.split(".").map(Number);
+    ensure(
+      major > 1 || (major === 1 && (minor > 0 || (minor === 0 && patch >= 27))),
+      "Update Noir to use explicit ZEC funding sources.",
+    );
+  }
+  async function synced() {
+    const b = await wallet.getBalance();
+    ensure(
+      b.accounts[0]?.synced !== false,
+      "Noir is still syncing. Wait for Zcash sync and reconnect.",
+    );
+    return b;
+  }
+  const balance = await synced();
   for (const e of ["accountChanged", "disconnect", "chainChanged"] as const)
     wallet.on(e, clear);
   return {
     balance,
+    version,
     refund: z.transparent,
     disconnect: () => store.disconnect(),
     async current() {
@@ -72,9 +133,14 @@ export async function connectNoir(clear: () => void) {
           a.shielded === z.shielded,
         "Noir account changed",
       );
-      return wallet.getBalance();
+      return synced();
     },
-    async sendPilot(deposit: string, amount: bigint, beforePrompt: () => void) {
+    async sendPilot(
+      deposit: string,
+      amount: bigint,
+      beforePrompt: () => void,
+      fundingSource: "shielded" | "transparent" = "transparent",
+    ) {
       ensure(
         amount > 0n &&
           amount < 5000000n &&
@@ -86,7 +152,7 @@ export async function connectNoir(clear: () => void) {
       return wallet.signAndSendTransaction({
         to: deposit,
         amount: formatUnits(amount, 8),
-        fundingSource: "transparent",
+        fundingSource,
       });
     },
     async fee(

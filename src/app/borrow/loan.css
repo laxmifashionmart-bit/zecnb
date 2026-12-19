@@ -1,0 +1,145 @@
+.loan {
+  max-width: 1120px;
+  gap: 22px;
+  overflow-wrap: anywhere;
+}
+.loan h1 {
+  font-size: clamp(30px, 3.2vw, 50px);
+  letter-spacing: -0.045em;
+}
+.loan h2 {
+  font-size: 21px;
+}
+.loan .summary {
+  font-size: 14px;
+  flex-wrap: nowrap;
+}
+.loan .summary svg {
+  flex: none;
+}
+.loan .safe {
+  color: var(--mint);
+}
+.loan .split strong,
+.loan .values strong {
+  font-family: var(--mono);
+  font-weight: 400;
+}
+.loanCols {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  align-items: start;
+  gap: 20px;
+}
+.loanStats {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 20px;
+  padding: 10px 0;
+}
+.loanStats > div {
+  border-left: 2px solid var(--edge);
+  padding-left: 16px;
+}
+.loanStats strong {
+  display: block;
+  font: 400 clamp(16px, 1.6vw, 22px) var(--mono);
+  margin-top: 6px;
+}
+.loanStats small,
+.loanInput,
+.stress {
+  color: var(--muted);
+}
+.loanInput {
+  font-size: 14px;
+}
+.loanInput > span {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: var(--ink);
+  border: 1px solid var(--edge);
+  border-radius: 12px;
+  padding: 15px;
+  color: var(--white);
+  font-size: 16px;
+  margin-top: 6px;
+}
+.loanInput > span:focus-within {
+  border-color: var(--gold);
+}
+.loanInput input {
+  width: 0;
+  flex: 1;
+  min-width: 0;
+  outline: none;
+  border: none;
+  font: 400 27px var(--mono);
+  background: none;
+}
+.loanInput .coin,
+.loanInput .dollar {
+  width: 28px;
+  height: 28px;
+}
+.loanInput .dollar {
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: #2775ca;
+  font-size: 18px;
+  font-weight: 800;
+  color: white;
+}
+.loanArrow {
+  color: var(--gold);
+  margin: -6px auto -22px;
+}
+.loan .stress input {
+  accent-color: var(--gold);
+  width: 100%;
+  margin: 12px 0 0;
+}
+.loan details {
+  border-top: 1px solid var(--edge);
+  padding-top: 16px;
+}
+.loan details[open] summary {
+  margin-bottom: 12px;
+}
+.loan p:empty,
+.loan .note:empty {
+  display: none;
+}
+@media (max-width: 900px) {
+  .loanStats {
+    grid-template-columns: 1fr 1fr;
+  }
+  .loanCols {
+    grid-template-columns: 1fr;
+  }
+  .loan {
+    max-width: 620px;
+  }
+}
+@media (max-width: 500px) {
+  .loan .box {
+    padding: 16px;
+  }
+  .loanStats {
+    gap: 14px 5px;
+  }
+  .loanStats > div {
+    padding-left: 8px;
+  }
+  .loan .btn.small {
+    padding: 8px 10px;
+  }
+  .loan .split {
+    font-size: 14px;
+  }
+  .loanStats strong {
+    font-size: 14px;
+  }
+}

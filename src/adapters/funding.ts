@@ -55,11 +55,12 @@ export const backoff = (attempt: number, retryAfter = 0) =>
       Math.floor(Math.random() * 500),
   );
 let next = 0;
-export async function api(path: string, body?: unknown) {
+export async function api(path: string, body?: unknown, session?: string) {
   ensure(Date.now() >= next, "Rate limited");
   const res = await fetch(root + path, {
     headers: {
       "Content-Type": "application/json",
+      ...(session ? { Authorization: "Bearer " + session } : {}),
       ...(process.env.ONECLICK_API_KEY
         ? { "X-API-Key": process.env.ONECLICK_API_KEY }
         : {}),

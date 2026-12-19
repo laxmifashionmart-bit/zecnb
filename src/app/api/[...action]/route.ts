@@ -1,3 +1,5 @@
+import { rates } from "@/adapters/templar";
+import { loanRequest } from "@/adapters/loan-routes";
 import { buying } from "@/adapters/buy";
 import { trade, pilot, pilotEnabled, payload } from "@/adapters/pilot";
 import { vercelBudget } from "@/adapters/firewall";
@@ -99,6 +101,7 @@ export async function GET(req: NextRequest, ctx: Context) {
   try {
     if (!(await permit()))
       return reply({ error: "Back off for one minute" }, 429);
+    if (path === "borrow" && !req.nextUrl.search) return reply(await rates());
     if (path === "markets" && !req.nextUrl.search)
       return reply(await markets(), 200, true);
     if (path === "candles" && [...req.nextUrl.searchParams.keys()].length === 1)
@@ -148,15 +151,21 @@ export async function POST(req: NextRequest, ctx: Context) {
     if (!(await permit())) return reply({}, 429);
     const data = await body(req);
 
+    if (path === "borrow") return reply(await loanRequest(data));
     if (path === "zec-buy") {
       if (!pilotEnabled())
         return reply({ error: "Mainnet funding unavailable" }, 403);
-      return reply(await trade(data));
+      return reply(
+        await trade(data, req.headers.get("x-zecnb-session") ?? undefined),
+      );
     }
     if (path === "pilot") {
       if (!pilotEnabled())
         return reply({ error: "Mainnet funding unavailable" }, 403);
-      const result = await pilot(payload.parse(data));
+      const result = await pilot(
+        payload.parse(data),
+        req.headers.get("x-zecnb-session") ?? undefined,
+      );
       return reply(result, "error" in result ? 403 : 200);
     }
     if (path === "discover") {
@@ -334,6 +343,7 @@ export async function POST(req: NextRequest, ctx: Context) {
       (path === "pilot" || path === "zec-buy") &&
       e instanceof Error &&
       [
+        "1Click session required.",
         "Mainnet purchases paused.",
         "Unexpected Zcash deposit deadline.",
         "Provider minimum below your USDT floor.",

@@ -21,7 +21,7 @@ export function Frame({ children }: { children: React.ReactNode }) {
     ["Trade", "/trade"],
     ["Markets", "/markets"],
     ["Portfolio", "/portfolio"],
-    ["Testnet", "/testnet"],
+    ["Borrow", "/borrow"],
     ...(home
       ? [["How it works", "/#how"]]
       : [
@@ -83,6 +83,7 @@ export function Frame({ children }: { children: React.ReactNode }) {
         <div className="wrap row">
           <img width="120" height="21" alt="ZECNB" src="/logo.svg" />
           <a href="/privacy">Privacy</a>
+          <a href="/testnet">Testnet</a>
           <a href="/verify">Verify receipt</a>
           <a href="/orders">Orders</a>
         </div>
