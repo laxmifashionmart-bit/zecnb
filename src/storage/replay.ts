@@ -57,6 +57,13 @@ export function download(obj: unknown, name: string) {
     new Blob([JSON.stringify(obj, null, 2)], { type: "application/json" }),
   );
   a.download = name + ".json";
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  // WebKit may resolve a blob download after the click handler returns.
+  a.hidden = true;
+  document.body.appendChild(a);
+  try {
+    a.click();
+  } finally {
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 60_000);
+  }
 }

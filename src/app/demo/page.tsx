@@ -1,6 +1,12 @@
 "use client";
 import { MarketDemo } from "@/components/market-demo";
-import { useState, useEffect, useCallback, useRef } from "react";
+import {
+  useState,
+  useEffect,
+  useCallback,
+  useRef,
+  useLayoutEffect,
+} from "react";
 import {
   CheckCircle2,
   Circle,
@@ -107,6 +113,12 @@ function Classic({ open }: { open: () => void }) {
     [floor, F] = useState("47"),
     [receipt, R] = useState(false);
   const busy = useRef(false);
+  useLayoutEffect(() => {
+    if (receipt)
+      document
+        .getElementById("receipt")
+        ?.scrollIntoView({ block: "start", behavior: "instant" });
+  }, [receipt]);
   useEffect(() => {
     const v = load() ?? example("Limit met");
     set(v);
@@ -388,14 +400,6 @@ function Classic({ open }: { open: () => void }) {
                   className="btn"
                   onClick={() => {
                     R(!receipt);
-                    if (!receipt)
-                      setTimeout(
-                        () =>
-                          document
-                            .getElementById("receipt")
-                            ?.scrollIntoView({ block: "start" }),
-                        50,
-                      );
                   }}
                 >
                   {receipt ? "Hide receipt" : "View receipt"}
