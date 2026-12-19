@@ -4,7 +4,7 @@ Fund with ZEC. Trade on BNB Chain.
 
 ## Noir and lending development branch
 
-[Wallet capability matrix](docs/noir-coverage.md) · [Borrowing integration and testing](docs/borrow.md)
+[NoirWallet-only testing guide](docs/noir-testing.md) · [Wallet capability matrix](docs/noir-coverage.md) · [Borrowing integration and testing](docs/borrow.md)
 
 Choose **Connect Noir → Check Noir compatibility** for a local check before granting access. Compatible Noir builds can supply both Zcash and BSC accounts. Separate account permissions are required. The original BSC wallet selector remains available. Funding supports a shielded or transparent source. A shielded send still has a public deposit, a transparent refund address and a public payout.
 

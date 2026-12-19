@@ -44,6 +44,11 @@ for (const scenario of ["Limit met", "Market drops", "Drops after approval"]) {
       await click(p, "Next step");
     };
     await next();
+    // Both pending phases display "Next step". Wait for the state committed
+    // under the replay lock before reloading or we can replay the first phase.
+    await expect(
+      p.getByRole("heading", { name: "Verifying arrival", exact: true }),
+    ).toBeVisible();
     await next();
     if (scenario !== "Market drops") {
       await click(p, "Approve 67 USDT");
