@@ -28,3 +28,11 @@ Run `pnpm test`, `pnpm test:evm`, `pnpm build` and `pnpm test:e2e`. The browser 
 - Rehearse the deposit, borrowing and conversion. Add collateral, partially repay, then fully repay. Confirm withdrawal is unavailable with outstanding debt. Reset and restore a saved plan. The simulation must never produce a blockchain hash.
 - To monitor an existing position, use an account you are comfortable disclosing. Verify failed reads do not display a zero loan. Test Stop monitoring.
 - In Connect Noir, use Check Noir compatibility before authorizing an account. See the [wallet feature matrix](noir-coverage.md) for device tests.
+
+## Mainnet checks before a funded test
+
+Run `pnpm exec tsx scripts/borrow-check.ts 0.011 1` for a read-only probe of a hypothetical 0.011 ZEC position with 1 USDC debt. It reads the market code hash, full-access key count, assets, oracle, collateralization ratios and liquidity at one finalized NEAR block. It also checks bridge limits, Templar relay configuration and two independent signed 1Click dry quotes. No user address, signature, collateral or live loan is required.
+
+The planner compares each Noir balance separately with the larger of the deposit minimum and the withdrawal minimum plus the withdrawal fee. Network fees are extra. Request both quote directions to compare the estimated repayment with the minimum payout. The gap disappears when either estimate expires or the amounts change.
+
+The server only reports a verified relay read after it receives valid mainnet universal-account configuration. HTTP 403, disabled accounts and invalid configuration leave market reads available without advertising that access. A successful configuration read does not establish signing authority, sponsorship, repayment capability or withdrawal safety. Keep credentials server-side. See the [relay scopes](https://api.templarfi.org/docs?spec=relayer) and [Templar security model](https://docs.templarfi.org/guide/security-overview.html).

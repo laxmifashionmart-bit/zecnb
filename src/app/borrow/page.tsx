@@ -9,12 +9,13 @@ import {
   Wallets,
   type WalletState,
 } from "@/components/wallets";
-import { Estimate } from "@/components/route-estimate";
+import { Estimate, RepaymentGap } from "@/components/route-estimate";
 import { Coin } from "@/components/frame";
 import { parse, fmt, ensure } from "@/domain/amount";
 import {
   risk,
   checkOpen,
+  minimumCollateral,
   nextLoan,
   projectedInterest,
   draft,
@@ -505,7 +506,20 @@ export default function Borrow() {
       </div>
       <div className="summary flex">
         <ShieldCheck size={20} color="var(--gold)" />
-        No live loans or deposits. The planner never signs or moves funds.
+        <div>
+          <strong>No live loans or deposits.</strong> The planner never signs or
+          moves funds.
+          {fresh && (
+            <p className="note">
+              {fresh.relayRead === "verified"
+                ? "Templar account configuration is readable. Signing, repayment and withdrawal remain unverified."
+                : fresh.relayRead === "unavailable"
+                  ? "Templar account access could not be verified."
+                  : "Templar relay access is not configured."}{" "}
+              Do not send ZEC.
+            </p>
+          )}
+        </div>
       </div>
       {!fresh && (
         <div role="status" className="flex">
@@ -559,17 +573,35 @@ export default function Borrow() {
                     unit="ZEC"
                   />
                   <p className="note">
-                    Bridge minimum {money(r.minimum, 8)} ZEC · withdrawal fee{" "}
+                    Minimum collateral for this plan{" "}
+                    <strong>{formatUnits(minimumCollateral(r), 8)} ZEC</strong>{" "}
+                    before the Zcash network fee. Bridge minimum{" "}
+                    {money(r.minimum, 8)} ZEC · withdrawal minimum{" "}
+                    {money(r.withdrawal, 8)} ZEC · withdrawal fee{" "}
                     {money(r.fee, 8)} ZEC
                   </p>
                   {w.noir &&
                     !w.hide &&
-                    c >= read(w.noir.balance.shielded, 8) && (
-                      <p className="warn">
-                        Insufficient shielded ZEC including fees. You can still
-                        rehearse.
-                      </p>
-                    )}
+                    (["shielded", "transparent"] as const).map((source) => {
+                      const balance = read(w.noir!.balance[source], 8);
+                      const missing = minimumCollateral(r) - balance;
+                      return (
+                        <p key={source} className="note">
+                          {source === "shielded" ? "Shielded" : "Transparent"}{" "}
+                          source ·{" "}
+                          {missing > 0n ? (
+                            <span className="warn">
+                              {formatUnits(missing, 8)} ZEC below the minimum
+                              before network fees.
+                            </span>
+                          ) : balance <= c ? (
+                            "Insufficient for this plan plus a network fee."
+                          ) : (
+                            "Confirm spendable funds and fees in Noir."
+                          )}
+                        </p>
+                      );
+                    })}
                   <ArrowDown className="loanArrow" size={24} />
                   <Amount
                     label="Borrow USDC"
@@ -808,6 +840,9 @@ export default function Borrow() {
                 )}
                 {(!s || s.owed > 0n) && (
                   <Estimate action="repayment" amount={s ? s.owed : d + cost} />
+                )}
+                {!s && fresh && !reason && (
+                  <RepaymentGap principal={d} debt={d + cost} now={now} />
                 )}
               </section>
             </div>

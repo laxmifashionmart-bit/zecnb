@@ -23,6 +23,7 @@ export type Rates = {
   withdrawal: string;
   fee: string;
   relay: boolean;
+  relayRead?: "missing" | "unavailable" | "verified";
 };
 export type Position = {
   collateral: string;
@@ -88,10 +89,15 @@ export function projectedInterest(
   const rate = Math.ceil(Math.expm1((Math.log1p(apy) * days) / 365) * 1e12);
   return ceil(principal * BigInt(rate), 1000000000000n);
 }
+export function minimumCollateral(r: Rates) {
+  const enter = raw(r.minimum);
+  const exit = raw(r.withdrawal) + raw(r.fee, true);
+  return enter > exit ? enter : exit;
+}
 export function checkOpen(r: Rates, c: bigint, d: bigint) {
   ensure(c >= raw(r.minimum), "Below the ZEC bridge minimum.");
   ensure(
-    c >= raw(r.withdrawal) + raw(r.fee, true),
+    c >= minimumCollateral(r),
     "Too little ZEC for a withdrawal after fees.",
   );
   ensure(d > 0n && d <= raw(r.liquidity, true), "Insufficient USDC liquidity.");

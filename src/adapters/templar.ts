@@ -135,21 +135,48 @@ export function parseMarket(
     minimum: zec.minDepositAmount,
     withdrawal: zec.minWithdrawalAmount,
     fee: zec.withdrawalFee,
-    relay: !!partner(),
+    relay: false,
   };
+}
+// A configured secret alone does not establish universal account support.
+// No account, signer or submission is involved in this GET.
+export async function relayRead(): Promise<NonNullable<Rates["relayRead"]>> {
+  if (!partner()) return "missing";
+  try {
+    const config = z
+      .object({
+        chain_id: z.literal("397"),
+        registry_id: accountId,
+        executor_id: accountId,
+        version_key: z.string().min(1),
+        pow_difficulty: z.number().int().nonnegative(),
+        blockref_max_age_secs: units.refine((s) => s !== "0"),
+      })
+      .parse(await read("relay/universal-account/config", true));
+    return config.registry_id === config.executor_id &&
+      config.registry_id.endsWith(".near")
+      ? "verified"
+      : "unavailable";
+  } catch {
+    return "unavailable";
+  }
 }
 export async function rates() {
   const query = new URLSearchParams([
     ["assetIds", collateralId],
     ["assetIds", debtId],
   ]);
-  return parseMarket(
-    ...(await Promise.all([
-      read("markets/" + marketId),
-      read("prices?" + query),
-      read("bridge/tokens"),
-    ])),
-  );
+  const [market, prices, tokens, state] = await Promise.all([
+    read("markets/" + marketId),
+    read("prices?" + query),
+    read("bridge/tokens"),
+    relayRead(),
+  ]);
+  return {
+    ...parseMarket(market, prices, tokens),
+    relayRead: state,
+    relay: state === "verified",
+  };
 }
 const position = z.object({
   marketId: z.string(),

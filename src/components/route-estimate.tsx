@@ -21,17 +21,7 @@ export function Estimate({
   rehearse?: (quote: RouteEstimate) => void;
 }) {
   const [now, set] = useState(() => Date.now());
-  const query = useQuery({
-    queryKey: ["route", action, String(amount), token],
-    enabled: false,
-    gcTime: 0,
-    queryFn: ({ signal }) =>
-      api<{ route: RouteEstimate | null }>(
-        "borrow",
-        { action, amount: String(amount), token },
-        signal,
-      ),
-  });
+  const query = useEstimate(action, amount, token);
   const result = query.data?.route;
   useEffect(() => {
     if (!result) return;
@@ -102,5 +92,69 @@ export function Estimate({
           </button>
         )}
     </div>
+  );
+}
+
+function useEstimate(
+  action: "payout" | "repayment" | "direct" | "gas",
+  amount: bigint,
+  token?: string,
+) {
+  return useQuery({
+    queryKey: ["route", action, String(amount), token],
+    enabled: false,
+    gcTime: 0,
+    queryFn: ({ signal }) =>
+      api<{ route: RouteEstimate | null }>(
+        "borrow",
+        { action, amount: String(amount), token },
+        signal,
+      ),
+  });
+}
+
+// Observe only the two quotes the user requested. No automatic network calls.
+export function RepaymentGap({
+  principal,
+  debt,
+  now,
+}: {
+  principal: bigint;
+  debt: bigint;
+  now: number;
+}) {
+  const payout = useEstimate("payout", principal);
+  const repay = useEstimate("repayment", debt);
+  const a = payout.data?.route,
+    b = repay.data?.route;
+  if (
+    !a ||
+    !b ||
+    payout.isFetching ||
+    repay.isFetching ||
+    payout.isError ||
+    repay.isError ||
+    now >= Math.min(a.expires, b.expires) ||
+    a.input !== String(principal) ||
+    b.output !== String(debt) ||
+    a.asset !== b.asset ||
+    a.decimals !== 18 ||
+    b.decimals !== 18
+  )
+    return null;
+  const gap = BigInt(b.input) - BigInt(a.minimum);
+  return (
+    <p className="note" role="status">
+      {gap > 0n ? (
+        <>
+          If you receive the minimum payout, the estimated repayment needs{" "}
+          <strong>{formatUnits(gap, 18)} more USDT</strong>.
+        </>
+      ) : (
+        "The estimated repayment fits within this minimum payout."
+      )}{" "}
+      Allow for BNB gas, changing rates and interest. Check the actual debt
+      before repaying.
+    </p>
   );
 }

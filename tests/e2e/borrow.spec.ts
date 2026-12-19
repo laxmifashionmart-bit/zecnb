@@ -43,9 +43,12 @@ test("loan rehearsal monitors debt, blocks a risky opening and returns collatera
         route: {
           asset:
             "nep141:bnb-0x55d398326f99059ff775485246999027b3197955.omdep.near",
-          input: data.amount,
-          output: "14999900000000000000",
-          minimum: "14900000000000000000",
+          input:
+            data.action === "repayment" ? "15100000000000000000" : data.amount,
+          output:
+            data.action === "repayment" ? data.amount : "14999900000000000000",
+          minimum:
+            data.action === "repayment" ? data.amount : "14900000000000000000",
           decimals: 18,
           seconds: 20,
           expires: Date.now() + 30000,
@@ -67,6 +70,17 @@ test("loan rehearsal monitors debt, blocks a risky opening and returns collatera
   await page.getByLabel("ZEC price drop").fill("0");
   await btn("Quote BSC payout").click();
   await expect(page.getByText(/dry quote only/)).toBeVisible();
+  await expect(page.getByText(/0.01047 ZEC/)).toBeVisible();
+  await expect(
+    page.getByText(/Templar relay access is not configured/),
+  ).toBeVisible();
+  await btn("Quote USDT repayment").click();
+  await expect(page.getByText("0.2 more USDT")).toBeVisible();
+  await page.getByLabel("Borrow USDC", { exact: true }).fill("14");
+  await expect(page.getByText("0.2 more USDT")).toHaveCount(0);
+  await page.getByLabel("Borrow USDC", { exact: true }).fill("15");
+  await btn("Quote BSC payout").click();
+  await expect(page.getByText(/dry quote only/).first()).toBeVisible();
   await open.click();
   await btn("Rehearse borrowing 15 USDC").click();
   await btn("Rehearse conversion to BSC USDT").click();
@@ -84,7 +98,7 @@ test("loan rehearsal monitors debt, blocks a risky opening and returns collatera
   await page.getByLabel("NEAR account", { exact: true }).fill("test.near");
   await btn("Check position").click();
   await expect(page.getByText("Recorded debt")).toBeVisible();
-  expect(calls).toEqual(["payout", "position"]);
+  expect(calls).toEqual(["payout", "repayment", "payout", "position"]);
   expect(
     await page.evaluate(() => document.body.scrollWidth <= innerWidth),
   ).toBe(true);

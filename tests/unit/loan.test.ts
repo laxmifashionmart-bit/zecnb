@@ -2,6 +2,7 @@ import { usdtId } from "../../src/domain/loan";
 import { it, expect, describe, vi, afterEach } from "vitest";
 import {
   checkOpen,
+  minimumCollateral,
   risk,
   nextLoan,
   projectedInterest,
@@ -14,6 +15,7 @@ import {
   parseMarket,
   positions,
   inspectLoan,
+  relayRead,
 } from "../../src/adapters/templar";
 import { loanRequest } from "../../src/adapters/loan-routes";
 import { emptyIntent, startSession } from "../../src/adapters/confidential";
@@ -283,4 +285,43 @@ it("builds a time-bounded empty user session and discards refresh material", asy
   const session = await startSession({ p, a: signer.address });
   expect(JSON.stringify(session)).not.toContain("do-not-retain");
   expect(f).toHaveBeenCalledTimes(1);
+});
+
+it("requires enough collateral to cover both bridge directions without rounding down", () => {
+  expect(minimumCollateral(r)).toBe(1047000n);
+  expect(minimumCollateral({ ...r, minimum: "1100000" })).toBe(1100000n);
+  expect(() => checkOpen(r, 1046999n, 1n)).toThrow(/withdrawal/);
+  expect(() => checkOpen(r, 1047000n, 1n)).not.toThrow();
+});
+it("only reports relay reads for verified mainnet configuration and never submits", async () => {
+  const config = {
+    registry_id: "user0.tmplr.near",
+    executor_id: "user0.tmplr.near",
+    chain_id: "397",
+    pow_difficulty: 17,
+    version_key: "version",
+    blockref_max_age_secs: "600",
+  };
+  const f = vi.fn(async (url: string, init: RequestInit) => {
+    expect(url).toBe(
+      "https://api.templarfi.org/v1/relay/universal-account/config",
+    );
+    expect(init.method).toBe("GET");
+    expect(init.body).toBeUndefined();
+    expect(init.headers).toMatchObject({ "X-API-Key": "fixture" });
+    return Response.json(config);
+  });
+  vi.stubGlobal("fetch", f);
+  vi.stubEnv("TEMPLAR_API_KEY", "");
+  expect(await relayRead()).toBe("missing");
+  expect(f).not.toHaveBeenCalled();
+  vi.stubEnv("TEMPLAR_API_KEY", "fixture");
+  f.mockResolvedValueOnce(new Response("", { status: 403 }))
+    .mockResolvedValueOnce(Response.json({ ...config, chain_id: "398" }))
+    .mockResolvedValueOnce(
+      Response.json({ ...config, executor_id: "wrong.near" }),
+    );
+  for (let i = 0; i < 3; i++) expect(await relayRead()).toBe("unavailable");
+  expect(await relayRead()).toBe("verified");
+  expect(f).toHaveBeenCalledTimes(4);
 });
