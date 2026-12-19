@@ -81,6 +81,11 @@ export default function Testnet() {
   const live = useRef<Session | undefined>(undefined),
     lock = useRef(false);
   const [from, to] = directions[side];
+  const missing = balances
+    ? Object.entries(balances)
+        .filter(([, value]) => value === undefined)
+        .map(([coin]) => coin)
+    : [];
   useEffect(() => discover(W), []);
   function clear() {
     live.current = undefined;
@@ -124,6 +129,7 @@ export default function Testnet() {
     }
   }
   async function refresh(s: Session) {
+    if (live.current === s) B(undefined);
     const b = await balances97(s.provider, s.owner);
     if (live.current === s) B(b);
   }
@@ -227,7 +233,13 @@ export default function Testnet() {
       );
     }
     H(hash);
-    await refresh(s);
+    // A balance read failure cannot undo or replace a verified receipt.
+    try {
+      await refresh(s);
+    } catch {
+      if (live.current === s)
+        B({ tBNB: undefined, tUSDC: undefined, tCAKE: undefined });
+    }
   }
   return (
     <>
@@ -258,10 +270,31 @@ export default function Testnet() {
                 {(["tBNB", "tUSDC", "tCAKE"] as const).map((coin) => (
                   <div key={coin}>
                     <small>{coin}</small>
-                    <div>{balances ? formatEther(balances[coin]) : "—"}</div>
+                    <div>
+                      {balances?.[coin] !== undefined
+                        ? formatEther(balances[coin])
+                        : balances
+                          ? "Unavailable"
+                          : "—"}
+                    </div>
                   </div>
                 ))}
               </div>
+              {missing.length > 0 && (
+                <p className="warn" role="alert">
+                  Wallet RPC could not read {missing.join(", ")}. Check the
+                  chain 97 RPC in Noir, then refresh balances. An unavailable
+                  balance is unknown.
+                </p>
+              )}
+              {balances?.tBNB === 0n && (
+                <p className="note">
+                  This account has 0 tBNB. You need test tokens for funding and
+                  gas. Use a separate test account. Sending from a known wallet
+                  can link addresses publicly. Never send real BNB to get test
+                  tokens.
+                </p>
+              )}
               <div className="flex">
                 <button
                   className="link"
@@ -441,12 +474,13 @@ export default function Testnet() {
                 }}
               />
             </label>
-            {balances && from !== "tBNB" && (
+            {balances?.[from] !== undefined && from !== "tBNB" && (
               <button
                 className="link"
                 disabled={busy}
                 onClick={() => {
-                  I(formatEther(balances[from]));
+                  const current = balances[from];
+                  if (current !== undefined) I(formatEther(current));
                   R(undefined);
                 }}
               >
@@ -536,7 +570,7 @@ export default function Testnet() {
             ) : (
               <button
                 className="btn"
-                disabled={!session || busy || !input}
+                disabled={!session || busy || !input || balances?.tBNB === 0n}
                 onClick={() => session && run(() => reviewStep(session))}
               >
                 Review {side === "Fund" ? "test funding" : side.toLowerCase()}

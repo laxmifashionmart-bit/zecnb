@@ -3,6 +3,7 @@ import { decodeFunctionData, erc20Abi, parseAbi } from "viem";
 import {
   assets97,
   bound97,
+  balances97,
   encode97,
   path97,
   router97,
@@ -60,4 +61,65 @@ it("only approves the selected input token for the test router", () => {
       expect(call.value).toBe(0n);
     }
   }
+});
+
+it("displays a real zero independently of a rejected or malformed token read", async () => {
+  const seen: string[] = [];
+  const p = {
+    request: async ({
+      method,
+      params,
+    }: {
+      method: string;
+      params?: unknown[];
+    }) => {
+      seen.push(method);
+      if (method === "eth_accounts") return [account];
+      if (method === "eth_chainId") return "0x61";
+      if (params?.[1] !== "latest") throw Error("No historical reads");
+      if (method === "eth_getBalance") return "0x0";
+      if (
+        method === "eth_call" &&
+        (params[0] as { to: string }).to === assets97.tUSDC
+      )
+        return "0x" + "0".repeat(63) + "2";
+      throw Error("Wallet RPC unavailable");
+    },
+  };
+  expect(await balances97(p, account)).toEqual({
+    tBNB: 0n,
+    tUSDC: 2n,
+    tCAKE: undefined,
+  });
+  expect(seen).not.toContain("eth_blockNumber");
+  expect(seen).not.toContain("eth_sendTransaction");
+});
+it("does not interpret missing or malformed RPC output as spendable funds", async () => {
+  const p = {
+    request: async ({ method }: { method: string }) =>
+      method === "eth_accounts"
+        ? [account]
+        : method === "eth_chainId"
+          ? "0x61"
+          : method === "eth_getBalance"
+            ? ""
+            : "0x",
+  };
+  expect(await balances97(p, account)).toEqual({
+    tBNB: undefined,
+    tUSDC: undefined,
+    tCAKE: undefined,
+  });
+});
+it("discards display balances when the wallet changes networks mid-read", async () => {
+  let chain = "0x61";
+  const p = {
+    request: async ({ method }: { method: string }) => {
+      if (method === "eth_accounts") return [account];
+      if (method === "eth_chainId") return chain;
+      chain = "0x38";
+      return "0x" + "0".repeat(64);
+    },
+  };
+  await expect(balances97(p, account)).rejects.toThrow("97");
 });

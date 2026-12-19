@@ -105,12 +105,45 @@ async function holdings(c: Client, owner: Address, blockNumber: bigint) {
   ]);
   return { tBNB, tUSDC, tCAKE };
 }
+// Display reads are independent. Some injected RPCs support only the latest
+// block tag. Reviews and receipt verification still use pinned holdings().
 export async function balances97(p: Provider, account: Address) {
   await bound97(p, account);
-  const c = client(p);
-  const b = await holdings(c, account, await c.getBlockNumber());
+  async function display(coin: Coin) {
+    try {
+      const native = coin === "tBNB";
+      const value = await p.request(
+        native
+          ? { method: "eth_getBalance", params: [account, "latest"] }
+          : {
+              method: "eth_call",
+              params: [
+                {
+                  to: assets97[coin],
+                  data: encodeFunctionData({
+                    abi: erc20Abi,
+                    functionName: "balanceOf",
+                    args: [account],
+                  }),
+                },
+                "latest",
+              ],
+            },
+      );
+      const valid = native ? /^0x[0-9a-f]{1,64}$/i : /^0x[0-9a-f]{64}$/i;
+      if (typeof value === "string" && valid.test(value)) return BigInt(value);
+    } catch {
+      // Never substitute zero for a missing balance.
+    }
+    return undefined;
+  }
+  const [tBNB, tUSDC, tCAKE] = await Promise.all([
+    display("tBNB"),
+    display("tUSDC"),
+    display("tCAKE"),
+  ]);
   await bound97(p, account);
-  return b;
+  return { tBNB, tUSDC, tCAKE };
 }
 const now = () => seconds(Date.now());
 export function path97(side: Side97): Address[] {

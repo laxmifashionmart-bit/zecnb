@@ -116,13 +116,16 @@ async function main() {
           },
         );
         await page.addInitScript({
-          content: "window.ethereum={request:window.loopbackTest}",
+          content: `
+            window.noirwallet={isNoirWallet:true,ethereum:{request:window.loopbackTest}};
+            window.ethereum={request:()=>{throw Error("Unexpected wallet provider")}};
+          `,
         });
         page.on("pageerror", (e) => console.log(e.message.slice(0, 130)));
         const click = async (name: string) =>
           page.getByRole("button", { name, exact: true }).click();
         await page.goto(base + "/testnet");
-        await click("Connect Browser wallet");
+        await click("Connect NoirWallet · BNB Chain");
         const steps = [
           ["test funding", "swap"],
           ["buy", "approve"],
@@ -162,7 +165,7 @@ async function main() {
           await rpc("anvil_mine", ["0x4"]);
           if (i === 1) {
             await page.reload();
-            await click("Connect Browser wallet");
+            await click("Connect NoirWallet · BNB Chain");
           }
           await click("Check receipt");
           await expect(page.getByRole("status")).toContainText(

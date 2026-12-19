@@ -1,6 +1,6 @@
 # ZECNB • NoirWallet-only test guide
 
-Build [19afdc3](https://github.com/laxmifashionmart-bit/zecnb/commit/19afdc3a0a0a222a09371d7e69561773ca568c71) · [Production site](https://zecnb.vercel.app) · [Noir documentation](https://docs.zknoir.com/)
+Original production build [19afdc3](https://github.com/laxmifashionmart-bit/zecnb/commit/19afdc3a0a0a222a09371d7e69561773ca568c71) · [Production site](https://zecnb.vercel.app) · [Noir documentation](https://docs.zknoir.com/)
 
 **Stop at any security warning.** The production app carries a warning about a previous MetaMask flag. While that notice or a browser or wallet warning is present, do not connect to the public site, sign, or send funds. Never disable protection. Skip any site your browser blocks. Review the local checkout before testing the extension with a dedicated empty account. No seed phrase, private key, viewing key, wallet password or extension backup belongs in ZECNB.
 
@@ -27,7 +27,7 @@ Use Node 24 and pnpm 11.25.0. Review the source before running it. Leave all rea
 ```sh
 git clone https://github.com/laxmifashionmart-bit/zecnb.git zecnb-noir-check
 cd zecnb-noir-check
-git checkout --detach 19afdc3a0a0a222a09371d7e69561773ca568c71
+git switch fix/noir-testnet-balances
 pnpm install --frozen-lockfile
 pnpm dev
 ```
@@ -37,18 +37,23 @@ pnpm dev
 3. Select **Connect Noir mainnet**. Grant Zcash and BSC account access in Noir. The wallet may show separate prompts or reuse existing permissions. No approval, signature or transaction is expected during connection. If asked to switch, verify **56**. If the second request was canceled, use **Connect BSC** and choose the explicitly named **NoirWallet** provider only.
 4. Verify the transparent and shielded ZEC balances and the full BSC recipient against Noir. Inspect BNB and USDT balances. With a fresh account, zero balances are expected. Connecting another EVM account does not import balances from a previous wallet.
 5. Toggle **Shielded** and **Transparent**. A shielded source must never silently become transparent. With zero balance, type **0.01** ZEC and expect insufficient funds. Do not fund the account for this check.
-6. Reject an account request, change accounts and switch networks. Confirm the affected account clears and stale actions are unavailable. Reconnect explicitly. After a page change you may need to reconnect. Test the eye icon and disconnect. Revoke the local site's permissions in Noir when done.
-7. If supported, select an Incognito EVM account in Noir and repeat with no funds. Check that the receiving address changes. Incognito cannot be certified by the dApp. BSC calls, approvals, amounts and timing are public. Never transfer gas from a known public address to an account you want to keep separate.
+6. Reject an account request, change accounts and switch networks. Confirm the affected account clears, a reconnect notice appears on account change and stale actions are unavailable. Reconnect explicitly. After a page change you may need to reconnect. Test the eye icon and disconnect. Revoke the local site's permissions in Noir when done.
+7. If supported, enable Incognito inside Noir and repeat with no funds. The connection prompt may show the parent account name. Check that the receiving address changes. Incognito cannot be certified by the dApp. BSC calls, approvals, amounts and timing are public. Never transfer gas from a known public address to an account you want to keep separate.
 
 ## 3. Optional Noir BSC testnet transaction checks
 
 Use only a test account and valueless test tokens. This checks contract interaction. It does not prove a native ZEC transfer or a loan.
 
-1. Change Noir to Testnet Mode, choose BNB Smart Chain Testnet **97**, and open [local Testnet](http://localhost:3000/testnet). Choose the named Noir provider. Stop if your build does not support this network.
-2. Obtain free tBNB from the linked BNB Chain faucet if eligible. Keep enough for fees. Click **Refresh balances**.
-3. Use **Fund** with **0.001 tBNB**. Review the minimum and gas. Reject the first prompt, check that no transaction was submitted, then review again and confirm only on chain 97.
-4. Use **Buy** with a small amount of received tUSDC, within the displayed limit. Try an impossible minimum first. It should block the swap. Restore a valid minimum, verify the exact approval and then review the swap separately.
-5. Use **Sell** with part of the test CAKE. Verify the receipt and balances on the testnet explorer. Switch Noir back to mainnet after disconnecting. Never send native ZEC to this page.
+1. In Noir, use a fresh ordinary test account. Enable Testnet Mode, choose BNB Smart Chain Testnet **97**, and open [local Testnet](http://localhost:3000/testnet). Select **Connect NoirWallet · BNB Chain**. Verify the full address and chain in Noir.
+2. With an empty account, expect **0 tBNB** and a disabled funding review. **Unavailable** means the RPC could not read that asset. Check the network, click **Refresh balances** and wait for all three balances before proceeding. If this persists, record the asset, wallet version and error without sharing wallet secrets.
+3. Request about **0.003 tBNB** from the [BNB Chain faucet](https://www.bnbchain.org/en/testnet-faucet) if eligible or a trusted testnet donor on chain 97. This is a starting estimate for a 0.001 tBNB swap plus variable gas. Avoid funding an Incognito address from a known account. Never send real funds or share keys for test tokens.
+4. Refresh balances. Use **Fund** with **0.001 tBNB**. Review the minimum and gas. Reject the first prompt, check that no transaction was submitted, then review again and confirm only on chain 97. After each submission wait for four confirmations and click **Check receipt**. Resolve any pending request before retrying.
+5. Use **Buy** with part of the received tUSDC. Try an impossible minimum first. It should block the swap. Restore a valid minimum, verify approval for exactly the input amount, check its receipt, then review the swap separately.
+6. Use **Sell** with part of the received tCAKE. Check the exact approval and swap separately. Save the funding, two approval and two swap hashes from [testnet BscScan](https://testnet.bscscan.com). Verify balances and zero remaining allowance after each swap. Disconnect and return Noir to mainnet. Never send native ZEC to this page.
+
+### If the faucet is unavailable
+
+Run `pnpm test:net97` with the project's Linux Anvil dependency installed. For a browser run, start the built app on port 3197 and run `BROWSER_97=1 pnpm test:net97` with Chromium installed. This uses an isolated local fork, a random account and synthetic funds. The browser harness emulates Noir’s injected provider. It cannot confirm actual extension prompts or supply public testnet transaction hashes.
 
 ## 4. Deferred mainnet checks
 

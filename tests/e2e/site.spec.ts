@@ -62,6 +62,7 @@ test("BSC account switch invalidates session", async ({ page: p }) => {
   await p.getByText("Browser wallet").click();
   await p.getByText("0x1111…1111").waitFor();
   await p.evaluate(() => window.dispatchEvent(new Event("accountsChanged")));
+  await expect(p.getByText(/Wallet connection changed/)).toBeVisible();
   await expect(p.getByRole("button", { name: "Connect BSC" })).toBeVisible();
 });
 test("private orders, hostile inputs and receipt verification", async ({

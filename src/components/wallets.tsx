@@ -65,6 +65,7 @@ type Bal = {
   block: string;
 };
 export function useWallet() {
+  const [walletNotice, setWalletNotice] = useState("");
   const [confidential, chooseConfidential] = useState(false);
   const [session, login] = useState<Awaited<ReturnType<typeof startSession>>>();
   const [source, setSource] = useState<"transparent" | "shielded">(
@@ -88,6 +89,9 @@ export function useWallet() {
   useEffect(() => {
     if (!evm) return;
     const clear = () => {
+      setWalletNotice(
+        "Wallet connection changed. Reconnect and verify both accounts before continuing.",
+      );
       B(undefined);
       query.removeQueries({ queryKey: ["balance"] });
     };
@@ -121,6 +125,8 @@ export function useWallet() {
     return session.token;
   }
   return {
+    walletNotice,
+    setWalletNotice,
     confidential,
     chooseConfidential,
     login,
@@ -163,7 +169,12 @@ export function Wallets({ w }: { w: WalletState }) {
     E("");
     try {
       if (!choice) {
-        const zec = await connectNoir(() => w.N(undefined));
+        const zec = await connectNoir(() => {
+          w.N(undefined);
+          w.setWalletNotice(
+            "Noir account or connection changed. Reconnect and verify both accounts before continuing.",
+          );
+        });
         w.N(zec);
         if (Number(zec.balance.shielded) > 0) w.setSource("shielded");
         if (!evm && !zcashOnly) choice = noirEvm();
@@ -177,6 +188,7 @@ export function Wallets({ w }: { w: WalletState }) {
         const a = await account(choice.provider, true);
         w.B({ a, p: choice.provider });
       }
+      w.setWalletNotice("");
       dlg.current?.close();
     } catch (e) {
       if (e instanceof Error && e.message.startsWith("Switch to")) {
@@ -225,6 +237,11 @@ export function Wallets({ w }: { w: WalletState }) {
           {hide ? <EyeOff size={17} /> : <Eye size={17} />}
         </button>
       </div>
+      {w.walletNotice && (
+        <p className="warn" role="status">
+          {w.walletNotice}
+        </p>
+      )}
       {!hide && noir && (
         <p className="note">
           {noir.version ? "Noir " + noir.version + " · " : ""}ZEC · Shielded{" "}

@@ -50,3 +50,29 @@ test("testnet rejects mainnet and requires a fresh connection after network chan
     await page.evaluate(() => document.body.scrollWidth <= innerWidth),
   ).toBe(true);
 });
+
+test("Noir on chain 97 displays empty gas balance even when a token lookup fails", async ({
+  page,
+}) => {
+  await page.addInitScript({
+    content: `
+ window.noirwallet={isNoirWallet:true,ethereum:{request:async({method,params})=>{
+ if(method==="eth_accounts"||method==="eth_requestAccounts")return ["0x"+"1".repeat(40)]
+ if(method==="eth_chainId")return "0x61"
+ if(params?.[1]!=="latest")throw Error("Unsupported block")
+ if(method==="eth_getBalance")return "0x0"
+ if(method==="eth_call"&&params[0].to.startsWith("0x6454"))return "0x"+"0".repeat(64)
+ throw Error("Read unavailable")
+ }}}
+ `,
+  });
+  await page.goto("/testnet");
+  await page.getByRole("button", { name: /Connect NoirWallet/ }).click();
+  await expect(page.getByText(/This account has 0 tBNB/)).toBeVisible();
+  await expect(page.getByText(/Wallet RPC could not read tCAKE/)).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Review test funding" }),
+  ).toBeDisabled();
+  await expect(page.getByText("Unavailable", { exact: true })).toHaveCount(1);
+  await expect(page.getByText("0", { exact: true })).toHaveCount(2);
+});
