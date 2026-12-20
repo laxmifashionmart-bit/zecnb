@@ -31,6 +31,7 @@ import {
   principal,
   due,
 } from "../src/domain/trial";
+import { trialRpc } from "../src/domain/trial-rpc";
 import { trialAbi, runtimeHash } from "../src/domain/trial-code";
 async function main() {
   const upstream =
@@ -204,10 +205,34 @@ async function main() {
       }),
     );
     let queue: Promise<unknown> = Promise.resolve();
+    // The injected provider deliberately rejects general RPC reads. Both
+    // public transports are intercepted and pointed at this disposable fork.
+    let walletCalls = 0;
+    for (const endpoint of trialRpc)
+      await page.route(endpoint + "/**", async (r) => {
+        const requests = r.request().postDataJSON();
+        const replies = [];
+        for (const req of Array.isArray(requests) ? requests : [requests]) {
+          assert.match(
+            req.method,
+            /^eth_(chainId|call|getCode|getBalance|getBlockByNumber|gasPrice|estimateGas|getTransactionReceipt|getTransactionByHash|blockNumber)$/,
+          );
+          const result = await c.request({
+            method: req.method,
+            params: req.params,
+          } as Parameters<typeof c.request>[0]);
+          replies.push({ id: req.id, jsonrpc: "2.0", result });
+        }
+        await r.fulfill({
+          json: Array.isArray(requests) ? replies : replies[0],
+          headers: { "Access-Control-Allow-Origin": "*" },
+        });
+      });
     await page.exposeFunction(
       "poolRpc",
       async ({ method, params }: { method: string; params: unknown[] }) => {
         assert.equal(new URL(page.url()).origin, url);
+        walletCalls++;
         if (method === "eth_requestAccounts" || method === "eth_accounts")
           return [actor];
         if (
@@ -232,10 +257,7 @@ async function main() {
           await mockMint();
           return funding;
         }
-        assert.match(
-          method,
-          /^eth_(chainId|call|getCode|getBalance|getBlockByNumber|gasPrice|estimateGas|sendTransaction|getTransactionReceipt|getTransactionByHash|blockNumber)$/,
-        );
+        assert.match(method, /^eth_(chainId|sendTransaction)$/);
         if (method === "eth_sendTransaction") {
           const a = params[0] as { to: string; from: string; value: string };
           assert.equal(a.from.toLowerCase(), actor.toLowerCase());
@@ -281,6 +303,12 @@ async function main() {
         .waitFor({ state: "hidden" });
       await page.getByLabel("Lender address").fill(l);
       await page.getByLabel("Borrower address").fill(b);
+      if (actor === l) {
+        await btn("Check lender without wallet").click();
+        await page.getByText("Read only · wallet disconnected").waitFor();
+        await expect(page.getByText(address, { exact: true })).toBeVisible();
+        assert.equal(walletCalls, 0);
+      }
       await btn("Connect NoirWallet").click();
       await page
         .locator("button:has-text('Switch account'),[role=alert]:not(:empty)")

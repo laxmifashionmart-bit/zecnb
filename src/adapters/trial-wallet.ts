@@ -10,12 +10,13 @@ import {
 } from "viem";
 import {
   bound,
-  client,
+  verifyPoolCall,
   zaccount,
   fee,
   type Session,
   type Source,
 } from "./pool-wallet";
+import { readTrial, type TrialReader } from "./trial-read";
 import { trialAbi, runtimeHash } from "../domain/trial-code";
 import {
   trialCall,
@@ -36,17 +37,32 @@ import { z } from "zod";
 import type { PoolInfo } from "./pool-market";
 const cap = 1000000000000000n;
 export async function inspect(s: Session, party: Pair): Promise<Position> {
-  const account = s.owner;
-  await bound(s.p, account);
+  await bound(s.p, s.owner);
+  const v = await readPosition(party, s.owner);
+  await bound(s.p, s.owner);
+  return v;
+}
+export function verifyTrialCall(s: Session, hash: Hex, to: Address, data: Hex) {
+  return readTrial("Receipt verification", (c) =>
+    verifyPoolCall(s, hash, to, data, c),
+  );
+}
+export function readPosition(party: Pair, account: Address) {
+  return readTrial("Finalized loan lookup", (c) => snapshot(c, party, account));
+}
+async function snapshot(
+  c: TrialReader,
+  party: Pair,
+  account: Address,
+): Promise<Position> {
   ensure(
     account === party.lender || account === party.borrower,
     "Select one of the two loan accounts in Noir.",
   );
-  const c = client(s),
-    block = await c.getBlock({ blockTag: "finalized" });
+  const block = await c.getBlock({ blockTag: "finalized" });
   ensure(
     Math.abs(Date.now() - Number(block.timestamp) * 1000) < 90000,
-    "Stale BSC block. Check the Noir RPC.",
+    "Stale finalized BSC block. Refresh before continuing.",
   );
   const blockNumber = block.number;
   const token = (address: Address, owner = account) =>
@@ -75,7 +91,6 @@ export async function inspect(s: Session, party: Pair): Promise<Position> {
     stableApproval,
     zecApproval,
     bnb,
-    borrowerZec,
   ] = await Promise.all([
     c.getCode({ address: party.address, blockNumber }),
     c.getCode({ address: USDT, blockNumber }),
@@ -86,9 +101,6 @@ export async function inspect(s: Session, party: Pair): Promise<Position> {
     allowance(USDT),
     allowance(wrapped),
     c.getBalance({ address: account, blockNumber }),
-    account === party.borrower
-      ? token(wrapped)
-      : token(wrapped, party.borrower),
   ]);
   ensure(
     stable &&
@@ -139,7 +151,10 @@ export async function inspect(s: Session, party: Pair): Promise<Position> {
           "0x2fa86add0aed31f33a762c9d88e807c475bd51d0f52bd0955754b2608f7e4989",
       "Unrecognized deployment factory.",
     );
-  await bound(s.p, account);
+  ensure(
+    (await c.getBlock({ blockNumber })).hash === block.hash,
+    "Finalized BSC block changed. Retry the read.",
+  );
   return {
     party,
     account,
@@ -151,7 +166,6 @@ export async function inspect(s: Session, party: Pair): Promise<Position> {
     stableApproval,
     zecApproval,
     bnb,
-    borrowerZec,
     now: block.timestamp,
   };
 }
@@ -281,8 +295,7 @@ export async function prepare(
   source: Source,
   prior?: Plan,
 ): Promise<Plan> {
-  const v = await inspect(s, party),
-    c = client(s);
+  const v = await inspect(s, party);
   const common = { action, v, source, expires: Date.now() + 90000 };
   const price = ["deploy", "fund", "bridge", "draw"].includes(action)
     ? await priceCheck()
@@ -319,10 +332,9 @@ export async function prepare(
     q && refund ? { to: refund, gas: raw(q.gas) } : undefined,
   );
   const call = { to: tx.to, account: s.owner, data: tx.data, value: 0n };
-  const [estimate, gasPrice] = await Promise.all([
-    c.estimateGas(call),
-    c.getGasPrice(),
-  ]);
+  const [estimate, gasPrice] = await readTrial("Gas estimate", (c) =>
+    Promise.all([c.estimateGas(call), c.getGasPrice()]),
+  );
   const gas = (estimate * 13n) / 10n,
     cost = gas * gasPrice;
   ensure(
@@ -375,21 +387,25 @@ export async function confirmTrial(s: Session, a: Plan, mark: () => void) {
   const b = await prepare(s, a.v.party, a.action, a.source, a);
   checkPlan(a, b);
   if (a.data)
-    await client(s).call({
-      account: s.owner,
-      to: getAddress(a.to),
-      data: a.data,
-      gas: a.gas!,
-      gasPrice: a.gasPrice!,
-      value: 0n,
-    });
+    await readTrial("Transaction simulation", (c) =>
+      c.call({
+        account: s.owner,
+        to: getAddress(a.to),
+        data: a.data!,
+        gas: a.gas!,
+        gasPrice: a.gasPrice!,
+        value: 0n,
+      }),
+    );
   if (a.action === "bridge") {
-    const [, , state, expiry] = await client(s).readContract({
-      address: a.v.party.address,
-      abi: trialAbi,
-      functionName: "terms",
-      blockTag: "latest",
-    });
+    const [, , state, expiry] = await readTrial("Latest offer check", (c) =>
+      c.readContract({
+        address: a.v.party.address,
+        abi: trialAbi,
+        functionName: "terms",
+        blockTag: "latest",
+      }),
+    );
     ensure(state === 1 && expiry === a.v.expiry, "Offer changed. Do not send.");
   }
   if (a.refund)

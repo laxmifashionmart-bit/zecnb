@@ -66,7 +66,6 @@ export type Position = {
   zecApproval: bigint;
   bnb: bigint;
   now: bigint;
-  borrowerZec: bigint;
 };
 export const labels = {
   deploy: "Deploy loan",

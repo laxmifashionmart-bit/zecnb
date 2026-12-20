@@ -2,17 +2,14 @@
 import { useEffect, useRef, useState } from "react";
 import { formatUnits, getAddress, isHash, type Hex } from "viem";
 import { Wallet, ShieldAlert } from "lucide-react";
-import {
-  connectPool,
-  verifyPoolCall,
-  type Session,
-  type Source,
-} from "@/adapters/pool-wallet";
+import { connectPool, type Session, type Source } from "@/adapters/pool-wallet";
 import {
   prepare,
   confirmTrial,
   checkTrial,
   inspect,
+  verifyTrialCall,
+  readPosition,
   status,
   type Plan,
 } from "@/adapters/trial-wallet";
@@ -196,7 +193,7 @@ function Desk({
     let settled = "";
     if (pending.data) {
       ensure(isHash(id), "Enter the BSC transaction hash.");
-      settled = await verifyPoolCall(
+      settled = await verifyTrialCall(
         s,
         id,
         getAddress(pending.to),
@@ -530,6 +527,7 @@ const accountsKey = cache + "accounts";
 export default function Trial() {
   const [s, S] = useState<Session>(),
     [position, V] = useState<Position>(),
+    [lookup, showLookup] = useState<Position>(),
     [lender, L] = useState(""),
     [borrower, B] = useState(""),
     [error, M] = useState(""),
@@ -577,13 +575,36 @@ export default function Trial() {
       setChecking(false);
     }
   }
-  async function open() {
+  async function open(readOnly = false) {
     if (!allowTrial(location.origin)) return;
     W(true);
     M("");
     try {
-      const p = pair(lender.trim(), borrower.trim());
-      const session = await connectPool();
+      showLookup(undefined);
+      let p;
+      try {
+        p = pair(lender.trim(), borrower.trim());
+      } catch {
+        M(
+          "Enter two different, valid BSC addresses. Check the full addresses and their checksums.",
+        );
+        return;
+      }
+      if (readOnly) {
+        showLookup(await readPosition(p, p.lender));
+        return;
+      }
+      const session = await connectPool().catch((err) => {
+        if (err?.code === 4001) throw Error("NoirWallet connection cancelled.");
+        if (
+          err?.message?.startsWith("Select BNB") ||
+          err?.message?.startsWith("Open Noir")
+        )
+          throw err;
+        throw Error(
+          "NoirWallet account access failed. Unlock Noir, select BSC 56 and reconnect.",
+        );
+      });
       const v = await inspect(session, p);
       localStorage.setItem(accountsKey, [p.lender, p.borrower].join(","));
       S(session);
@@ -592,7 +613,7 @@ export default function Trial() {
       M(
         err instanceof Error && err.message.length < 130
           ? err.message
-          : "Check the two addresses, unlock Noir on BSC 56 and select one of these accounts. Check RPC and contract identity.",
+          : "Account or network verification failed. Check Noir access to the selected BSC account and retry.",
       );
     } finally {
       W(false);
@@ -692,7 +713,11 @@ export default function Trial() {
                 value={lender}
                 placeholder="0x…"
                 autoComplete="off"
-                onChange={(e) => L(e.target.value)}
+                disabled={waiting}
+                onChange={(e) => {
+                  showLookup(undefined);
+                  L(e.target.value);
+                }}
               />
             </label>
             <label>
@@ -702,18 +727,48 @@ export default function Trial() {
                 value={borrower}
                 placeholder="0x…"
                 autoComplete="off"
-                onChange={(e) => B(e.target.value)}
+                disabled={waiting}
+                onChange={(e) => {
+                  showLookup(undefined);
+                  B(e.target.value);
+                }}
               />
             </label>
             <p>
               Use two accounts you control. Reconnect after switching in Noir.
               Addresses and pending actions are stored in this browser. Never
-              paste keys.
+              paste keys. Checking balances or connecting sends public BSC
+              addresses to BNB Chain RPC or PublicNode. No Zcash address is
+              needed for this check.
             </p>
+            <button
+              className="btn secondary"
+              disabled={waiting || !enabled || !lender || !borrower}
+              onClick={() => open(true)}
+            >
+              Check lender without wallet
+            </button>
+            {lookup && (
+              <div role="status" className="stack">
+                <strong>Read only · wallet disconnected</strong>
+                {row("Lender BNB", d(lookup.bnb))}
+                {row("Lender USDT", d(lookup.usdt))}
+                {row(
+                  "Loan",
+                  lookup.state === -1 ? "Undeployed" : states[lookup.state],
+                )}
+                {row("Finalized at", date(lookup.now))}
+                <span>Loan contract · never send directly</span>
+                <code>{lookup.party.address}</code>
+              </div>
+            )}
+            {waiting && (
+              <p role="status">Checking account and finalized BSC state…</p>
+            )}
             <button
               className="btn"
               disabled={waiting || !enabled || !lender || !borrower}
-              onClick={open}
+              onClick={() => open()}
             >
               <Wallet size={17} />
               Connect NoirWallet

@@ -50,3 +50,62 @@ test("check the small mainnet loan without requesting wallet access", async ({
     page.getByRole("button", { name: "Connect NoirWallet" }),
   ).toBeEnabled();
 });
+test("trial isolates public reads from Noir permissions and refuses wrong-chain results", async ({
+  page,
+  request,
+}) => {
+  const primary = "https://bsc-dataseed.bnbchain.org";
+  const csp = (await request.get("/trial")).headers()[
+    "content-security-policy"
+  ];
+  expect(csp).toContain(primary);
+  expect(
+    (await request.get("/borrow")).headers()["content-security-policy"],
+  ).not.toContain(primary);
+  const methods: string[] = [];
+  await page.exposeFunction("noirTestRpc", ({ method }: { method: string }) => {
+    methods.push(method);
+    if (method === "eth_requestAccounts" || method === "eth_accounts")
+      return ["0x" + "1".repeat(40)];
+    if (method === "eth_chainId") return "0x38";
+    throw Error("Noir provider does not implement " + method);
+  });
+  await page.addInitScript({
+    content:
+      "window.noirwallet={isNoirWallet:true,ethereum:{request:window.noirTestRpc}}",
+  });
+  let reads = 0;
+  await page.route(primary + "/**", async (r) => {
+    reads++;
+    const payload = r.request().postDataJSON();
+    const req = Array.isArray(payload) ? payload[0] : payload;
+    expect(req.method).toBe("eth_chainId");
+    const resp = { id: req.id, jsonrpc: "2.0", result: "0x61" };
+    await r.fulfill({
+      json: Array.isArray(payload) ? [resp] : resp,
+      headers: { "Access-Control-Allow-Origin": "*" },
+    });
+  });
+  await page.route("https://bsc-rpc.publicnode.com/**", (r) => r.abort());
+  await page.goto("/trial");
+  await page.getByLabel("Lender address").fill("0x" + "1".repeat(40));
+  await page.getByLabel("Borrower address").fill("0x" + "2".repeat(40));
+  await page
+    .getByRole("button", { name: "Check lender without wallet" })
+    .click();
+  await expect(page.getByText(/RPC returned the wrong network/)).toBeVisible();
+  expect(reads).toBe(1);
+  expect(methods).toEqual([]);
+  await page.getByRole("button", { name: "Connect NoirWallet" }).click();
+  await expect.poll(() => reads).toBe(2);
+  await expect(page.getByText(/RPC returned the wrong network/)).toBeVisible();
+  expect(methods).toEqual([
+    "eth_requestAccounts",
+    "eth_chainId",
+    "eth_accounts",
+    "eth_chainId",
+  ]);
+  await expect(
+    page.getByRole("button", { name: "Review deploy loan" }),
+  ).toHaveCount(0);
+});

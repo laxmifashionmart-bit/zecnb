@@ -394,9 +394,12 @@ export async function verifyPoolCall(
   hash: Hex,
   to: Address,
   data: Hex,
+  c: Pick<
+    ReturnType<typeof client>,
+    "getTransaction" | "getTransactionReceipt" | "getBlock"
+  > = client(s),
 ) {
   await bound(s.p, s.owner);
-  const c = client(s);
   const [tx, receipt, block] = await Promise.all([
     c.getTransaction({ hash }),
     c.getTransactionReceipt({ hash }),

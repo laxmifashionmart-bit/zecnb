@@ -27,7 +27,6 @@ const v: Position = {
   bnb: 10n ** 16n,
   usdt: due - principal,
   zec: 288300n,
-  borrowerZec: 288300n,
   pledged: 0n,
 };
 it("fixes borrower and lender at different nonzero addresses", () => {

@@ -10,6 +10,14 @@ No ZEC sale is required. Native ZEC goes to the [Zcash connector](https://nearbl
 
 The BSC draw transaction must show the lock and [USDT](https://bscscan.com/token/0x55d398326f99059fF775485246999027B3197955) payment together. Repayment returns the wrapped token. Getting native ZEC back requires a separate irreversible burn on [the bridge](https://bscscan.com/address/0x073C8a225c8Cf9d3f9157F5C1a1DbE02407f5720) and a successful Zcash payout. Never send assets manually to any listed contract.
 
+## Check the lender without a wallet
+
+While the security warning is active, **do not connect, sign or send funds on the public site**. The fee check and lender lookup do not require any wallet permission. To test this branch, follow the local build steps, open `/trial`, enter the complete lender and borrower BSC addresses in that order, and choose **Check lender without wallet**. Verify the lender balances, loan state and derived contract address. Stop there for a read-only test. Do not send tokens directly to the predicted address.
+
+The browser queries BNB Chain’s public RPC and falls back to PublicNode on transport errors. The providers can see the IP, requested public addresses and transaction data being checked. A failed RPC lookup does not submit a transaction. If both endpoints are unreachable, check network access. Treat an unexpected chain, code hash, loan identity or block mismatch as a reason to stop.
+
+NoirWallet still authorizes the account, identifies the active network and handles wallet requests. The trial now reads finalized BSC balances and code, estimates gas, simulates and verifies receipts independently of Noir’s RPC support. The app rechecks the wallet before signing. Running `pnpm test:trial` tests the full flow on a private fork with a wallet fixture that denies general BSC RPC reads.
+
 ## Before spending anything
 
 On the [live loan page](https://zecnb.vercel.app/trial), choose **Check route and fees** before connecting. The sample uses synthetic addresses and cannot send funds. Stop if the check fails or your wallet shows a security warning. Skip the local installation steps when using the website.
