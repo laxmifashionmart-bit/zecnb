@@ -101,9 +101,15 @@ test("trial isolates public reads from Noir permissions and refuses wrong-chain 
     .click();
   await expect(page.getByText(/RPC returned the wrong network/)).toBeVisible();
   expect(reads).toBe(1);
+  await page
+    .getByRole("button", { name: "Check borrower without wallet" })
+    .click();
+  await expect.poll(() => reads).toBe(2);
+  await expect(page.getByText(/RPC returned the wrong network/)).toBeVisible();
+  await expect(page.locator(".trialSnapshot")).toHaveCount(0);
   expect(methods).toEqual([]);
   await page.getByRole("button", { name: "Connect NoirWallet" }).click();
-  await expect.poll(() => reads).toBe(2);
+  await expect.poll(() => reads).toBe(3);
   await expect(page.getByText(/RPC returned the wrong network/)).toBeVisible();
   expect(methods).toEqual([
     "eth_requestAccounts",
@@ -136,7 +142,9 @@ test("tracks a Zcash connector deposit without wallet access", async ({
       },
     });
   });
-  await page.goto("/trial#bridge-status");
+  await page.goto("/trial");
+  await page.getByRole("link", { name: "Track existing transfer" }).click();
+  await expect(page).toHaveURL(/#bridge-status$/);
   await expect(
     page.getByRole("button", { name: "Check route and fees" }),
   ).toBeVisible();

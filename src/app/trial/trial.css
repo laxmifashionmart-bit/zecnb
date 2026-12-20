@@ -27,3 +27,33 @@
 .trial [role="status"] {
   color: var(--gold);
 }
+.trialChecks {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(185px, 100%), 1fr));
+  gap: 10px;
+}
+.trial .trialSnapshot {
+  background: var(--ink);
+  color: inherit;
+  border: 1px solid var(--edge);
+  padding: 16px;
+  border-radius: 14px;
+  gap: 12px;
+}
+.trialSnapshot > strong {
+  color: var(--gold);
+}
+.trialSnapshot .split strong {
+  margin-left: auto;
+  text-align: right;
+}
+.trial #bridge-status {
+  scroll-margin-top: 110px;
+}
+.trial #bridge-status [role="status"]:empty {
+  display: none;
+}
+.trial .addr:focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 2px;
+}

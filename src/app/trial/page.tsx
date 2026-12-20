@@ -18,6 +18,7 @@ import {
   pair,
   deposit,
   wrapped,
+  minimum,
   type Position,
   type Action,
 } from "@/domain/trial";
@@ -52,6 +53,51 @@ function row(key: string, value: string) {
     <div className="split">
       <span>{key}</span>
       <strong>{value}</strong>
+    </div>
+  );
+}
+function loanState(v: Position) {
+  if (v.state === -1) return "Undeployed";
+  if (v.state === 1 && v.now >= v.expiry) return "Offer expired · undrawn";
+  return states[v.state];
+}
+function ReadOnlyPosition({ v }: { v: Position }) {
+  const borrower = v.account === v.party.borrower;
+  const who = borrower ? "Borrower" : "Lender";
+  return (
+    <div className="trialSnapshot stack" role="status">
+      <strong>Read only · wallet disconnected</strong>
+      {row("Loan", loanState(v))}
+      {v.state === 1 &&
+        row(v.now >= v.expiry ? "Offer ended" : "Offer ends", date(v.expiry))}
+      {v.state === 2 && row("Repay by", date(v.expiry))}
+      {row("Debt", v.state === 2 ? "0.50075 USDT" : "0 USDT")}
+      {row("Locked ZEC", v.state === 2 ? z(v.pledged) : "0")}
+      {row(who + " BNB", d(v.bnb))}
+      {row(who + " USDT", d(v.usdt))}
+      {row(who + " USDT allowance", d(v.stableApproval))}
+      {borrower && (
+        <>
+          {row("Borrower Omni ZEC", z(v.zec))}
+          {row("Borrower ZEC allowance", z(v.zecApproval))}
+          {v.state === 1 && (
+            <p>
+              {v.zec < minimum
+                ? "Below the 0.0025 Omni ZEC minimum. If you already sent ZEC, track the original deposit. Do not resend."
+                : "A balance alone cannot prove delivery. Verify the mint in the borrower’s BSC transaction history."}
+            </p>
+          )}
+        </>
+      )}
+      {v.state === 1 && v.expiry <= v.now + 120n && (
+        <p>
+          The borrowing window has closed. The lender can recover the undrawn
+          USDT. The bridge transfer is separate.
+        </p>
+      )}
+      {row("Finalized at", date(v.now))}
+      <span>Loan contract · never send directly</span>
+      <code>{v.party.address}</code>
     </div>
   );
 }
@@ -223,7 +269,7 @@ function Desk({
     );
   }
   const activeLoan = v.state === 2,
-    ready = v.state === 1 && v.now < v.expiry;
+    ready = v.state === 1 && v.now + 120n < v.expiry;
   const actions: Action[] = [];
   if (lend) {
     if (v.state === -1) actions.push("deploy");
@@ -231,9 +277,14 @@ function Desk({
     if (v.state === 1) actions.push("cancel");
     if (activeLoan && v.now > v.expiry + 172800n) actions.push("claim");
   } else {
-    if (ready && !v.zec && !list.some((e) => e.action === "bridge"))
+    if (
+      ready &&
+      v.expiry > v.now + 3600n &&
+      !v.zec &&
+      !list.some((e) => e.action === "bridge")
+    )
       actions.push("bridge");
-    if (ready && v.zec >= 250000n) actions.push("draw");
+    if (ready && v.zec >= minimum) actions.push("draw");
     if (activeLoan) actions.push("repay");
   }
   if (v.zec >= 100000n) actions.push("exit");
@@ -279,13 +330,14 @@ function Desk({
           </button>
         </div>
         <code>{account}</code>
-        {row("Loan", v.state === -1 ? "Undeployed" : states[v.state])}
+        {row("Loan", loanState(v))}
         {row("Wallet USDT", d(v.usdt))}
         {row("Wallet BNB", d(v.bnb))}
         {row("Wallet Omni ZEC", z(v.zec))}
         {row("Locked ZEC", activeLoan ? z(v.pledged) : "0")}
         {row("Debt", activeLoan ? "0.50075 USDT" : "0 USDT")}
-        {v.state === 1 && row("Offer ends", date(v.expiry))}
+        {v.state === 1 &&
+          row(v.now >= v.expiry ? "Offer ended" : "Offer ends", date(v.expiry))}
         {activeLoan && (
           <>
             {row("Repay by", date(v.expiry))}
@@ -449,9 +501,10 @@ function Desk({
             {actions.includes("bridge") && (
               <>
                 <p>
-                  Bridge directly into the borrower’s BSC account. Omni sees the
-                  transparent refund address and BSC recipient. A shielded
-                  source cannot hide the loan.
+                  Only start a new deposit if you have never sent ZEC for this
+                  offer. Check Noir history first. This browser may be missing
+                  earlier activity. Omni sees the transparent refund address and
+                  BSC recipient. A shielded source cannot hide the loan.
                 </p>
                 <div className="poolTabs">
                   {(["transparent", "shielded"] as const).map((x) => (
@@ -584,6 +637,16 @@ function BridgeLookup() {
       <div role="status" aria-live="polite">
         {message}
       </div>
+      <details>
+        <summary>Transfer taking longer than expected?</summary>
+        <p>
+          A Zcash confirmation does not prove delivery on BSC. Keep the original
+          ID and wallet journal. Use the borrower lookup to check the wrapped
+          balance. If the transfer stalls, contact Omni through its official
+          developer support channel. Never share a seed phrase or sign a
+          recovery request from a direct message.
+        </p>
+      </details>
     </section>
   );
 }
@@ -639,7 +702,7 @@ export default function Trial() {
       setChecking(false);
     }
   }
-  async function open(readOnly = false) {
+  async function open(readOnly?: "lender" | "borrower") {
     if (!allowTrial(location.origin)) return;
     W(true);
     M("");
@@ -655,7 +718,7 @@ export default function Trial() {
         return;
       }
       if (readOnly) {
-        showLookup(await readPosition(p, p.lender));
+        showLookup(await readPosition(p, p[readOnly]));
         return;
       }
       const session = await connectPool().catch((err) => {
@@ -687,6 +750,9 @@ export default function Trial() {
     <main className="wrap page stack loan trial">
       <div className="flex spread">
         <span className="badge">BNB Smart Chain · Real funds</span>
+        <a href="#bridge-status" className="link">
+          Track existing transfer
+        </a>
         <a href="/pool-demo" className="link">
           Try without funds
         </a>
@@ -805,27 +871,19 @@ export default function Trial() {
               addresses to BNB Chain RPC or PublicNode. No Zcash address is
               needed for this check.
             </p>
-            <button
-              className="btn secondary"
-              disabled={waiting || !enabled || !lender || !borrower}
-              onClick={() => open(true)}
-            >
-              Check lender without wallet
-            </button>
-            {lookup && (
-              <div role="status" className="stack">
-                <strong>Read only · wallet disconnected</strong>
-                {row("Lender BNB", d(lookup.bnb))}
-                {row("Lender USDT", d(lookup.usdt))}
-                {row(
-                  "Loan",
-                  lookup.state === -1 ? "Undeployed" : states[lookup.state],
-                )}
-                {row("Finalized at", date(lookup.now))}
-                <span>Loan contract · never send directly</span>
-                <code>{lookup.party.address}</code>
-              </div>
-            )}
+            <div className="trialChecks">
+              {(["lender", "borrower"] as const).map((role) => (
+                <button
+                  key={role}
+                  className="btn secondary"
+                  disabled={waiting || !enabled || !lender || !borrower}
+                  onClick={() => open(role)}
+                >
+                  Check {role} without wallet
+                </button>
+              ))}
+            </div>
+            {lookup && <ReadOnlyPosition v={lookup} />}
             {waiting && (
               <p role="status">Checking account and finalized BSC state…</p>
             )}
@@ -845,6 +903,15 @@ export default function Trial() {
             )}
           </section>
           <section className="box stack">
+            <h2>Already sent ZEC?</h2>
+            <p>
+              Keep the same browser profile. Check the borrower balance without
+              a wallet and{" "}
+              <a className="link" href="#bridge-status">
+                track your original transaction
+              </a>
+              . Do not deposit again.
+            </p>
             <h2>How to test</h2>
             <p>
               1. Lender deploys the loan and supplies 0.50 USDT. Verify every

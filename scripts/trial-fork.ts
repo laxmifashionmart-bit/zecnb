@@ -308,6 +308,16 @@ async function main() {
         await page.getByText("Read only · wallet disconnected").waitFor();
         await expect(page.getByText(address, { exact: true })).toBeVisible();
         assert.equal(walletCalls, 0);
+      } else {
+        const before = walletCalls;
+        await btn("Check borrower without wallet").click();
+        const lookup = page.locator(".trialSnapshot");
+        await expect(lookup).toContainText("Offer funded");
+        await expect(lookup).toContainText("Offer ends");
+        await expect(lookup).toContainText("Borrower Omni ZEC");
+        await expect(lookup).toContainText("Do not resend");
+        await expect(lookup).toContainText(address);
+        assert.equal(walletCalls, before);
       }
       await btn("Connect NoirWallet").click();
       await page
