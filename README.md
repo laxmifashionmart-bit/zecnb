@@ -2,6 +2,12 @@
 
 Fund with ZEC. Trade on BNB Chain.
 
+## Independent ZECNB Bridge · test networks
+
+[Inspect the recorded run](https://zecnb.vercel.app/bridge) · [Run the full test and set up NoirWallet](docs/bridge.md) · [Local transaction log](public/bridge-regtest.json)
+
+A one-use multisignature Zcash vault backs a restricted zZEC receipt for our fixed loan. The isolated Zcash regtest and Anvil flow exercises deposit, mint, borrowing, repayment, burn and a native payout through two operator roles. The browser test uses an emulated NoirWallet provider. An installed extension and public testnet settlement still need field testing. The bridge is unaudited and has no mainnet mode. The existing mainnet offer below remains separate.
+
 ## Mainnet evidence · BNB Smart Chain
 
 **Use the [wallet-free demonstration](https://zecnb.vercel.app/pool-demo) while the domain warning is active. Do not connect or sign on a flagged site.** The [Omni tracker](https://zecnb.vercel.app/trial#bridge-status) accepts a deposit or withdrawal transaction ID. An intermediate NEAR record does not prove BSC delivery.

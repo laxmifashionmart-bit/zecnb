@@ -1,0 +1,66 @@
+.ownBridge .bridgeHeader {
+  background:
+    linear-gradient(105deg, #111317 25%, #111317a8),
+    url("/wave.svg") center right/cover;
+  border: 1px solid var(--edge);
+  border-radius: 20px;
+  padding: clamp(20px, 4vw, 46px);
+}
+.bridgeHeader p {
+  max-width: 580px;
+}
+.bridgePath,
+.bridgePath div {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.bridgePath {
+  font: 16px var(--mono);
+  color: var(--muted);
+  margin-top: 14px;
+}
+.bridgePath [data-live="true"] {
+  color: var(--gold);
+}
+.ownBridge .box {
+  min-width: 0;
+}
+.ownBridge code {
+  display: block;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+}
+.ownBridge [role="status"] {
+  color: var(--gold);
+}
+.ownBridge input:not([type="checkbox"]) {
+  width: 100%;
+  background: var(--ink);
+  padding: 10px;
+  border: 1px solid var(--edge);
+}
+.ownBridge .btn {
+  white-space: normal;
+}
+.recordSteps {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(126px, 100%), 1fr));
+  gap: 8px;
+}
+.recordSteps button {
+  padding: 12px 5px;
+  font: 14px var(--mono);
+  background: var(--soft);
+  border: 1px solid var(--edge);
+  border-radius: 10px;
+}
+.recordSteps button[aria-pressed="true"] {
+  color: var(--ink);
+  background: var(--gold);
+}
+.recorded code {
+  color: var(--muted);
+}

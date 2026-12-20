@@ -704,6 +704,9 @@ export default function Lending({ stake = false }: { stake?: boolean }) {
             Stake USDT
           </a>
         </div>
+        <a className="link" href="/bridge">
+          ZECNB Bridge · testnet
+        </a>
         <a className="link" href="/trial">
           0.50 USDT mainnet trial
         </a>

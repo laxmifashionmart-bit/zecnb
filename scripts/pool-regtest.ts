@@ -78,6 +78,7 @@ export async function regtest() {
   try {
     await once(proc, "spawn");
     for (let i = 0; i < 240; i++) {
+      assert(proc.exitCode === null, "zcashd exited before regtest startup");
       try {
         if ((await rpc("getblockchaininfo")).chain === "regtest") break;
       } catch {}
@@ -170,7 +171,17 @@ export async function regtest() {
       }
       return { funding, index, payout };
     }
-    return { script: vault.hash, ret, deposit, close };
+    return {
+      script: vault.hash,
+      ret,
+      deposit,
+      close,
+      rpc,
+      keys,
+      recipient,
+      vaultAddress: multi.address as string,
+      signTest: (index: number) => signers[index].test,
+    };
   } catch (e) {
     await close();
     throw e;

@@ -1,0 +1,67 @@
+{
+  "scope": "LOCAL ONLY · Zcash regtest + Anvil chain 97 · no public transactions",
+  "events": [
+    {
+      "step": "deploy",
+      "tx": "0x668bc6f78a4c4246c34475684ba98e86f9c016b93d713d22d4ac0b81e40c42e3"
+    },
+    {
+      "step": "Approve 0.50 tUSDT",
+      "tx": "0xb94ffb944c95aa2ebd2a4f032e8a6bd92d3f3ae3d5f5ffa0b3e7bb15b3a2c2c2"
+    },
+    {
+      "step": "Supply 0.50 tUSDT",
+      "tx": "0x705879ee92d15a39ec12ced30698bcebe99e95994f67b4891c371af61915870b"
+    },
+    {
+      "step": "Zcash deposit",
+      "tx": "b4a79bd23a918d314eb62e705064f474283c85465357a529d243d8673faccefc"
+    },
+    {
+      "step": "first deposit vote",
+      "tx": "0xbb6f8611bf4da91ffc6d3dd960bc6b843627a35cb1984761451f9d2d086786b4"
+    },
+    {
+      "step": "mint",
+      "tx": "0xb8efde42ea25eba170e3dc2e4de49d1dd05c394882336c56fbf8ee36ce8064be"
+    },
+    {
+      "step": "Approve 0.003 zZEC",
+      "tx": "0xe98435fc2a2260657888d294d04355ef7bbf8be309255562f7798b13ca64fc9f"
+    },
+    {
+      "step": "Borrow 0.50 tUSDT",
+      "tx": "0x2f0ec532fa554f6e0bcdb61ac25f859bc79d5f0807b993a02b5c29528ace3d06"
+    },
+    {
+      "step": "Approve 0.50075 tUSDT",
+      "tx": "0xfe7add9c8b7ba075de87e68c4a35f7cda0608940abb10b10e59ef4df962bf014"
+    },
+    {
+      "step": "Repay and unlock",
+      "tx": "0x04a69d90fb4045954fe7de2fa2adb26c5e5dab7abf370b0052a482ec8c7e7d63"
+    },
+    {
+      "step": "Burn 0.003 zZEC",
+      "tx": "0xffac0d2f390d5df6bc63043d135e6a0646ad94a3dbdbbc4dbcd8a427dc2439bc"
+    },
+    {
+      "step": "Zcash payout",
+      "tx": "2a30fbd8f32284d544702d54fd7e26eeeff70cb9ba500ddc26120efeda0d089f"
+    },
+    {
+      "step": "first payout vote",
+      "tx": "0xc9dcd752269a8aa56ad26641decf43f9a42a0baf45aaecb922b0e1bac3e3101f"
+    },
+    {
+      "step": "payout confirmed",
+      "tx": "0xeaa80696b22606429c0d652ae39853fed8c30e065379ab4dff61e8a61fe1b2a5"
+    }
+  ],
+  "address": "0x9c6de350f6dc05b2bf391788a79fb68833c87abe",
+  "vault": "t2BQqCrJ1iAhaTtr7a28uVBWjxxvgDyMPRS",
+  "output": 1,
+  "receivedZat": 280000,
+  "feeZat": 20000,
+  "confirmations": 24
+}
