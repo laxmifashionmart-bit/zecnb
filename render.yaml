@@ -1,0 +1,16 @@
+# yaml-language-server: $schema=https://render.com/schema/render.yaml.json
+# Read-only network checks. This Blueprint has no custody or relay services.
+services:
+  - type: web
+    name: zecnb-bridge-preflight
+    runtime: node
+    plan: free
+    region: singapore
+    rootDir: deploy/render
+    autoDeployTrigger: "off"
+    buildCommand: node --check server.mjs && node --test checks.test.mjs
+    startCommand: node server.mjs
+    healthCheckPath: /healthz
+    envVars:
+      - key: NODE_VERSION
+        value: "24.22.3"
