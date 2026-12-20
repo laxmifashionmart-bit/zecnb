@@ -124,3 +124,22 @@ it("rejects other amounts and untrusted Omni request fields before network use",
   ])
     await expect(omniRequest({ ...body, ...bad })).rejects.toThrow();
 });
+
+import { allowTrial } from "../../src/domain/trial-origin";
+it("allows the exact live loan origin and local development only", () => {
+  for (const url of [
+    "https://zecnb.vercel.app",
+    "http://localhost:3000",
+    "http://127.0.0.1:3247",
+  ])
+    expect(allowTrial(url)).toBe(true);
+  for (const url of [
+    "http://zecnb.vercel.app",
+    "https://zecnb.vercel.app:4000",
+    "https://zecnb.vercel.app.invalid",
+    "https://zecnb-preview.vercel.app",
+    "https://zecnb-rishau.vercel.app",
+    "null",
+  ])
+    expect(allowTrial(url)).toBe(false);
+});

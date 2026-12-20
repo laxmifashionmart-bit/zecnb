@@ -1,8 +1,8 @@
 // Read-only chain checks and Omni routing. Signing remains in NoirWallet.
-import { getAddress, keccak256, type Address } from "viem";
+import { getAddress, keccak256, toHex, type Address } from "viem";
 import { z } from "zod";
 import { ensure, raw } from "../domain/amount";
-import { hashOf } from "../domain/vault";
+import { hashOf, zAddress } from "../domain/vault";
 import { wrapped, omni, omniAbi, deposit, minimum } from "../domain/trial";
 import { read } from "./bsc";
 const api = "https://mainnet.api.bridge.nearone.org/api/";
@@ -261,4 +261,39 @@ export async function omniRequest(body: unknown, preview = false) {
   );
   hashOf(direct, "return");
   return { ...base, to: direct as string, relay: String(relay) };
+}
+
+// Never return the deposit destination for these synthetic recipients.
+export async function checkTrialRoute() {
+  const sample = toHex(1, { size: 20 });
+  const result = await omniRequest(
+    {
+      action: "quote",
+      direction: "in",
+      amount: String(deposit),
+      account: sample,
+      refund: zAddress(sample, "return"),
+    },
+    true,
+  );
+  const { relay, depositFee, protocol, gas, block, time } = z
+    .object({
+      relay: z.string(),
+      depositFee: z.string(),
+      protocol: z.string(),
+      gas: z.string(),
+      block: z.string(),
+      time: z.number(),
+      to: z.string().length(35),
+    })
+    .parse(result);
+  const incoming = deposit - raw(depositFee) - raw(relay);
+  const returned = incoming - raw(protocol) - raw(gas);
+  ensure(incoming >= minimum && returned > 0n);
+  return {
+    incoming: String(incoming),
+    returned: String(returned),
+    block,
+    time,
+  };
 }

@@ -236,6 +236,29 @@ async function priceCheck() {
   );
   return ref.price / 1e8;
 }
+export async function checkTrial() {
+  const [price, data] = await Promise.all([
+    priceCheck(),
+    post({ action: "check" }),
+  ]);
+  const q = z
+    .object({
+      incoming: z.string(),
+      returned: z.string(),
+      block: z.string(),
+      time: z.number(),
+    })
+    .parse(data);
+  const incoming = raw(q.incoming),
+    returned = raw(q.returned);
+  ensure(
+    incoming >= minimum &&
+      incoming <= deposit &&
+      returned < incoming &&
+      Math.abs(Date.now() - q.time) < 60000,
+  );
+  return { price, incoming, returned, block: q.block, time: q.time };
+}
 export type Plan = {
   action: Action;
   v: Position;
@@ -261,7 +284,7 @@ export async function prepare(
   const v = await inspect(s, party),
     c = client(s);
   const common = { action, v, source, expires: Date.now() + 90000 };
-  const price = ["fund", "bridge", "draw"].includes(action)
+  const price = ["deploy", "fund", "bridge", "draw"].includes(action)
     ? await priceCheck()
     : undefined;
   if (action === "fund" || action === "draw" || action === "deploy")

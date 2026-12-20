@@ -277,7 +277,7 @@ async function main() {
     async function connect() {
       await page.goto(url + "/trial", { timeout: 60000 });
       await page
-        .getByText("Use your verified local build", { exact: false })
+        .getByText("Mainnet testing requires", { exact: false })
         .waitFor({ state: "hidden" });
       await page.getByLabel("Lender address").fill(l);
       await page.getByLabel("Borrower address").fill(b);

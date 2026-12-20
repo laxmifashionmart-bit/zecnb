@@ -11,6 +11,7 @@ import {
 import {
   prepare,
   confirmTrial,
+  checkTrial,
   inspect,
   status,
   type Plan,
@@ -24,6 +25,7 @@ import {
   type Action,
 } from "@/domain/trial";
 import { ensure } from "@/domain/amount";
+import { allowTrial } from "@/domain/trial-origin";
 import { USDT } from "@/domain/registry";
 import "../borrow/loan.css";
 import "./trial.css";
@@ -532,9 +534,12 @@ export default function Trial() {
     [borrower, B] = useState(""),
     [error, M] = useState(""),
     [waiting, W] = useState(false),
-    [local, T] = useState(false);
+    [enabled, T] = useState(false),
+    [checking, setChecking] = useState(false),
+    [preview, setPreview] = useState<Awaited<ReturnType<typeof checkTrial>>>(),
+    [checkError, setCheckError] = useState("");
   useEffect(() => {
-    T(["localhost", "127.0.0.1"].includes(location.hostname));
+    T(allowTrial(location.origin));
     const fields = localStorage.getItem(accountsKey)?.split(",");
     if (fields?.length === 2) {
       L(fields[0]);
@@ -558,7 +563,22 @@ export default function Trial() {
         for (const e of events) p?.removeListener?.(e, clear);
     };
   }, [s]);
+  async function preflight() {
+    setChecking(true);
+    setPreview(undefined);
+    setCheckError("");
+    try {
+      setPreview(await checkTrial());
+    } catch {
+      setCheckError(
+        "Could not confirm the bridge, fees or price floor. Stop before funding. Retry later. Existing loans can still be managed.",
+      );
+    } finally {
+      setChecking(false);
+    }
+  }
   async function open() {
+    if (!allowTrial(location.origin)) return;
     W(true);
     M("");
     try {
@@ -632,6 +652,39 @@ export default function Trial() {
         <div className="loanCols">
           <section className="box stack">
             <h2>Two BSC accounts</h2>
+            {enabled && (
+              <>
+                <button
+                  className="btn secondary"
+                  disabled={checking || waiting}
+                  onClick={preflight}
+                >
+                  {checking ? "Checking current fees…" : "Check route and fees"}
+                </button>
+                <div role="status" aria-live="polite">
+                  {checkError}
+                  {preview && (
+                    <>
+                      {row("ZEC reference", preview.price.toFixed(2) + " USDT")}
+                      {row(
+                        "Estimated on BSC",
+                        z(preview.incoming) + " wrapped ZEC",
+                      )}
+                      {row(
+                        "Estimated return",
+                        z(preview.returned) + " native ZEC",
+                      )}
+                      <p>
+                        Sample quote at{" "}
+                        {date(BigInt(Math.floor(preview.time / 1000)))} · BSC
+                        block {preview.block}. Excludes miner fees and BNB gas.
+                        Delivery is unverified.
+                      </p>
+                    </>
+                  )}
+                </div>
+              </>
+            )}
             <label>
               Lender address
               <input
@@ -659,15 +712,16 @@ export default function Trial() {
             </p>
             <button
               className="btn"
-              disabled={waiting || !local || !lender || !borrower}
+              disabled={waiting || !enabled || !lender || !borrower}
               onClick={open}
             >
               <Wallet size={17} />
               Connect NoirWallet
             </button>
-            {!local && (
+            {!enabled && (
               <p>
-                Use your verified local build on localhost for mainnet tests.
+                Mainnet testing requires https://zecnb.vercel.app/trial or your
+                verified local build.
               </p>
             )}
           </section>

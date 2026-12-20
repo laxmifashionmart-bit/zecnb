@@ -1,4 +1,5 @@
-import { omniRequest } from "@/adapters/omni";
+import { allowTrial } from "@/domain/trial-origin";
+import { omniRequest, checkTrialRoute } from "@/adapters/omni";
 import { poolInfo } from "@/adapters/pool-market";
 import { loanRequest } from "@/adapters/loan-routes";
 import { buying } from "@/adapters/buy";
@@ -102,7 +103,8 @@ export async function GET(req: NextRequest, ctx: Context) {
   try {
     if (!(await permit()))
       return reply({ error: "Back off for one minute" }, 429);
-    if (path === "borrow" && !req.nextUrl.search) return reply(await poolInfo());
+    if (path === "borrow" && !req.nextUrl.search)
+      return reply(await poolInfo());
     if (path === "markets" && !req.nextUrl.search)
       return reply(await markets(), 200, true);
     if (path === "candles" && [...req.nextUrl.searchParams.keys()].length === 1)
@@ -152,7 +154,21 @@ export async function POST(req: NextRequest, ctx: Context) {
     if (!(await permit())) return reply({}, 429);
     const data = await body(req);
 
-    if (path === "trial-bridge") return reply(await omniRequest(data));
+    if (path === "trial-bridge") {
+      if (
+        !allowTrial(origin) ||
+        origin !== (local ? "http://" : "https://") + host
+      )
+        return reply({}, 403);
+      if (
+        z
+          .object({ action: z.literal("check") })
+          .strict()
+          .safeParse(data).success
+      )
+        return reply(await checkTrialRoute());
+      return reply(await omniRequest(data));
+    }
     if (path === "borrow") return reply(await loanRequest(data));
     if (path === "zec-buy") {
       if (!pilotEnabled())

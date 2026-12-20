@@ -4,7 +4,7 @@ Fund with ZEC. Trade on BNB Chain.
 
 ## Demonstrate a ZEC-backed USDT loan
 
-For the separate [small mainnet trial](docs/small-loan.md), use two accounts in NoirWallet on localhost. One supplies 0.50 USDT. The other bridges 0.003 ZEC via Omni and pledges wrapped ZEC. The contract is unaudited and native redemption has not been tested with real funds. Run `pnpm trial:check` before spending gas.
+For the separate [small mainnet trial](docs/small-loan.md), use two accounts in NoirWallet on [the production trial page](https://zecnb.vercel.app/trial) or localhost. One supplies 0.50 USDT. The other bridges 0.003 ZEC via Omni and pledges wrapped ZEC. The contract is unaudited and native redemption has not been tested with real funds. Choose **Check route and fees** before spending gas.
 
 Run `pnpm install --frozen-lockfile` and `pnpm dev` with Node 24. Open [the interactive demo](http://localhost:3000/pool-demo). Supply 20 test USDT, post 0.01 simulated ZEC, draw 2 USDT, advance the clock, repay, release collateral and withdraw the stake. Export the receipt to [Verify](http://localhost:3000/verify) to replay the contract locally. No wallet or funds are required.
 

@@ -705,7 +705,7 @@ export default function Lending({ stake = false }: { stake?: boolean }) {
           </a>
         </div>
         <a className="link" href="/trial">
-          Small mainnet loan
+          0.50 USDT mainnet trial
         </a>
         <a className="btn small" href="/pool-demo">
           Run loan demo <ArrowUpRight size={16} />

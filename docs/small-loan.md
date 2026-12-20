@@ -1,6 +1,6 @@
 # Test a 0.50 USDT loan with NoirWallet
 
-The `/trial` page runs locally and sends **real mainnet requests** to NoirWallet. Use two accounts you control for this test. There is no pre-funded market. The lender supplies the entire loan, the borrower posts collateral, and successful repayment pays the lender 0.00075 USDT in interest. Across your own two accounts, interest is an internal transfer. Gas and bridge fees are expenses.
+[The mainnet trial](https://zecnb.vercel.app/trial) sends **real mainnet requests** to NoirWallet. Use two accounts you control for this test. There is no pre-funded market. The lender supplies the entire loan, the borrower posts collateral, and successful repayment pays the lender 0.00075 USDT in interest. Across your own two accounts, interest is an internal transfer. Gas and bridge fees are expenses.
 
 **Experimental and unaudited.** The lender can lose 0.50 USDT. The borrower can lose the full 0.003 ZEC plus fees. The native Zcash round trip through Omni has not been verified with real funds. Do not accept deposits from others for this test.
 
@@ -11,6 +11,10 @@ No ZEC sale is required. Native ZEC goes to the [Zcash connector](https://nearbl
 The BSC draw transaction must show the lock and [USDT](https://bscscan.com/token/0x55d398326f99059fF775485246999027B3197955) payment together. Repayment returns the wrapped token. Getting native ZEC back requires a separate irreversible burn on [the bridge](https://bscscan.com/address/0x073C8a225c8Cf9d3f9157F5C1a1DbE02407f5720) and a successful Zcash payout. Never send assets manually to any listed contract.
 
 ## Before spending anything
+
+On the [live loan page](https://zecnb.vercel.app/trial), choose **Check route and fees** before connecting. The sample uses synthetic addresses and cannot send funds. Stop if the check fails or your wallet shows a security warning. Skip the local installation steps when using the website.
+
+### Optional local build
 
 Use Node 24 and pnpm 11.25.0 on the computer with NoirWallet. From the project root, run
 
@@ -23,7 +27,9 @@ pnpm exec next start -H 127.0.0.1 -p 3247
 
 The check recompiles the contract and compares it with the app artifact. It reads mainnet fees, checks the token mapping and contract hashes, and compares two deposit address derivations for synthetic accounts with registration skipped. It cannot establish delivery. **Stop if it fails.** No credentials, NEAR account, Templar, Rhea, 1Click or MetaMask are required.
 
-Go to [the loan page](http://127.0.0.1:3247/trial). Verify the origin. Stop on a wallet security warning, unknown destination, unexpected data or unlimited approval. Never share seed phrases or keys. Use the same browser profile and origin throughout.
+Go to [the local loan page](http://127.0.0.1:3247/trial). Verify the origin. Stop on a wallet security warning, unknown destination, unexpected data or unlimited approval. Never share seed phrases or keys. Use the same browser profile and origin throughout.
+
+## Required balances
 
 | Noir account | Starting balances |
 | --- | --- |
