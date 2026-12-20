@@ -9,10 +9,16 @@ import {
   testHash,
   lot,
 } from "../domain/bridge";
-import { bridgeClient, inspectBridge } from "./bridge-read";
+import { hashOf } from "../domain/vault";
+import { configuredClient, inspectBridge } from "./bridge-read";
 import type { Provider } from "./wallet";
 
-export type Session = { p: Provider; zc: Provider; owner: Address };
+export type Session = {
+  p: Provider;
+  zc: Provider;
+  owner: Address;
+  mainnet: boolean;
+};
 function providers() {
   const n = (
     window as Window & {
@@ -25,11 +31,14 @@ function providers() {
   ).noirwallet;
   ensure(
     n?.isNoirWallet && n.ethereum?.request && n.zcash?.request,
-    "Unlock NoirWallet and enable both test networks.",
+    "Unlock NoirWallet and enable both networks.",
   );
   return { p: n.ethereum, zc: n.zcash };
 }
-async function bound(s?: Session): Promise<Session> {
+async function bound(
+  s?: Session,
+  live = s?.mainnet ?? false,
+): Promise<Session> {
   const { p, zc } = providers();
   ensure(!s || (p === s.p && zc === s.zc), "NoirWallet changed.");
   const a = await p.request({
@@ -40,26 +49,27 @@ async function bound(s?: Session): Promise<Session> {
     "Account changed. Reconnect.",
   );
   ensure(
-    (await p.request({ method: "eth_chainId" })) === "0x61",
-    "Select BSC Testnet (97) in NoirWallet.",
+    (await p.request({ method: "eth_chainId" })) === (live ? "0x38" : "0x61"),
+    live
+      ? "Select BSC mainnet (56) in NoirWallet."
+      : "Select BSC Testnet (97) in NoirWallet.",
   );
-  return { p, zc, owner: getAddress(a[0]) };
+  return { p, zc, mainnet: live, owner: getAddress(a[0]) };
 }
 export async function connectBridge(cfg: Config) {
-  const s = await bound();
-  const v = await inspectBridge(bridgeClient(), cfg, s.owner);
+  const s = await bound(undefined, !!cfg.mainnet);
+  const v = await inspectBridge(configuredClient(cfg), cfg, s.owner);
   await bound(s);
   return { s, v };
 }
 async function zAddress(s: Session, connect: boolean) {
-  const r = z
-    .object({ transparent: z.string() })
-    .parse(
-      await s.zc.request({
-        method: connect ? "zcash_requestAccounts" : "zcash_getAccounts",
-      }),
-    );
-  testHash(r.transparent);
+  const r = z.object({ transparent: z.string() }).parse(
+    await s.zc.request({
+      method: connect ? "zcash_requestAccounts" : "zcash_getAccounts",
+    }),
+  );
+  if (s.mainnet) hashOf(r.transparent, "return");
+  else testHash(r.transparent);
   return r.transparent;
 }
 export type Review = Plan & {
@@ -79,7 +89,8 @@ export async function review(
   previous?: Review,
 ): Promise<Review> {
   await bound(s);
-  const c = bridgeClient(),
+  ensure(s.mainnet === !!cfg.mainnet, "Network changed.");
+  const c = configuredClient(cfg),
     v = await inspectBridge(c, cfg, s.owner);
   const refund =
     k === "deposit" || k === "redeem"
@@ -117,23 +128,21 @@ export async function review(
           .optional(),
       })
       .parse(await s.zc.request({ method: "zcash_getBalance", params: [] }));
-    const estimate = z
-      .object({ fee: z.string(), maxAmount: z.string() })
-      .parse(
-        await s.zc.request({
-          method: "zcash_getMaxTransfer",
-          params: [
-            { to: item.to, feeTier: "standard", fundingSource: "transparent" },
-          ],
-        }),
-      );
+    const estimate = z.object({ fee: z.string(), maxAmount: z.string() }).parse(
+      await s.zc.request({
+        method: "zcash_getMaxTransfer",
+        params: [
+          { to: item.to, feeTier: "standard", fundingSource: "transparent" },
+        ],
+      }),
+    );
     const fee = parse(estimate.fee, 8);
     ensure(
       balance.accounts?.[0]?.synced !== false &&
         fee <= 10000n &&
         parse(balance.transparent, 8, true) >= lot + fee &&
         parse(estimate.maxAmount, 8, true) >= lot,
-      "Check sync, test ZEC balance and fee.",
+      "Check sync, ZEC balance and fee.",
     );
     return { ...item, fee };
   }
@@ -152,8 +161,10 @@ export async function review(
   const gas = (estimated * 12n) / 10n,
     fee = gas * price;
   ensure(
-    fee > 0n && fee <= 10000000000000000n && fee <= balance,
-    "Check tBNB gas balance or gas cap.",
+    fee > 0n &&
+      fee <= (s.mainnet ? 100000000000000n : 10000000000000000n) &&
+      fee <= balance,
+    "Check BNB gas balance or gas cap.",
   );
   await c.call({ ...req, gas, gasPrice: price });
   return { ...item, fee, gas, price };
@@ -190,7 +201,7 @@ export async function send(
         to: r.to,
         value: "0x0",
         data: r.data,
-        chainId: "0x61",
+        chainId: s.mainnet ? "0x38" : "0x61",
         gas: toHex(current.gas!),
         gasPrice: toHex(current.price!),
       },
@@ -200,14 +211,15 @@ export async function send(
   return hash;
 }
 export async function settled(
+  cfg: Config,
   owner: Address,
   to: string,
   data: Hex,
   hash: string,
 ) {
   ensure(isHash(hash));
-  const c = bridgeClient();
-  ensure((await c.getChainId()) === 97);
+  const c = configuredClient(cfg);
+  ensure((await c.getChainId()) === (cfg.mainnet ? 56 : 97));
   const [t, r, b] = await Promise.all([
     c.getTransaction({ hash }),
     c.getTransactionReceipt({ hash }),

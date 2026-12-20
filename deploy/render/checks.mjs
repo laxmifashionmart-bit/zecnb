@@ -1,3 +1,17 @@
+import { readFileSync } from "node:fs";
+const files = new Map(
+  Object.entries({
+    "/demo": ["index.html", "text/html; charset=utf-8"],
+    "/demo/style.css": ["style.css", "text/css"],
+    "/demo/logo.svg": ["logo.svg", "image/svg+xml"],
+    "/demo/wave.svg": ["wave.svg", "image/svg+xml"],
+    "/demo/run.json": ["run.json", "application/json"],
+    "/demo/replay.js": ["replay.js", "text/javascript"],
+  }).map(([path, [file, type]]) => [
+    path,
+    { type, body: readFileSync(new URL("./demo/" + file, import.meta.url)) },
+  ]),
+);
 import { createServer } from "node:http";
 
 const bsc = "https://bsc-dataseed.bnbchain.org/";
@@ -97,7 +111,7 @@ const bridge = {
   mainnetBridgeReady: false,
   depositsEnabled: false,
   reason:
-    "Independent bridge limited to chain 97 and test assets. No signing or relay service. Do not send funds.",
+    "Bridge evidence is from isolated local chains. No signing or relay service. Do not send funds.",
 };
 
 export function server(observe = monitor()) {
@@ -113,13 +127,28 @@ export function server(observe = monitor()) {
       res.setHeader("Allow", "GET, HEAD");
       return send(405, { error: "Read only" });
     }
+    const file = files.get(req.url);
+    if (file) {
+      res.setHeader("content-type", file.type);
+      res.setHeader(
+        "content-security-policy",
+        "default-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
+      );
+      res.setHeader("referrer-policy", "no-referrer");
+      res.end(file.body);
+      return;
+    }
     switch (req.url) {
       case "/healthz":
         return send(200, { process: "running" });
       case "/readyz":
         return send(503, bridge);
       case "/":
-        return send(200, { ...bridge, networkChecks: "/status" });
+        return send(200, {
+          ...bridge,
+          networkChecks: "/status",
+          loanReplay: "/demo",
+        });
       case "/status":
         try {
           return send(200, { ...bridge, observations: await observe() });

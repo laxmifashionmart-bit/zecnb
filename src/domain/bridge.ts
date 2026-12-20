@@ -13,6 +13,7 @@ import {
 } from "viem";
 import { ensure } from "./amount";
 import { bridgeAbi } from "./bridge-code";
+import { hashOf, vaultScript, zAddress } from "./vault";
 import { trialAbi } from "./trial-code";
 export { bridgeRpc } from "./bridge-rpc";
 export const lot = 300000n,
@@ -37,7 +38,35 @@ export function testHash(address: string, vault = false) {
   );
   return hash;
 }
-export type Config = { address: Address; vault: Hex; operators: Address[] };
+export type Config = {
+  address: Address;
+  vault: Hex;
+  operators: Address[];
+  mainnet?: { lender: Address; borrower: Address; pubs: string[] };
+};
+// Public manifest only. Reconstruct the 2-of-3 address instead of trusting a supplied script hash.
+export function mainnetConfig(input: string): Config {
+  const [address, lender, borrower, ...keys] = input.trim().split(",");
+  ensure(
+    keys.length === 6,
+    "Expected three operator addresses and three fresh Zcash public keys.",
+  );
+  const pubs = keys.slice(3),
+    vault = vaultScript(pubs);
+  const cfg = config([address, vault.hash, ...keys.slice(0, 3)].join(","));
+  const parties = [getAddress(lender), getAddress(borrower)];
+  ensure(
+    new Set([cfg.address, ...cfg.operators, ...parties, zeroAddress]).size ===
+      7,
+    "Invalid or overlapping roles.",
+  );
+  return {
+    ...cfg,
+    mainnet: { lender: parties[0], borrower: parties[1], pubs },
+  };
+}
+export const usdtHash =
+  "0x97a48aa4c129657440dafdacd4c836389734d28cc4a0ca7403e68da660a74a59";
 export function config(input: string): Config {
   const [address, hash, ...ops] = input.split(",");
   ensure(
@@ -54,6 +83,8 @@ export function config(input: string): Config {
   };
 }
 export type BridgeState = {
+  mainnet?: boolean;
+  ready?: boolean;
   bridge: Address;
   loan: Address;
   dollar: Address;
@@ -96,12 +127,21 @@ export function steps(s: BridgeState): Step[] {
     l = s.owner === s.lender;
   if (s.stable > 0n) a.push("revoke");
   if (s.approved > 0n) a.push("unlock");
+  const open = !s.mainnet || s.ready === true;
   if (l) {
-    if (s.state === 0 && s.phase === 0 && !s.paused) a.unshift("supply");
-    if (s.state === 1) a.unshift("cancel");
+    if (
+      s.state === 0 &&
+      s.phase === 0 &&
+      !s.paused &&
+      open &&
+      (!s.mainnet || !s.expiry)
+    )
+      a.unshift("supply");
+    if (s.state === 1 && (!s.mainnet || s.now > s.expiry || s.phase >= 2))
+      a.unshift("cancel");
     if (s.state === 2 && s.now > s.expiry + 172800n) a.unshift("claim");
   } else {
-    if (s.state === 1 && !s.paused) {
+    if (s.state === 1 && !s.paused && open) {
       if (s.phase === 0 && s.expiry > s.now + 3600n) a.unshift("deposit");
       if (s.phase === 1 && s.receipt === lot && s.expiry > s.now + 120n)
         a.unshift("draw");
@@ -113,6 +153,11 @@ export function steps(s: BridgeState): Step[] {
 }
 export type Plan = { label: string; to: string; data?: Hex };
 export function plan(s: BridgeState, k: Step, refund?: string): Plan {
+  const item = buildPlan(s, k, refund);
+  if (s.mainnet) item.label = item.label.replace("tUSDT", "USDT");
+  return item;
+}
+function buildPlan(s: BridgeState, k: Step, refund?: string): Plan {
   ensure(steps(s).includes(k), "Terms changed. Refresh and review.");
   const approval = (to: Address, value: bigint, label: string) => ({
     to,
@@ -133,13 +178,15 @@ export function plan(s: BridgeState, k: Step, refund?: string): Plan {
   });
   switch (k) {
     case "deposit":
-      return { to: testZ(s.vault, true), label: "Deposit 0.003 test ZEC" };
+      return s.mainnet
+        ? { to: zAddress(s.vault, "vault"), label: "Deposit 0.003 ZEC" }
+        : { to: testZ(s.vault, true), label: "Deposit 0.003 test ZEC" };
     case "supply":
     case "repay": {
       const due = k === "supply" ? cash : repayment;
       ensure(
         (k === "supply" ? s.lenderCash : s.borrowerCash) >= due,
-        "Insufficient test USDT.",
+        "Insufficient USDT.",
       );
       ensure(
         s.stable === 0n || s.stable === due,
@@ -162,7 +209,7 @@ export function plan(s: BridgeState, k: Step, refund?: string): Plan {
       );
       ensure(
         s.borrowerCash >= repayment - cash,
-        "Reserve 0.00075 tUSDT for interest.",
+        "Reserve 0.00075 USDT for interest.",
       );
       if (!s.approved) return approval(s.bridge, lot, "Approve 0.003 zZEC");
       return {
@@ -181,7 +228,7 @@ export function plan(s: BridgeState, k: Step, refund?: string): Plan {
         data: encodeFunctionData({
           abi: bridgeAbi,
           functionName: "redeem",
-          args: [testHash(refund!)],
+          args: [s.mainnet ? hashOf(refund!, "return") : testHash(refund!)],
         }),
       };
     case "cancel":

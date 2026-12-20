@@ -25,6 +25,7 @@
     "bridge:build": "tsx scripts/bridge-build.ts",
     "bridge:operator": "tsx scripts/bridge-operator.ts",
     "test:bridge": "tsx scripts/bridge-test.ts",
+    "demo:bridge": "tsx scripts/bridge-test.ts --fork",
     "test:bridge-browser": "tsx scripts/bridge-test.ts --browser",
     "test:pool": "tsx scripts/pool-test.ts",
     "test:trial": "tsx scripts/trial-build.ts && tsx scripts/trial-fork.ts",

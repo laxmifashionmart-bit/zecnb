@@ -1,8 +1,8 @@
-// Operators use their own synced zcashd test wallets. Only transparent, fixed-size
+// Operators use their own synced zcashd wallets. Only transparent, fixed-size
 // outputs are eligible. The server and web client never handle signing keys.
 import { ensure } from "../src/domain/amount";
 import { lot, paid, testZ, type BridgeState } from "../src/domain/bridge";
-import { vaultScript } from "../src/domain/vault";
+import { vaultScript, zAddress } from "../src/domain/vault";
 import type { Hex } from "viem";
 // zcashd's legacy RPC has method-dependent JSON results.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -10,7 +10,7 @@ export type NativeRpc = (method: string, ...args: unknown[]) => Promise<any>;
 export function nativeBridge(
   rpc: NativeRpc,
   pubs: string[],
-  chain: "regtest" | "test",
+  chain: "regtest" | "test" | "main",
 ) {
   const vault = vaultScript(pubs),
     script = "a914" + vault.hash.slice(2) + "87";
@@ -20,12 +20,16 @@ export function nativeBridge(
       info.chain === chain && s.vault === vault.hash,
       "Wrong network or vault.",
     );
-    if (chain === "test") {
+    if (chain !== "regtest") {
+      ensure(
+        (chain === "main") === !!s.mainnet,
+        "Network configuration mismatch.",
+      );
       ensure(
         info.initialblockdownload !== true &&
           info.blocks >= info.headers - 1 &&
           info.verificationprogress > 0.99,
-        "Sync the Zcash test node.",
+        "Sync the Zcash node.",
       );
       const tip = await rpc("getblock", info.bestblockhash);
       ensure(
@@ -108,7 +112,9 @@ export function nativeBridge(
     const raw =
       partial ??
       (await rpc("createrawtransaction", [input], {
-        [testZ(s.destination)]: 0.0028,
+        [chain === "main"
+          ? zAddress(s.destination, "return")
+          : testZ(s.destination)]: 0.0028,
       }));
     ensure(
       typeof raw === "string" && raw.length < 8192 && /^[0-9a-f]+$/.test(raw),

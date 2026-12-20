@@ -1,3 +1,8 @@
+import { mainnetBuild } from "./mainnet-build";
+import { mainnetAbi } from "../src/domain/mainnet-code";
+import { mainnetConfig, steps, cash } from "../src/domain/bridge";
+import { USDT } from "../src/domain/registry";
+import { storageKey } from "../src/adapters/engine";
 import { testDesk } from "./bridge-browser";
 import { strict as assert } from "node:assert";
 import { spawn } from "node:child_process";
@@ -8,13 +13,15 @@ import { tmpdir } from "node:os";
 import { relayStep } from "./bridge-relay";
 import {
   createTestClient,
+  createPublicClient,
+  toHex,
   http,
   publicActions,
   walletActions,
   formatUnits,
   type Hex,
 } from "viem";
-import { bscTestnet as chain } from "viem/chains";
+import { bsc, bscTestnet } from "viem/chains";
 import { compileBridge } from "./bridge-build";
 import { regtest } from "./pool-regtest";
 import { nativeBridge } from "./bridge-native";
@@ -30,7 +37,25 @@ import {
   type Step,
 } from "../src/domain/bridge";
 async function main() {
-  const init = await compileBridge(),
+  const fork = process.argv.includes("--fork");
+  const snapshot = fork && process.argv.includes("--token-only");
+  const chain = fork ? bsc : bscTestnet;
+  const upstream =
+    process.env.BSC_FORK_RPC_URL || "https://bsc-dataseed.bnbchain.org";
+  const pin = fork
+    ? (
+        await createPublicClient({
+          chain: bsc,
+          transport: http(upstream),
+        }).getBlock({ blockTag: "finalized" })
+      ).number
+    : undefined;
+  if (fork)
+    assert(
+      !process.argv.includes("--browser"),
+      "Use local RPC for the fork run",
+    );
+  const init = fork ? await mainnetBuild() : await compileBridge(),
     z = await regtest();
   const port = 25100 + Math.floor(Math.random() * 800),
     url = "http://127.0.0.1:" + port;
@@ -45,40 +70,71 @@ async function main() {
       "--port",
       String(port),
       "--chain-id",
-      "97",
+      String(chain.id),
+      ...(pin && !snapshot
+        ? [
+            "--fork-url",
+            upstream,
+            "--fork-block-number",
+            String(pin),
+            "--timeout",
+            "10000",
+            "--no-rate-limit",
+            "--no-storage-caching",
+          ]
+        : []),
       "--slots-in-an-epoch",
       "1",
     ],
-    { stdio: "ignore" },
+    { stdio: ["ignore", "ignore", "inherit"] },
   );
   const c = createTestClient({
       chain,
       mode: "anvil",
-      transport: http(url, { retryCount: 0 }),
+      transport: http(url, { retryCount: 0, timeout: 60000 }),
       cacheTime: 0,
     })
       .extend(publicActions)
       .extend(walletActions),
-    reader = bridgeClient(url);
+    reader = bridgeClient(url, fork);
   const directory = mkdtempSync(join(tmpdir(), "zecnb-relay-"));
   const native = nativeBridge(z.rpc, z.keys, "regtest");
   let desk: Awaited<ReturnType<typeof testDesk>> | undefined;
   const evidence = {
-    scope:
-      "LOCAL ONLY · Zcash regtest + Anvil chain 97 · no public transactions",
+    forkBlock: pin?.toString(),
+    scope: snapshot
+      ? "LOCAL ONLY · Zcash regtest + local chain 56 with BSC USDT bytecode only · seeded balances · no public transactions"
+      : fork
+        ? "LOCAL ONLY · Zcash regtest + local BSC fork · seeded USDT balances · disposable keys · no public transactions"
+        : "LOCAL ONLY · Zcash regtest + Anvil chain 97 · no public transactions",
     events: [] as { step: string; tx: string }[],
   };
   try {
-    for (let i = 0; i < 100; i++) {
+    for (let i = 0; i < 240 && node.exitCode === null; i++) {
       try {
-        if ((await c.getChainId()) === 97) break;
+        if ((await c.getChainId()) === chain.id) break;
       } catch {}
       await wait(60);
+    }
+    assert.equal(await c.getChainId(), chain.id);
+    assert.equal(await c.getAutomine(), true);
+    if (pin && !snapshot) assert.equal(await c.getBlockNumber(), pin);
+    if (pin && snapshot) {
+      const bytecode = await createPublicClient({
+        chain: bsc,
+        transport: http(upstream),
+      }).getCode({ address: USDT, blockNumber: pin });
+      assert(bytecode);
+      await c.setCode({ address: USDT, bytecode });
     }
     const [l, b, o1, o2, o3] = await c.getAddresses(),
       ops = [o1, o2, o3] as const;
     async function mined(tx: Hex, step: string) {
-      const r = await c.waitForTransactionReceipt({ hash: tx });
+      const r = await c.waitForTransactionReceipt({
+        hash: tx,
+        pollingInterval: 80,
+        timeout: 60000,
+      });
       assert.equal(r.status, "success");
       await c.mine({ blocks: 5 });
       evidence.events.push({ step, tx });
@@ -88,9 +144,27 @@ async function main() {
     async function reverted(request: Promise<Hex>) {
       const hash = await request;
       assert.equal(
-        (await c.waitForTransactionReceipt({ hash })).status,
+        (
+          await c.waitForTransactionReceipt({
+            hash,
+            pollingInterval: 80,
+            timeout: 60000,
+          })
+        ).status,
         "reverted",
       );
+    }
+    if (fork) {
+      for (const [owner, amount] of [
+        [l, cash],
+        [b, repayment - cash],
+      ] as const)
+        await c.setStorageAt({
+          address: USDT,
+          index: storageKey(owner),
+          value: toHex(amount, { size: 32 }),
+        });
+      await c.mine({ blocks: 5 });
     }
     const deploy = await mined(
       await c.deployContract({
@@ -103,9 +177,41 @@ async function main() {
     );
     const address = deploy.contractAddress!;
     const input = [address, z.script, ...ops].join(","),
-      cfg = config(input);
+      cfg = fork
+        ? mainnetConfig([address, l, b, ...ops, ...z.keys].join(","))
+        : config(input);
     const state = (account = b) => inspectBridge(reader, cfg, account);
     const contract = { abi, address };
+    if (fork) {
+      const heartbeat = (account: Hex) =>
+        c.writeContract({
+          address,
+          account,
+          abi: mainnetAbi,
+          functionName: "heartbeat",
+          gas: 120000n,
+        });
+      assert.equal((await state(l)).lenderCash, cash);
+      assert.equal((await state()).dollar, USDT);
+      await assert.rejects(inspectBridge(reader, config(input)));
+      await reverted(heartbeat(b));
+      await mined(await heartbeat(o1), "Operator 1 ready");
+      assert(!steps(await state(l)).includes("supply"));
+      await mined(await heartbeat(o2), "Operator 2 ready");
+      assert(steps(await state(l)).includes("supply"));
+      const checkpoint = await c.snapshot();
+      await c.increaseTime({ seconds: 1801 });
+      await c.mine({ blocks: 5 });
+      assert.equal(
+        await c.readContract({
+          address,
+          abi: mainnetAbi,
+          functionName: "ready",
+        }),
+        false,
+      );
+      await c.revert({ id: checkpoint });
+    }
     const dep = (account: Hex, id: Hex, i: number) =>
       c.writeContract({
         ...contract,
@@ -187,7 +293,7 @@ async function main() {
         await desk.check();
         return;
       }
-      const p = plan(await state(account), k, z.recipient);
+      const p = plan(await state(account), k, fork ? z.ret : z.recipient);
       assert(p.data);
       await mined(
         await c.sendTransaction({
@@ -201,6 +307,12 @@ async function main() {
     };
     await act("supply", l);
     await act("supply", l);
+    if (fork) {
+      const pre = await state();
+      assert.equal(pre.escrow, cash);
+      assert(!steps(await state(l)).includes("cancel"));
+      assert(plan(pre, "deposit").to.startsWith("t3"));
+    }
     if (desk) await desk.startDeposit();
     else funding = await z.rpc("sendtoaddress", z.vaultAddress, 0.003);
     evidence.events.push({ step: "Zcash deposit", tx: funding });
@@ -221,6 +333,18 @@ async function main() {
     await assert.rejects(native.deposit(start, funding, idx + 1));
     const { txid } = await native.deposit(start, funding, idx);
     await reverted(dep(b, txid, idx));
+    // zcashd updates watch-only balances asynchronously after generate.
+    for (let attempt = 0; attempt < 100; attempt++) {
+      const utxos = await z.rpc("listunspent", 24, 9999999, [z.vaultAddress]);
+      if (
+        utxos.some(
+          (o: { txid: string; vout: number }) =>
+            o.txid === funding && o.vout === idx,
+        )
+      )
+        break;
+      await wait(100);
+    }
     assert.equal(await step("first"), "deposit observed");
     assert.equal(await step("first"), "waiting for mint quorum");
     await reverted(dep(o1, txid, idx));
@@ -252,6 +376,18 @@ async function main() {
         args: [recipient],
       }),
     );
+    if (fork) {
+      await mined(
+        await c.writeContract({
+          ...contract,
+          account: o2,
+          functionName: "halt",
+        }),
+        "Pause new loans",
+      );
+      assert.equal((await state()).ready, false);
+      assert(steps(await state()).includes("repay"));
+    }
     await act("repay");
     await act("repay");
     const repaid = await state();
@@ -295,7 +431,9 @@ async function main() {
     assert.equal(final.payoutId, proof);
     await desk?.finish();
     console.log(
-      "PASS · 0.003 ZEC locked, 0.50 tUSDT drawn, " +
+      "PASS · local 0.003 ZEC locked, 0.50 " +
+        (fork ? "fork USDT" : "tUSDT") +
+        " drawn, " +
         formatUnits(final.lenderCash, 18) +
         " repaid, 0.0028 ZEC confirmed.",
     );
@@ -321,7 +459,7 @@ async function main() {
     throw e;
   } finally {
     await desk?.close();
-    node.kill();
+    node.kill("SIGKILL");
     await z.close();
     rmSync(directory, { recursive: true, force: true });
   }
@@ -329,6 +467,7 @@ async function main() {
 main().catch((e) => {
   console.error(
     e.shortMessage || e.message?.slice(0, 280),
+    e.details?.slice(0, 250),
     e.stack
       ?.split("\n")
       .filter((s: string) => s.includes("scripts/"))

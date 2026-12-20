@@ -105,3 +105,19 @@ test("health does not call providers, inputs and writes are rejected, readiness 
   assert.equal(report.mainnetBridgeReady, false);
   assert.equal((await get("/readyz")).status, 503);
 });
+
+test("the recorded loan demo serves only approved files and never calls RPC", async (t) => {
+  const app = server(() => assert.fail("unexpected provider request"));
+  app.listen(0, "127.0.0.1");
+  await once(app, "listening");
+  t.after(() => app.close());
+  const url = "http://127.0.0.1:" + app.address().port + "/demo";
+  assert.equal((await fetch(url)).status, 200);
+  assert.equal((await fetch(url + "/secret")).status, 404);
+  const run = await (await fetch(url + "/run.json")).json();
+  assert.match(run.scope, /LOCAL ONLY/);
+  assert.equal(run.events.length, 17);
+  assert.equal(run.events.at(-1).step, "payout confirmed");
+  assert.equal(run.feeZat + run.receivedZat, 300000);
+  assert.equal(run.confirmations, 24);
+});

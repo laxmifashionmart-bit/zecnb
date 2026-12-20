@@ -19,7 +19,8 @@ import {
   type Review,
   type Session,
 } from "@/adapters/bridge-wallet";
-import { bridgeClient, inspectBridge } from "@/adapters/bridge-read";
+import { zAddress } from "@/domain/vault";
+import { configuredClient, inspectBridge } from "@/adapters/bridge-read";
 import "../borrow/loan.css";
 import "./bridge.css";
 
@@ -60,12 +61,14 @@ function row(name: string, value: string) {
   );
 }
 function balances(v: BridgeState) {
+  const cash = v.mainnet ? "USDT" : "tUSDT",
+    zec = v.mainnet ? " ZEC" : " test ZEC";
   return (
     <>
       <h2>Attested reserves</h2>
-      {row("Vault obligation", z(v.reserves[0]) + " test ZEC")}
+      {row("Vault obligation", z(v.reserves[0]) + zec)}
       {row("zZEC supply", z(v.reserves[1]))}
-      {row("Pending burn settlement", z(v.reserves[2]) + " test ZEC")}
+      {row("Pending burn settlement", z(v.reserves[2]) + zec)}
       <p>
         Two operators report deposits and payouts. Pending obligations include
         the miner fee. Check the native transactions independently.
@@ -74,12 +77,12 @@ function balances(v: BridgeState) {
         Loan ·{" "}
         {v.state === 1 && v.expiry <= v.now ? "Expired" : states[v.state]}
       </h2>
-      {row("Lender", usd(v.lenderCash) + " tUSDT")}
-      {row("Borrower", usd(v.borrowerCash) + " tUSDT")}
+      {row("Lender", usd(v.lenderCash) + " " + cash)}
+      {row("Borrower", usd(v.borrowerCash) + " " + cash)}
       {row("Locked", z(v.locked) + " zZEC")}
-      {row("Debt", v.state === 2 ? "0.50075 tUSDT" : "0 tUSDT")}
+      {row("Debt", (v.state === 2 ? "0.50075 " : "0 ") + cash)}
       {row("Your zZEC", z(v.receipt))}
-      {row("Your tUSDT allowance", usd(v.stable))}
+      {row("Your " + cash + " allowance", usd(v.stable))}
       {row("Your zZEC allowance", z(v.approved))}
       {(v.state === 1 || v.state === 2) &&
         row(
@@ -91,8 +94,8 @@ function balances(v: BridgeState) {
         {Object.entries({
           Bridge: v.bridge,
           Loan: v.loan,
-          tUSDT: v.dollar,
-          Vault: testZ(v.vault, true),
+          [cash]: v.dollar,
+          Vault: v.mainnet ? zAddress(v.vault, "vault") : testZ(v.vault, true),
           Lender: v.lender,
           Borrower: v.borrower,
         }).map(([k, a]) => (
@@ -183,8 +186,13 @@ export default function Bridge({ cfg }: { cfg: Config | null }) {
     [ack, A] = useState(false);
   const guard = useRef(false),
     epoch = useRef(0);
+  const live = !!cfg?.mainnet;
+  const asset = live ? "ZEC" : "test ZEC",
+    stable = live ? "USDT" : "tUSDT",
+    gas = live ? "BNB" : "tBNB";
   const enabled = local && cfg,
-    storage = "zecnb:test-bridge:1:" + cfg?.address;
+    storage =
+      (live ? "zecnb:main-bridge:1:" : "zecnb:test-bridge:1:") + cfg?.address;
   const last = log.at(-1),
     pending = last && !last.status ? last : undefined;
   useEffect(() => {
@@ -259,7 +267,7 @@ export default function Bridge({ cfg }: { cfg: Config | null }) {
         S(session);
         V(state);
       } else {
-        const state = await inspectBridge(bridgeClient(), c, s.owner);
+        const state = await inspectBridge(configuredClient(c), c, s.owner);
         check();
         V(state);
         L(read());
@@ -316,9 +324,9 @@ export default function Bridge({ cfg }: { cfg: Config | null }) {
       );
       const id = pending.id || hash.trim();
       const outcome = pending.data
-        ? await settled(s.owner, pending.to, pending.data, id)
+        ? await settled(c, s.owner, pending.to, pending.data, id)
         : "mint attested";
-      const state = await inspectBridge(bridgeClient(), c, s.owner);
+      const state = await inspectBridge(configuredClient(c), c, s.owner);
       check();
       V(state);
       if (!pending.data)
@@ -338,8 +346,10 @@ export default function Bridge({ cfg }: { cfg: Config | null }) {
   function download() {
     if (!v) return;
     const data = {
-      scope: "ZECNB test networks only · local journal, verify independently",
-      chainId: 97,
+      scope: live
+        ? "ZECNB mainnet · verify both chains independently"
+        : "ZECNB test networks only · local journal, verify independently",
+      chainId: live ? 56 : 97,
       block: String(v.block),
       bridge: v.bridge,
       loan: v.loan,
@@ -354,7 +364,7 @@ export default function Bridge({ cfg }: { cfg: Config | null }) {
     a.href = URL.createObjectURL(
       new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }),
     );
-    a.download = "zecnb-test-bridge.json";
+    a.download = live ? "zecnb-mainnet-bridge.json" : "zecnb-test-bridge.json";
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   }
@@ -374,7 +384,9 @@ export default function Bridge({ cfg }: { cfg: Config | null }) {
   return (
     <main className="wrap page stack loan ownBridge">
       <div className="flex spread">
-        <span className="badge">Test networks only</span>
+        <span className="badge">
+          {live ? "Mainnet · real funds" : "Test networks only"}
+        </span>
         <a className="link" href="/borrow">
           Back to borrowing
         </a>
@@ -382,8 +394,9 @@ export default function Bridge({ cfg }: { cfg: Config | null }) {
       <section className="bridgeHeader stack">
         <h1>ZECNB Bridge</h1>
         <p>
-          Lock test ZEC in a 2-of-3 vault. Use the receipt as loan collateral on
-          BSC Testnet, then repay and return to Zcash.
+          Lock {asset} in a 2-of-3 vault. Use the receipt as loan collateral on
+          {live ? "BSC Mainnet" : "BSC Testnet"}, then repay and return to
+          Zcash.
         </p>
         <div className="bridgePath">
           {["Zcash", "zZEC", "Loan", "Repay", "Burn", "Payout"].map(
@@ -398,10 +411,10 @@ export default function Bridge({ cfg }: { cfg: Config | null }) {
       </section>
       <section className="loanStats">
         {[
-          ["Deposit", "0.003 test ZEC"],
-          ["Principal", "0.50 tUSDT"],
-          ["Repayment", "0.50075 tUSDT"],
-          ["Net return", "0.0028 test ZEC"],
+          ["Deposit", "0.003 " + asset],
+          ["Principal", "0.50 " + stable],
+          ["Repayment", "0.50075 " + stable],
+          ["Net return", "0.0028 " + asset],
         ].map(([key, value]) => (
           <div key={key}>
             <small>{key}</small>
@@ -409,7 +422,7 @@ export default function Bridge({ cfg }: { cfg: Config | null }) {
           </div>
         ))}
       </section>
-      {!enabled && <LocalRecord />}
+      {!enabled && !live && <LocalRecord />}
       <div className="loanCols">
         <section className="box stack">
           <h2>
@@ -417,17 +430,21 @@ export default function Bridge({ cfg }: { cfg: Config | null }) {
               ? s.owner === v.lender
                 ? "Lender"
                 : "Borrower"
-              : "NoirWallet test"}
+              : live
+                ? "NoirWallet mainnet"
+                : "NoirWallet test"}
           </h2>
           {!enabled ? (
             <>
               <strong className="flex">
-                <LockKeyhole size={16} /> Test deployment required
+                <LockKeyhole size={16} />{" "}
+                {live ? "Local signing only" : "Test deployment required"}
               </strong>
               <p>
-                Wallet requests are disabled here. Use a configured local build
-                with Zcash testnet and BSC Testnet (97). Never send mainnet
-                funds.
+                Wallet requests are disabled here.{" "}
+                {live
+                  ? "Use your verified local application."
+                  : "Use a configured local build with Zcash testnet and BSC Testnet (97). Never send mainnet funds."}
               </p>
               <a
                 href="https://github.com/laxmifashionmart-bit/zecnb/blob/main/docs/bridge.md"
@@ -440,9 +457,11 @@ export default function Bridge({ cfg }: { cfg: Config | null }) {
             <>
               {!s && (
                 <p>
-                  Use NoirWallet Testnet Mode and BSC Testnet. The lender and
-                  borrower use separate accounts. Only use this vault for one
-                  deposit.
+                  {live
+                    ? "Real funds. Use NoirWallet on Zcash mainnet and BSC 56."
+                    : "Use NoirWallet Testnet Mode and BSC Testnet."}{" "}
+                  The lender and borrower use separate accounts. Only use this
+                  vault for one deposit.
                 </p>
               )}
               {s && v && (
@@ -454,6 +473,19 @@ export default function Bridge({ cfg }: { cfg: Config | null }) {
                       ? "Expired"
                       : states[v.state]}
                   </strong>
+                  {live && (
+                    <p>
+                      Two operators control custody. The offer locks 0.50 USDT
+                      for up to 24 hours. Never repeat a ZEC transfer, including
+                      after changing devices.
+                    </p>
+                  )}
+                  {live && !v.ready && v.phase < 2 && (
+                    <p>
+                      Waiting for two recent operator confirmations. Repayment
+                      and exits stay open.
+                    </p>
+                  )}
                   {v.paused && (
                     <p>
                       New borrowing halted. Repayment and redemption remain
@@ -468,7 +500,12 @@ export default function Bridge({ cfg }: { cfg: Config | null }) {
                   )}
                   {v.phase >= 2 && (
                     <div>
-                      Native recipient<code>{testZ(v.destination)}</code>
+                      Native recipient
+                      <code>
+                        {live
+                          ? zAddress(v.destination, "return")
+                          : testZ(v.destination)}
+                      </code>
                     </div>
                   )}
                   {v.phase === 2 && (
@@ -515,17 +552,19 @@ export default function Bridge({ cfg }: { cfg: Config | null }) {
                         <p>
                           {p.k === "deposit"
                             ? "Zcash account"
-                            : "Return 0.0028 test ZEC to"}{" "}
+                            : "Return 0.0028 " + asset + " to"}{" "}
                           · {p.refund}
                         </p>
                       )}
                       {row(
                         "Estimated fee cap",
-                        p.data ? usd(p.fee) + " tBNB" : z(p.fee) + " test ZEC",
+                        p.data
+                          ? usd(p.fee) + " " + gas
+                          : z(p.fee) + " " + asset,
                       )}
                       {p.data && (
                         <details>
-                          <summary>Exact call · 0 tBNB value</summary>
+                          <summary>Exact call · 0 {gas} value</summary>
                           <code>{p.data}</code>
                         </details>
                       )}
@@ -535,7 +574,9 @@ export default function Bridge({ cfg }: { cfg: Config | null }) {
                           checked={ack}
                           onChange={(e) => A(e.target.checked)}
                         />{" "}
-                        I checked the test networks, destination and amount.{" "}
+                        I checked the{" "}
+                        {live ? "mainnet accounts" : "test networks"},
+                        destination and amount.{" "}
                         {p.k === "deposit"
                           ? "I have never funded this vault."
                           : ""}
@@ -573,7 +614,8 @@ export default function Bridge({ cfg }: { cfg: Config | null }) {
                             })
                           }
                         >
-                          Review {names[k]}
+                          Review{" "}
+                          {live ? names[k].replace("test ", "") : names[k]}
                         </button>
                       ))}
                       {!steps(v).length && v.phase < 2 && (
@@ -601,7 +643,7 @@ export default function Bridge({ cfg }: { cfg: Config | null }) {
                 <Wallet size={18} />
                 {s ? "Refresh finalized state" : "Connect NoirWallet"}
               </button>
-              <p role="status">{busy ? "Checking test networks…" : msg}</p>
+              <p role="status">{busy ? "Checking both networks…" : msg}</p>
             </>
           )}
         </section>
@@ -613,23 +655,25 @@ export default function Bridge({ cfg }: { cfg: Config | null }) {
               <h2>How the vault works</h2>
               <p>
                 Two of three operators verify a single deposit after 24
-                confirmations. The test receipt can move only between the
+                confirmations. The loan receipt can move only between the
                 parties and this loan.
               </p>
               <p>
                 The borrower has seven days to repay. After a further 48 hours
                 the lender may claim all collateral. A burn requests a separate
-                native payout with a fixed 0.0002 test ZEC miner fee.
+                native payout with a fixed 0.0002 {asset} miner fee.
               </p>
             </>
           )}
         </section>
       </div>
       <div className="summary">
-        Experimental · no monetary value. Operators control redemption. A quorum
-        can lose or misdirect funds. Transparent payments and the exported
-        journal link both chains. This bridge cannot recover a deposit sent to
-        another provider.
+        {live
+          ? "Unaudited · loss of funds possible."
+          : "Experimental · no monetary value."}{" "}
+        Operators control redemption. A quorum can lose or misdirect funds.
+        Transparent payments and the exported journal link both chains. This
+        bridge cannot recover a deposit sent to another provider.
       </div>
     </main>
   );

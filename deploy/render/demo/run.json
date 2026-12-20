@@ -1,0 +1,80 @@
+{
+  "forkBlock": "140437319",
+  "scope": "LOCAL ONLY · Zcash regtest + local BSC fork · seeded USDT balances · disposable keys · no public transactions",
+  "events": [
+    {
+      "step": "deploy",
+      "tx": "0x9cec5b2b655e5eddd1364c3ef1d093c35ac7f9f0784ed3ec907dd88d86b48534"
+    },
+    {
+      "step": "Operator 1 ready",
+      "tx": "0x584a0c99077605cb5936496c7824eab26b25024490e391617010c8bbf62bee57"
+    },
+    {
+      "step": "Operator 2 ready",
+      "tx": "0xec02eee0637ab8af184070ecf2f9314786cecb0082ec1e5a309c13c19e4300ad"
+    },
+    {
+      "step": "Approve 0.50 USDT",
+      "tx": "0xbc01a07ada10d371b96c7ddf25fc26d3e3e258a22fcdc74715ab83483a6d2c0d"
+    },
+    {
+      "step": "Supply 0.50 USDT",
+      "tx": "0xe11d54cf0a97a1b226236328e64a9b8b8e205a9fc62c24aef569680fcf21ec03"
+    },
+    {
+      "step": "Zcash deposit",
+      "tx": "abd4abfc1f2913b2de7ccb2a0e5bd623e6c7f152a01e7ab7143f79037deebb28"
+    },
+    {
+      "step": "first deposit vote",
+      "tx": "0xd323f15408932cb6f87a2c49f976bbe32bbfa5e3dbba68ca28261cc0b5382556"
+    },
+    {
+      "step": "mint",
+      "tx": "0x367bfc9d4e140470ffe264dc06c4d37cf7c20af4d15cdca8987a0bb6bb2cac41"
+    },
+    {
+      "step": "Approve 0.003 zZEC",
+      "tx": "0xd5087dbcd4ec054d89f2258a685c076ebb85dc29e33831bd6007934e5f2aa00c"
+    },
+    {
+      "step": "Borrow 0.50 USDT",
+      "tx": "0x9c0dc2b29112d7125ffbe7aa56550bd4319b393cd305dcbdc1a760d630799658"
+    },
+    {
+      "step": "Pause new loans",
+      "tx": "0x472f18b47aae194d58205b23cf70110bf2c227c40b6921509a67aded4e4255cb"
+    },
+    {
+      "step": "Approve 0.50075 USDT",
+      "tx": "0xda6b2bb236b2b45395b8500280aa29e620613bc98561cd3a6b4acd52372d88f9"
+    },
+    {
+      "step": "Repay and unlock",
+      "tx": "0xe67736e5fbc2f6461557fa38adbf77e4f33d36db62857a627a41f89aefc435b1"
+    },
+    {
+      "step": "Burn 0.003 zZEC",
+      "tx": "0xef263e4f9b8977013f15dc89a91241303e75ca3ce6904b14bb0329be129a20f0"
+    },
+    {
+      "step": "Zcash payout",
+      "tx": "dd79e3e9641517fae198bd745b30a980b6fc66823fa390aa7020579e9f04fa2d"
+    },
+    {
+      "step": "first payout vote",
+      "tx": "0x203e196efaeba1cd6c405ba8fd50e1db2f5a4e8717f1ad2f3cdf5c2f92421aaa"
+    },
+    {
+      "step": "payout confirmed",
+      "tx": "0xa038b2ae06226cfa8ff8460a84ffaac35523762a48f20e3b70fedc77f8701647"
+    }
+  ],
+  "address": "0x734a480c8d0e82b7a092452e7b5f5a38ceb3fa48",
+  "vault": "t2TqmpTu1TDsYAWUivnoWVojkqna669AExs",
+  "output": 0,
+  "receivedZat": 280000,
+  "feeZat": 20000,
+  "confirmations": 24
+}

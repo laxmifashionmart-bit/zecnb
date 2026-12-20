@@ -5,7 +5,11 @@ import {
   keccak256,
   type Address,
 } from "viem";
-import { bscTestnet } from "viem/chains";
+import { mainnetHashes, mainnetAbi } from "../domain/mainnet-code";
+import { USDT } from "../domain/registry";
+import { trialRpc } from "../domain/trial-rpc";
+import { usdtHash } from "../domain/bridge";
+import { bsc, bscTestnet } from "viem/chains";
 import { bridgeAbi as abi, bridgeHashes } from "../domain/bridge-code";
 import { trialAbi } from "../domain/trial-code";
 import {
@@ -16,13 +20,18 @@ import {
   type BridgeState,
 } from "../domain/bridge";
 import { ensure } from "../domain/amount";
-export function bridgeClient(endpoint = bridgeRpc) {
+export function configuredClient(cfg: Config) {
+  return cfg.mainnet ? bridgeClient(trialRpc[0], true) : bridgeClient();
+}
+export function bridgeClient(endpoint = bridgeRpc, mainnet = false) {
   return createPublicClient({
-    chain: bscTestnet,
+    chain: mainnet ? bsc : bscTestnet,
     cacheTime: 0,
     transport: http(endpoint, {
-      batch: { batchSize: 10, wait: 8 },
-      timeout: 12000,
+      batch: endpoint.startsWith("http://127.0.0.1:")
+        ? false
+        : { batchSize: 10, wait: 8 },
+      timeout: endpoint.startsWith("http://127.0.0.1:") ? 60000 : 12000,
       retryCount: 0,
       fetchOptions: {
         redirect: "error",
@@ -38,7 +47,12 @@ export async function inspectBridge(
   cfg: Config,
   account?: Address,
 ): Promise<BridgeState> {
-  ensure((await c.getChainId()) === 97, "BSC testnet only.");
+  const live = cfg.mainnet;
+  const expected = live ? 56 : 97;
+  ensure(
+    c.chain.id === expected && (await c.getChainId()) === expected,
+    "Wrong BSC network.",
+  );
   const b = await c.getBlock({ blockTag: "finalized" }),
     blockNumber = b.number;
   ensure(
@@ -49,9 +63,9 @@ export async function inspectBridge(
     r = { abi, address, blockNumber };
   async function check(a: Address, hash: string) {
     const code = await c.getCode({ address: a, blockNumber });
-    ensure(code && keccak256(code) === hash, "Unexpected test contract. Stop.");
+    ensure(code && keccak256(code) === hash, "Unexpected contract. Stop.");
   }
-  await check(address, bridgeHashes.ZecBridge);
+  await check(address, live ? mainnetHashes.bridge : bridgeHashes.ZecBridge);
   const [
     vault,
     loan,
@@ -89,6 +103,18 @@ export async function inspectBridge(
     vault.toLowerCase() === cfg.vault.toLowerCase() && operators.every(Boolean),
     "Wrong vault or signers.",
   );
+  let ready: boolean | undefined;
+  if (live) {
+    ensure(
+      dollar === USDT && lender === live.lender && borrower === live.borrower,
+      "Unexpected loan parties or token.",
+    );
+    ready = await c.readContract({
+      ...r,
+      abi: mainnetAbi,
+      functionName: "ready",
+    });
+  }
   const owner = account ?? borrower;
   ensure(
     owner === lender || owner === borrower,
@@ -135,8 +161,8 @@ export async function inspectBridge(
     allowance(address),
     allowance(dollar),
     c.readContract({ ...r, functionName: "totalSupply" }),
-    check(loan, bridgeHashes.BridgeLoan),
-    check(dollar, bridgeHashes.BridgeDollar),
+    check(loan, live ? mainnetHashes.loan : bridgeHashes.BridgeLoan),
+    check(dollar, live ? usdtHash : bridgeHashes.BridgeDollar),
   ]);
   ensure(
     l === lender &&
@@ -153,6 +179,8 @@ export async function inspectBridge(
     "Finality changed. Retry.",
   );
   return {
+    mainnet: !!live,
+    ready,
     bridge: address,
     vault,
     loan,

@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>ZECNB · Borrow against ZEC</title>
+  <link rel="stylesheet" href="/demo/style.css" />
+  <header>
+    <img width="142" height="24" alt="ZECNB" src="/demo/logo.svg" /><span
+      class="tag"
+      >Local replay · No real funds</span
+    >
+  </header>
+  <main>
+    <section class="hero">
+      <p class="eyebrow">Zcash &nbsp; / &nbsp; BNB Smart Chain</p>
+      <h1>Borrow against ZEC</h1>
+      <p>
+        Lock ZEC as collateral, borrow USDT and recover the ZEC after repayment.
+      </p>
+    </section>
+    <article>
+      <nav id="tabs" aria-label="Loan stages"></nav>
+      <section class="content">
+        <div class="explain" aria-live="polite">
+          <p class="eyebrow" id="count"></p>
+          <h2 id="title">Loading local evidence…</h2>
+          <p id="story"></p>
+        </div>
+        <div class="ledger">
+          <div><span>Zcash vault</span><strong id="vault"></strong></div>
+          <div><span>Loan debt</span><strong id="debt"></strong></div>
+          <div><span id="side"></span><strong id="result"></strong></div>
+        </div>
+      </section>
+      <footer>
+        <button id="play">▶︎ &nbsp; Play replay</button>
+        <button id="back" aria-label="Previous step">←</button>
+        <button id="forward">Next →</button>
+      </footer>
+      <details id="proof">
+        <summary id="summary">Local transactions</summary>
+        <div id="transactions"></div>
+      </details>
+    </article>
+    <section class="note">
+      <p id="scope"></p>
+      <p>
+        One process ran both signing roles with disposable keys. This
+        transparent loan requires two trusted signers. There was no live wallet
+        connection or public transfer.
+      </p>
+      <p>
+        <a href="/demo/run.json" download="zecnb-loan-replay.json" id="download"
+          >Download evidence ↓</a
+        >
+        <a
+          href="https://github.com/laxmifashionmart-bit/zecnb/blob/render/bridge-preflight/docs/bridge-replay.md"
+          >Reproduce the run ↗</a
+        >
+      </p>
+    </section>
+  </main>
+  <script src="/demo/replay.js"></script>
+</html>
