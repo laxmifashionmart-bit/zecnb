@@ -704,6 +704,9 @@ export default function Lending({ stake = false }: { stake?: boolean }) {
             Stake USDT
           </a>
         </div>
+        <a className="link" href="/custody">
+          Native ZEC · Custodial pilot
+        </a>
         <a className="link" href="/bridge">
           ZECNB Bridge · testnet
         </a>

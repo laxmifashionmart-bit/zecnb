@@ -1,0 +1,83 @@
+.custHead {
+  background:
+    linear-gradient(105deg, #111317 30%, #11131788),
+    url(/wave.svg) center right/cover;
+  border: 1px solid var(--edge);
+  border-radius: 20px;
+  padding: clamp(22px, 4vw, 42px);
+}
+.custHead > div {
+  max-width: 630px;
+}
+.custHead span,
+.custody .notice {
+  color: var(--gold);
+  font: 14px var(--mono);
+}
+.custody .box,
+.custody .stack,
+.custody .split > * {
+  min-width: 0;
+}
+.custody input:not([type="checkbox"]),
+.custody select {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  background: var(--ink);
+  border: 1px solid var(--edge);
+  color: var(--white);
+  padding: 13px;
+  margin-top: 8px;
+  border-radius: 12px;
+  font: 14px var(--mono);
+}
+.custody .btn,
+.custody .link {
+  white-space: normal;
+}
+.custody .flex {
+  gap: 9px;
+  flex-wrap: wrap;
+}
+.custody .split {
+  font-size: 14px;
+  gap: 14px;
+}
+.custody .split strong {
+  overflow-wrap: anywhere;
+}
+.custody .position,
+.custody .reviewBox {
+  padding: 16px;
+  border-radius: 16px;
+  background: var(--ink);
+  border: 1px solid var(--edge);
+}
+.custody summary {
+  cursor: pointer;
+  color: var(--gold);
+}
+.custody details code {
+  max-height: 145px;
+  overflow: auto;
+  display: block;
+}
+.custody code {
+  display: block;
+  color: var(--white);
+}
+.custody .notice:empty {
+  display: none;
+}
+.custody .poolTabs button[aria-pressed="true"] {
+  color: var(--gold);
+  background: var(--edge);
+}
+.custody .poolTabs button {
+  border-radius: 9px;
+  padding: 10px;
+  background: none;
+  color: var(--muted);
+  flex: 1;
+}

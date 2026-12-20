@@ -1,3 +1,4 @@
+import { custodyProof } from "@/adapters/custody-proof";
 import { allowTrial } from "@/domain/trial-origin";
 import { omniRequest, checkTrialRoute } from "@/adapters/omni";
 import { poolInfo } from "@/adapters/pool-market";
@@ -153,6 +154,14 @@ export async function POST(req: NextRequest, ctx: Context) {
   try {
     if (!(await permit())) return reply({}, 429);
     const data = await body(req);
+    if (path === "custody-proof") {
+      if (
+        !allowTrial(origin) ||
+        origin !== (local ? "http://" : "https://") + host
+      )
+        return reply({}, 403);
+      return reply(await custodyProof(data));
+    }
 
     if (path === "trial-bridge") {
       if (
