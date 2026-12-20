@@ -1,38 +1,72 @@
-# Borrowing against ZEC
+# Independent ZECNB lending pool
 
-Open [/borrow](http://localhost:3000/borrow) after following the repository setup. The planner, market reads, 1Click dry quotes and account monitor work without a wallet or a partner credential. Leave the public funding and buy flags off for development.
+**Development build. No mainnet pool or vault has been deployed. Do not send funds.** The separate, earlier ZEC purchase on BSC is evidence of trading only. It does not prove borrowing.
 
-## Routing and custody
+## What users do
 
-1. The intended source is native ZEC, which would leave Noir for a bridge. The collateral on NEAR Intents is the representation `nep141:zec.omft.near`, with eight decimals. Posting collateral would place it at risk of liquidation.
-2. [Templar's ZEC market](https://api.templarfi.org/v1/markets/izec-ixlmusdc.v1.tmplr.near) lends its suppliers' Stellar USDC on Intents, with seven decimals. ZECNB checks the exact market, asset IDs, oracle contract, decimals, active status, opening terms, USDC availability and ZEC bridge limits. Market and price data must be at most one minute old. Check the [risk schedule](https://docs.templarfi.org/guide/risk-parameters.html).
-3. The payout estimate uses 1Click exact input from that USDC balance to [BSC USDT](https://bscscan.com/token/0x55d398326f99059fF775485246999027B3197955). Repayment uses the opposite direction with exact output. These are signed dry quotes with unrelated disposable addresses. The service checks signature, asset, amount, limits, freshness, endpoints and request fields. The estimates expire in 30 seconds. BSC USDT is not itself the loan debt.
-4. The existing [Trade page](http://localhost:3000/trade) also offers direct and gas quote comparisons. The regular mainnet trade remains a separately authorized conversion to USDT and a protected V2/V3 purchase. BNB is required for BSC execution. Gas quotes do not fund a wallet or deduct a reserve.
-5. A real payoff must account for the current open interest snapshot, any outstanding fees and funds still in flight. Confirm zero debt and withdrawal finality separately. The local rehearsal projects interest at constant APY. It has no effect on a real position. A bridge fee estimate excludes Zcash transaction fees and any changes since the snapshot.
+Open [Borrow](http://localhost:3000/borrow). Without deployment settings, the calculator shows hypothetical amounts and a dated price from at least two of Coinbase, Kraken and Binance. A missing or disputed price hides the capacity estimate. No default lender balance or liquidity is assumed.
 
-## Data and security
+With a reviewed deployment, borrowers and suppliers use the EVM provider in NoirWallet on chain 56. Zcash access is requested separately for posting and returning collateral. No other extension, NEAR account, conversion, hosted lending service or lending API key participates. The older trade integration still uses its existing wallet adapter.
 
-- An ordinary visitor can use a calculation with no wallet. A monitoring request shares the entered public NEAR account with ZECNB and Templar. Stop monitoring to clear it. The optional encrypted local draft holds only the two amounts and duration. There are no background alerts after closing the page.
-- The local opening cap is the lower of 35% LTV and the protocol limit, further capped by available liquidity. The 35% cap is a ZECNB planning choice. It does not guarantee a safe loan. The stress chart varies the ZEC price alone.
-- The optional server-only TEMPLAR_API_KEY enables an EIP-191 universal-account lookup and unsigned partner inspection where the service grants access. The inspection only displays method names, recipients and summary metrics. It cannot sign or relay provider-supplied transactions. Never use a production key on an untrusted preview.
-- Read-only monitoring and unsigned previews are separate from live borrowing. No collateral address, contract signature, debt, transfer, repayment or withdrawal is created. The relay rejected the uncredentialed integration check. A prior deployment review also identified a retained full-access permission on the market account. Confirm current authority, deployed code and audit coverage independently before enabling borrowing. See [Templar security](https://docs.templarfi.org/guide/security-overview.html).
-- Live work still requires a tested account creation and recovery flow, scoped relay permissions, independent decoding and user review of each transaction, bridge deposit and refund verification, delivery and repayment proofs, and confirmed collateral return. A successful provider response alone cannot certify these steps.
-- A Zcash shielded source can hide the source address. Provider metadata, the public collateral position, BSC transfers, timestamps and matching amounts can link activity. Incognito does not hide public contract calls. No viewing key is needed.
+1. A supplier chooses **Supply**, reviews a limited approval to the pool, waits for **Check settlement**, then reviews the supply transaction. The pool receives BSC USDT and issues nontransferable shares. **Redeem** accepts shares and pays the corresponding assets if enough cash is available. A small withdrawal may be needed until loans are repaid.
+2. A borrower chooses **Request vault**. Two operators register a distinct three-key P2SH script for the borrower’s BSC address. Before posting, have the operators independently confirm the script, the payout policy and key custody. Select **Post ZEC**, verify the source and fee in Noir, and confirm only once. The UI caps one send at 0.05 ZEC including the quoted network fee. Top-ups use the same vault.
+3. After at least 24 Zcash confirmations and two operator votes, **Check settlement** reads the credit for the connected account and transaction ID on finalized BSC. A wallet hash alone is insufficient. If interrupted, reconnect the same account in the same browser and inspect Activity before retrying. Pending records include address, transaction data and amounts in local browser storage until cleared. They are visible to users of that profile.
+4. **Borrow** pays BSC USDT directly from pooled cash. One draw per open position. The reviewed price can fall at most 0.5% before the request must be repriced. The independent LTV limit always applies. BNB is required for user BSC transactions, including repayment.
+5. **Repay** takes partial payments. **Pay off** allows a limited interest buffer of 0.004% plus two raw units. The pool charges at most current debt. Check the exact outstanding balance after finality and **Revoke** any leftover allowance. A new approval may require a separate reset.
+6. Only a position with zero debt can select **Return ZEC**. This deducts the requested collateral and records a claim to a transparent mainnet t1 address. Signers must pay the claim outside BSC. Confirm the actual Zcash receipt in Noir. Collateral return is neither instant nor guaranteed.
 
-## Reproducible checks without spending
+## Trust and economics
 
-Run `pnpm test`, `pnpm test:evm`, `pnpm build` and `pnpm test:e2e`. The browser tests supply isolated market and wallet fixtures. They do not exercise an installed extension.
+- [ZecPool.sol](../contracts/ZecPool.sol) fixes the BSC token to [Binance-Peg USDT](https://bscscan.com/token/0x55d398326f99059fF775485246999027B3197955) with 18 decimals. Amounts on Zcash are in zatoshis. The constructor fixes the pool cap, three vault voting addresses and three distinct reporters. There is no contract upgrade or key-rotation method. Loss of quorum can lock funds. A pause blocks new risk, including liquidations, while preserving repayment, redemptions, collateral credit and exit processing.
+- The contract accrues 8% annual nominal interest compounded per second. Assets are accounted cash plus accrued debt. Supplier shares earn a proportional claim, with no protocol spread. Yield depends on utilization. Interest receivable may never be collected. Direct token donations do not change share pricing.
+- Initial LTV is at most 40%. From 65% LTV a liquidator can repay the loan for collateral credit with a 5% bonus. Surplus remains with the borrower. If collateral cannot cover debt and bonus, the contract reduces repayment to the recoverable amount, assigns the remaining collateral and charges the loss to suppliers. No automatic buyer, insurance, liquidation reserve or guaranteed exit exists. Interest accrues during outages.
+- Prices are USDT per ZEC scaled by 10^8. A reporter must post observations within 120 seconds. Borrowing and liquidation require two consistent reports within 2%, both at most 300 seconds old. Three fresh reports use the median if a pair agrees. Operators must run independent price processes. Shared exchange dependencies, thin markets and the BSC token diverging from global USDT are risks.
+- **ZEC custody is external.** Native coins stay in transparent Zcash multisig outputs. BSC enforces matching votes and single-use outpoints, but it cannot verify Zcash consensus or prevent colluding signers from spending funds or voting false credit. Vault operators can delay or deny exits. A shielded source may hide a sender. BSC account links, script hashes, deposit IDs, withdrawal destinations, timing and amounts are public. Never put signing keys or wallet seeds on the website.
 
-- In Borrow, review the market timestamp, USDC debt, liquidity and liquidation price. Increase the price drop until the risk warning appears. Set an amount above the starting limit and confirm the app refuses it.
-- Try both quote buttons. Review the minimum USDT payout and the opposite conversion cost. Let a quote expire. Check that no address for sending money appears.
-- Rehearse the deposit, borrowing and conversion. Add collateral, partially repay, then fully repay. Confirm withdrawal is unavailable with outstanding debt. Reset and restore a saved plan. The simulation must never produce a blockchain hash.
-- To monitor an existing position, use an account you are comfortable disclosing. Verify failed reads do not display a zero loan. Test Stop monitoring.
-- In Connect Noir, use Check Noir compatibility before authorizing an account. See the [wallet feature matrix](noir-coverage.md) for device tests.
+## Reproduce without real funds
 
-## Mainnet checks before a funded test
+Use Node 24, pnpm 11.25.0, Linux x86-64 and Chromium. Leave all mainnet activation flags unset. The browser test starts its own loopback chain and injects a test provider into a fresh Playwright browser. No user wallet is used.
 
-Run `pnpm exec tsx scripts/borrow-check.ts 0.011 1` for a read-only probe of a hypothetical 0.011 ZEC position with 1 USDC debt. It reads the market code hash, full-access key count, assets, oracle, collateralization ratios and liquidity at one finalized NEAR block. It also checks bridge limits, Templar relay configuration and two independent signed 1Click dry quotes. No user address, signature, collateral or live loan is required.
+```sh
+pnpm install --frozen-lockfile
+pnpm test
+pnpm test:evm
+pnpm build
+pnpm exec next start -H 127.0.0.1 -p 3217
+```
 
-The planner compares each Noir balance separately with the larger of the deposit minimum and the withdrawal minimum plus the withdrawal fee. Network fees are extra. Request both quote directions to compare the estimated repayment with the minimum payout. The gap disappears when either estimate expires or the amounts change.
+In a second terminal, run `pnpm test:pool-browser` for the emulated Zcash path. Set `CHROMIUM_PATH` if the browser is outside `/usr/bin/chromium`. To exercise real Zcash transaction validation, use a local [Zcash daemon](https://z.cash/download/) compatible with the regtest RPCs. Version 6.20.0 was tested. Set `ZCASHD` to its executable path.
 
-The server only reports a verified relay read after it receives valid mainnet universal-account configuration. HTTP 403, disabled accounts and invalid configuration leave market reads available without advertising that access. A successful configuration read does not establish signing authority, sponsorship, repayment capability or withdrawal safety. Keep credentials server-side. See the [relay scopes](https://api.templarfi.org/docs?spec=relayer) and [Templar security model](https://docs.templarfi.org/guide/security-overview.html).
+```sh
+ZCASHD=/path/to/zcashd pnpm test:pool-zcash
+ZCASHD=/path/to/zcashd pnpm test:pool-browser
+```
+
+These tests create an isolated temporary regtest chain, mine test funds and dispose of temporary keys. The combined run translates only the address prefixes for the emulated wallet. It checks the same script hashes and amounts against the actual regtest outputs. It supplies 20 test USDT, posts 0.01 test ZEC, draws 2 test USDT, repays with a funded fee reserve, revokes residual allowance, settles a return with two signatures and redeems lender shares. All operators run on one test machine. No installed Noir extension, shielded proof or public-chain execution is implied.
+
+## Operator tools
+
+Run `pnpm pool:operator <command> ...` from an isolated operator workstation. Commands print unsigned proposals. They do not broadcast or store signing secrets. Verify the destination and decoded calldata on an independent device. Run the Zcash checks against an independently synced mainnet node with a transaction index. Use `ZECNB_ZCASH_CLI` for the trusted local CLI path. Do not enable legacy signing RPCs on production servers for this test.
+
+| Command and arguments | Result |
+| --- | --- |
+| `reference` | Compares public exchange observations. Does not update the contract. |
+| `deploy CAP_USDT OP1 OP2 OP3 REPORTER1 REPORTER2 REPORTER3` | Compiles an unsigned BSC deployment with six distinct public addresses. |
+| `requests START_BLOCK`, `releases START_BLOCK` | Lists pending and historical request events from a recent finalized range. Reconcile against current state. |
+| `bind BORROWER PUB1 PUB2 PUB3` | Builds a sorted 2-of-3 script with three distinct compressed public keys. Independently verify key ownership and backup before voting. Never reuse keys or scripts. |
+| `credit BORROWER TXID VOUT ZEC` | Checks an exact confirmed unspent vault output and prepares one credit vote. |
+| `publish` | Prepares one fresh price report. A separate independently operated quorum is needed. |
+| `status OWNER` | Reads finalized debt, shares, liquidity and the latest exit ID. |
+| `liquidate BORROWER MAX_USDT MIN_ZEC` | Reviews current cost and minimum collateral, preparing an allowance reset, limited approval or liquidation. Recheck after each step. |
+| `release EXIT_ID` | Reads the finalized destination and amount. |
+| `unsigned-return EXIT_ID DEPOSIT_TXID VOUT DEPOSIT_OWNER FEE_TXID FEE_VOUT` | Creates and decodes an unsigned exact-input payout. The dedicated P2PKH fee input must be 15,000–50,000 zatoshis. No change or private keys. |
+| `paid EXIT_ID TXID VOUT` | Checks the exact confirmed payout before preparing one completion vote. |
+| `halt`, `resume` | Prepares a quorum vote for the current pause nonce. |
+
+The external operator process must reserve each exit and input in a shared durable journal before signing. Compare every signed transaction against that record, use two independent devices, and reconcile after timeouts. Never pay the same claim twice or send change to an address eligible for collateral credit. Split, combined, partial and post-liquidation payouts need separate reviewed coin selection. The exact-input helper cannot prepare those transactions. Old confirmed outputs alone are insufficient evidence that a particular exit has just been paid.
+
+## Mainnet dependencies still outstanding
+
+No live deployment, operating quorum, lender capital or independent security audit is included. Before public deposits, review the contract and custody design, address key rotation and service failure, establish independent signers, durable payout reconciliation, fee reserves, a monitored oracle and liquidation coverage. Verify the installed Noir version supports t3 sends, fees, account changes, signatures and recovery. Use a restricted, explicitly authorized pilot before any public offering. Do not bypass wallet security warnings.
+
+After a reviewed deployment, verify the constructor roles, cap and bytecode against the reviewed build. Configure the checksummed `ZECNB_POOL_ADDRESS`, Keccak hash of the deployed runtime code (including immutables) in `ZECNB_POOL_CODE_HASH`, and `BSC_RPC_URL`. Operator CLI proposals use `ZECNB_OPERATOR` as the public sender address for gas simulation. The app is read-only until `ZECNB_ENABLE_POOL=true`. This flag only controls the UI. A deployed contract can be called directly. No secrets belong in these settings.

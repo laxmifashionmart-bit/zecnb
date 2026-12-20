@@ -10,7 +10,7 @@ Choose **Connect Noir → Check Noir compatibility** for a local check before gr
 
 Optional [confidential settlement](https://docs.near-intents.org/integration/distribution-channels/1click-api/authentication) requires a separate 1Click user session. Only sign an empty intent for session authentication. The browser discards the refresh token. A short-lived access token passes through the application server for provider requests and can reveal private 1Click account data. The app never requests history or private balances. Use a dedicated receiving account. Reconnect the same account and renew the session to recover a confidential order. Never proceed through a wallet safety warning.
 
-The borrowing screen uses live market reads and dry conversion quotes. The loan lifecycle is an isolated rehearsal. Real loan execution is disabled. These branch features still need installed-wallet tests.
+The [independent ZECNB pool](docs/borrow.md) uses native Zcash multisig custody and lender-supplied BSC USDT. The local two-chain tests exercise deposits, shares, draw, interest, repayment and a Zcash return. Mainnet lending is disabled. The pool has no live deployment or audited operators. The existing public release can differ from this checkout.
 
 ## Existing application
 

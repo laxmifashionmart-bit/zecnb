@@ -27,7 +27,7 @@ export default function Privacy() {
         ],
         [
           "Borrowing",
-          "Market reads require no wallet. Quotes use throwaway addresses. Position checks share the NEAR account with Templar, and optional universal account lookup links a BSC address to it. Loan terms, liquidations and token transfers can be public. Incognito contract calls remain public.",
+          "The independent pool links BSC positions, vault scripts and Zcash transaction IDs publicly. Shielded funding can hide the sender, but the deposit and transparent payout remain public. Two of three external vault signers control ZEC. Liquidation and bad debt can cause losses.",
         ],
         [
           "BNB Smart Chain",

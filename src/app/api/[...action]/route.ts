@@ -1,4 +1,4 @@
-import { rates } from "@/adapters/templar";
+import { poolInfo } from "@/adapters/pool-market";
 import { loanRequest } from "@/adapters/loan-routes";
 import { buying } from "@/adapters/buy";
 import { trade, pilot, pilotEnabled, payload } from "@/adapters/pilot";
@@ -101,7 +101,7 @@ export async function GET(req: NextRequest, ctx: Context) {
   try {
     if (!(await permit()))
       return reply({ error: "Back off for one minute" }, 429);
-    if (path === "borrow" && !req.nextUrl.search) return reply(await rates());
+    if (path === "borrow" && !req.nextUrl.search) return reply(await poolInfo());
     if (path === "markets" && !req.nextUrl.search)
       return reply(await markets(), 200, true);
     if (path === "candles" && [...req.nextUrl.searchParams.keys()].length === 1)

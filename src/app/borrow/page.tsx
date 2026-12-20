@@ -1,884 +1,766 @@
 "use client";
-import { useState, useEffect } from "react";
+import { useEffect, useState, useRef } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { formatUnits } from "viem";
-import { ArrowDown, ShieldCheck, RotateCcw, Landmark } from "lucide-react";
+import { formatUnits, isHash, type Address, type Hex } from "viem";
+import { Landmark, ShieldCheck, Wallet, ArrowUpRight } from "lucide-react";
+import { api } from "@/components/wallets";
+import { ensure, fmt, parse } from "@/domain/amount";
+import { zAddress } from "@/domain/vault";
+import type { PoolInfo } from "@/adapters/pool-market";
 import {
-  api,
-  useWallet,
-  Wallets,
-  type WalletState,
-} from "@/components/wallets";
-import { Estimate, RepaymentGap } from "@/components/route-estimate";
-import { Coin } from "@/components/frame";
-import { parse, fmt, ensure } from "@/domain/amount";
-import {
-  risk,
-  checkOpen,
-  minimumCollateral,
-  nextLoan,
-  projectedInterest,
-  draft,
-  marketId,
-  accountId,
-  type Position,
-  type Rates,
-  type Rehearsal,
-  type Step,
-} from "@/domain/loan";
-import { seal, unlock } from "@/storage/vault";
-import type { inspectLoan, operation } from "@/adapters/templar";
+  connectPool,
+  snapshot,
+  review,
+  send,
+  verifyPoolCall,
+  verifyPosted,
+  type Plan,
+  type Operation,
+  type Source,
+  type Session,
+} from "@/adapters/pool-wallet";
 import "./loan.css";
 
-const percent = (bps: number) => (bps / 100).toFixed(2) + "%";
-const usd = (v: number) =>
-  v.toLocaleString("en-US", { style: "currency", currency: "USD" });
-const money = (v: string, d: number) => formatUnits(BigInt(v), d);
-const draftKey = "zecnb:loan-draft:v1";
-function read(s: string, d: number) {
-  try {
-    return parse(s, d);
-  } catch {
-    return 0n;
-  }
-}
-function Item({ label, value }: { label: string; value: string }) {
+type Pool = NonNullable<PoolInfo["pool"]>;
+const percent = (v: number) => v.toFixed(2) + "%";
+function row(name: string, value: string) {
   return (
     <div className="split">
-      <span>{label}</span>
+      <span>{name}</span>
       <strong>{value}</strong>
     </div>
   );
 }
-function Amount({
-  label,
+function Field({
+  name,
   unit,
   value,
-  onChange,
-  disabled,
+  set,
 }: {
-  label: string;
+  name: string;
   unit: string;
   value: string;
-  onChange: (value: string) => void;
-  disabled?: boolean;
+  set: (n: string) => void;
 }) {
   return (
     <label className="loanInput">
-      {label}
+      {name}
       <span>
         <input
-          disabled={disabled}
-          aria-label={label}
-          autoComplete="off"
           inputMode="decimal"
-          maxLength={28}
+          autoComplete="off"
+          aria-label={name}
           value={value}
-          onChange={(e) => onChange(e.target.value)}
+          onChange={(e) => set(e.target.value)}
+          maxLength={32}
         />
-        {unit === "ZEC" ? (
-          <Coin name="ZEC" />
-        ) : (
-          <span className="dollar">$</span>
-        )}
         {unit}
       </span>
     </label>
   );
 }
-function Health({ r, c, d }: { r: Rates; c: bigint; d: bigint }) {
-  const [shock, set] = useState(0);
-  if (!c) return <p>Enter collateral to see loan health.</p>;
-  const h = risk(r, c, d, shock),
-    danger = h.liquidating || h.ltv >= r.max;
+function number(s: string, d = 18) {
+  try {
+    return Number(formatUnits(parse(s, d), d));
+  } catch {
+    return 0;
+  }
+}
+function Planner({ price }: { price: number }) {
+  const [side, S] = useState("Borrow"),
+    [zec, Z] = useState("0.02"),
+    [usdt, U] = useState("3"),
+    [days, D] = useState(30),
+    [shock, H] = useState(0),
+    [supply, L] = useState("20"),
+    [util, T] = useState(60);
+  const debt = number(usdt),
+    base = price * number(zec, 8),
+    stress = (base * (100 - shock)) / 100;
+  const interest = Math.expm1((0.08 * days) / 365),
+    due = debt * (1 + interest),
+    principal = number(supply);
   return (
-    <div className="stack">
+    <section className="box stack">
       <div className="flex spread">
-        <h2>Loan health</h2>
-        <span className={danger ? "warn" : "safe"}>
-          {h.liquidating
-            ? "Liquidation risk"
-            : h.ltv >= r.max
-              ? "High exposure"
-              : d
-                ? "Above liquidation price"
-                : "No debt"}
-        </span>
+        <h2>Explore the pool</h2>
+        <span className="badge">Estimate only</span>
       </div>
-      <div className="values">
-        <div>
-          <small>Loan to value</small>
-          <strong>{percent(h.ltv)}</strong>
-        </div>
-        <div>
-          <small>Liquidation price</small>
-          <strong>{d ? usd(h.threshold) : "—"}</strong>
-        </div>
+      <div className="poolTabs">
+        {["Borrow", "Supply"].map((x) => (
+          <button key={x} aria-pressed={side === x} onClick={() => S(x)}>
+            {x} estimate
+          </button>
+        ))}
       </div>
-      <svg
-        viewBox="0 0 400 45"
-        role="img"
-        aria-label={
-          "Loan to value " + percent(h.ltv) + " at the selected price"
-        }
-      >
-        <rect x="5" y="9" rx="4" width="390" height="10" fill="#31363d" />
-        <rect
-          x="5"
-          y="9"
-          rx="4"
-          width={(390 * r.max) / 10000}
-          height="10"
-          fill="#265b4e"
-        />
-        <rect
-          x={5 + (390 * r.max) / 10000}
-          y="9"
-          width={(390 * (r.liquidation - r.max)) / 10000}
-          height="10"
-          fill="#e2ad4b"
-        />
-        <rect
-          x={5 + (390 * r.liquidation) / 10000}
-          y="9"
-          rx="3"
-          width={(390 * (10000 - r.liquidation)) / 10000}
-          height="10"
-          fill="#9b4949"
-        />
-        <path
-          stroke="white"
-          strokeWidth={4}
-          strokeLinecap="round"
-          d={"M" + (5 + (390 * Math.min(10000, h.ltv)) / 10000) + " 4v20"}
-        />
-        <g fill="#b9bec8" fontSize="11">
-          <text x="3" y="40">
-            0%
-          </text>
-          <text
-            x={5 + (390 * r.liquidation) / 10000}
-            textAnchor="middle"
-            y="40"
-          >
-            {percent(r.liquidation)} liquidation
-          </text>
-          <text x="397" textAnchor="end" y="40">
-            100%
-          </text>
-        </g>
-      </svg>
-      <Item
-        label="Health factor"
-        value={h.health === null ? "—" : h.health.toFixed(3)}
-      />
-      <Item label="Protocol opening limit" value={percent(r.max)} />
-      <label className="stress">
-        Stress test · ZEC falls {shock}% to {usd(r.zec * (1 - shock / 100))}
-        <input
-          aria-label="ZEC price drop"
-          type="range"
-          min={0}
-          max={95}
-          value={shock}
-          onChange={(e) => set(Number(e.target.value))}
-        />
-      </label>
-      <p className={danger ? "warn" : "note"}>
-        {h.liquidating
-          ? "At this price the protocol could sell your ZEC. A top-up or repayment may arrive too late."
-          : "Only this chart changes. Interest, oracle updates and USDC price changes can bring liquidation closer."}
-      </p>
-    </div>
-  );
-}
-function Inspector({
-  w,
-  op,
-}: {
-  w: WalletState;
-  op: typeof operation._output;
-}) {
-  const [report, set] = useState<Awaited<ReturnType<typeof inspectLoan>>>(),
-    [status, note] = useState("");
-  const evm = w.evm;
-  if (!evm) return null;
-  return (
-    <details>
-      <summary>Inspect unsigned partner plan</summary>
-      <p className="note">
-        Shares this BSC address and proposed {op.kind} amounts with Templar for
-        a universal account lookup and a read-only preview. No signature or
-        deposit.
-      </p>
-      <button
-        className="link"
-        disabled={status === "Checking…"}
-        onClick={async () => {
-          set(undefined);
-          note("Checking…");
-          try {
-            set(
-              await api("borrow", {
-                action: "inspect",
-                evm: evm.a,
-                operation: op,
-              }),
-            );
-            note(
-              "Provider preview only. Calls are unverified and cannot be executed here.",
-            );
-          } catch {
-            note("Partner plan unavailable. Verify access and account state.");
-          }
-        }}
-      >
-        Request {op.kind} summary
-      </button>
-      <p role="status">{status}</p>
-      {report && (
-        <div>
-          {report.steps.map((s, i) => (
-            <p key={i}>
-              {s.to} · {s.calls.join(", ")}
+      {side === "Borrow" ? (
+        <>
+          <Field name="ZEC collateral" value={zec} set={Z} unit="ZEC" />
+          <Field name="Borrow USDT" value={usdt} set={U} unit="USDT" />
+          {row(
+            "Starting limit · 40% LTV",
+            base ? (base * 0.4).toFixed(4) + " USDT" : "Unavailable",
+          )}
+          {debt > base * 0.4 && base > 0 && (
+            <p className="warn">
+              Over the starting limit. Reduce the loan or add collateral.
             </p>
-          ))}
-          <p>Provider warnings · {report.warnings}</p>
-        </div>
+          )}
+        </>
+      ) : (
+        <>
+          <Field name="Supply USDT" value={supply} set={L} unit="USDT" />
+          <label className="stress">
+            Assumed pool utilization · {util}%
+            <input
+              aria-label="Pool utilization"
+              type="range"
+              min="0"
+              max="100"
+              value={util}
+              onChange={(e) => T(Number(e.target.value))}
+            />
+          </label>
+          {row("Estimated lender APR", percent(0.08 * util))}
+        </>
       )}
-    </details>
+      <div className="flex spread">
+        <span>Projection</span>
+        <div className="flex">
+          {[7, 30, 90, 365].map((n) => (
+            <button
+              className={"btn small " + (days === n ? "" : "secondary")}
+              key={n}
+              onClick={() => D(n)}
+            >
+              {n}d
+            </button>
+          ))}
+        </div>
+      </div>
+      {side === "Borrow" ? (
+        <>
+          {row("Estimated interest", (debt * interest).toFixed(6) + " USDT")}
+          {row("Projected debt", due.toFixed(6) + " USDT")}
+          <label className="stress">
+            ZEC price drop · {shock}%
+            <input
+              type="range"
+              aria-label="ZEC price drop"
+              min="0"
+              max="95"
+              value={shock}
+              onChange={(e) => H(Number(e.target.value))}
+            />
+          </label>
+          {row(
+            "Projected LTV",
+            stress ? percent((100 * due) / stress) : "Unavailable",
+          )}
+          {row(
+            "Liquidation price",
+            number(zec, 8) && debt
+              ? (due / (0.65 * number(zec, 8))).toFixed(2) + " USDT"
+              : "—",
+          )}
+          {stress > 0 && due >= 0.65 * stress && (
+            <p className="warn" role="alert">
+              Liquidation risk
+            </p>
+          )}
+        </>
+      ) : (
+        <>
+          {row(
+            "Estimated earnings",
+            (
+              principal * Math.expm1((((0.08 * days) / 365) * util) / 100)
+            ).toFixed(6) + " USDT",
+          )}
+          <p className="note">
+            Assumes constant utilization and no losses. Idle funds earn nothing.
+            Redemptions depend on available cash.
+          </p>
+        </>
+      )}
+    </section>
   );
 }
-function Monitor({ w, r, now }: { w: WalletState; r: Rates; now: number }) {
-  const [id, I] = useState(""),
-    [active, A] = useState(""),
-    [note, N] = useState(""),
-    [amt, M] = useState(""),
-    [kind, K] = useState<"topup" | "repay" | "withdraw">("repay"),
-    [derived, D] = useState("");
+type Pending = {
+  chain: "zec" | "bsc";
+  id?: string;
+  to?: Address;
+  data?: Hex;
+  amount?: string;
+  label: string;
+};
+function Desk({
+  pool,
+  s,
+  reset,
+}: {
+  pool: Pool;
+  s: Session;
+  reset: () => void;
+}) {
   const q = useQuery({
-    queryKey: ["loan-position", active],
-    enabled: !!active,
-    refetchInterval: 30000,
+    queryKey: ["zec-pool", s.owner, pool.address, pool.hash],
+    queryFn: () => snapshot(s, pool),
+    refetchInterval: 15000,
     gcTime: 0,
-    queryFn: ({ signal }) =>
-      api<{ position: Position | null; time: number }>(
-        "borrow",
-        { action: "position", account: active },
-        signal,
-      ),
   });
-  const p = q.data?.position;
-  const invalid = q.isError || (q.data && now - q.data.time > 60000);
+  const key = "zecnb:pool:" + pool.address + ":" + s.owner;
+  const [action, A] = useState<Operation>("Supply"),
+    [amount, N] = useState(""),
+    [src, F] = useState<Source>("transparent"),
+    [plan, P] = useState<Plan>(),
+    [msg, M] = useState(""),
+    [busy, B] = useState(false),
+    [pending, H] = useState<Pending | undefined>(() =>
+      JSON.parse(localStorage.getItem(key) ?? "null"),
+    ),
+    [recovery, R] = useState("");
+  const guard = useRef(false),
+    alive = useRef(true);
+  useEffect(() => {
+    alive.current = true;
+    const sync = (e: StorageEvent) => {
+      if (e.key === key) {
+        P(undefined);
+        H(JSON.parse(e.newValue ?? "null"));
+      }
+    };
+    window.addEventListener("storage", sync);
+    return () => {
+      alive.current = false;
+      window.removeEventListener("storage", sync);
+    };
+  }, [key]);
+  const v = q.isError ? undefined : q.data;
+  async function run(fn: () => Promise<void>) {
+    if (guard.current) return;
+    guard.current = true;
+    B(true);
+    M("");
+    try {
+      await fn();
+    } catch (e) {
+      const code = (e as { code?: number }).code;
+      const reason = e instanceof Error ? e.message : "";
+      M(
+        code === 4001
+          ? "Request canceled in NoirWallet."
+          : reason.length < 145 && reason
+            ? reason
+            : "Request unavailable. Check Noir, BSC gas, transaction history and current pool terms.",
+      );
+    } finally {
+      guard.current = false;
+      B(false);
+    }
+  }
+  function save(p?: Pending) {
+    if (p) localStorage.setItem(key, JSON.stringify(p));
+    else localStorage.removeItem(key);
+    H(p);
+  }
+  async function confirm() {
+    ensure(plan && navigator.locks && pool.enabled);
+    P(undefined);
+    await navigator.locks.request(key, { ifAvailable: true }, async (lock) => {
+      ensure(
+        lock && !localStorage.getItem(key),
+        "A wallet action is unresolved. Check activity first.",
+      );
+      const rec: Pending =
+        plan.chain === "zec"
+          ? { chain: "zec", amount: String(plan.zat), label: plan.label }
+          : {
+              chain: "bsc",
+              to: plan.address,
+              data: plan.data,
+              label: plan.label,
+            };
+      let marked = false;
+      try {
+        const id = await send(s, pool, plan, () => {
+          ensure(alive.current && !localStorage.getItem(key));
+          save(rec);
+          marked = true;
+        });
+        save({ ...rec, id });
+      } catch (e) {
+        if (marked && (e as { code?: number }).code === 4001) save();
+        throw e;
+      }
+    });
+  }
+  async function check() {
+    ensure(pending);
+    const id = pending.id || recovery.trim();
+    let result = "Vault credit finalized.";
+    if (pending.chain === "zec") {
+      ensure(/^[0-9a-f]{64}$/i.test(id) && pending.amount);
+      await verifyPosted(s, pool, ("0x" + id) as Hex, BigInt(pending.amount));
+    } else {
+      ensure(isHash(id) && pending.to && pending.data);
+      const ok = await verifyPoolCall(s, id, pending.to, pending.data);
+      result =
+        ok === "success"
+          ? "BSC transaction finalized. Review the updated position before continuing."
+          : "Transaction reverted. Review the position and gas.";
+    }
+    ensure(JSON.stringify(pending) === localStorage.getItem(key));
+    save();
+    R("");
+    M(result + " " + id);
+    await q.refetch();
+  }
+  const change = (a: Operation) => {
+    A(a);
+    P(undefined);
+    N("");
+    M("");
+  };
+  const zec = action === "Post ZEC" || action === "Return ZEC";
+  const needs = !["Pay off", "Revoke", "Request vault"].includes(action);
   return (
     <section id="positions" className="box stack">
-      <h2>Monitor a Templar position</h2>
-      <p className="note">
-        Enter an existing public NEAR account. Checking shares that ID with
-        ZECNB and Templar every 30 seconds while this page is open. The account
-        is never stored in your draft.
-      </p>
-      <label className="field">
-        NEAR account
-        <input
-          autoComplete="off"
-          value={id}
-          maxLength={64}
-          onChange={(e) => {
-            I(e.target.value);
-            A("");
-            D("");
-            N("");
-          }}
-          placeholder="account.near"
-        />
-      </label>
-      <div className="flex">
-        <button
-          className="btn secondary small"
-          disabled={!accountId.safeParse(id).success || q.isFetching}
-          onClick={() => {
-            if (id === active) void q.refetch();
-            else A(id);
-          }}
-        >
-          Check position
+      <div className="flex spread">
+        <h2>Your position</h2>
+        <button className="link" disabled={busy} onClick={reset}>
+          Disconnect
         </button>
-        {active && (
-          <button
-            className="link"
-            onClick={() => {
-              A("");
-              I("");
-              D("");
-            }}
-          >
-            Stop monitoring
-          </button>
-        )}
-        {r.relay && w.evm && (
-          <button
-            className="link"
-            onClick={async () => {
-              N("Checking…");
-              A("");
-              try {
-                const result = await api<{ account: string }>("borrow", {
-                  action: "lookup",
-                  evm: w.evm?.a,
-                });
-                I(result.account);
-                D(result.account);
-                N("Review the derived account before checking its positions.");
-              } catch {
-                N("Account lookup unavailable.");
-              }
-            }}
-          >
-            Share BSC address to find universal account
-          </button>
-        )}
       </div>
-      <div role="status">
-        {note}
-        {invalid
-          ? " Position unavailable or stale."
-          : q.isFetching
-            ? " Checking position…"
-            : active && p === null
-              ? " No ZEC position in this market."
-              : ""}
-      </div>
-      {active &&
-        p &&
-        !invalid &&
-        (w.hide ? (
-          <p>Balances hidden</p>
-        ) : (
-          <>
-            <Item label="Collateral" value={money(p.collateral, 8) + " ZEC"} />
-            <Item
-              label="Pending withdrawal"
-              value={money(p.inFlight, 8) + " ZEC"}
-            />
-            <Item label="Recorded debt" value={money(p.debt, 7) + " USDC"} />
-            <Item
-              label="Included interest"
-              value={money(p.interest, 7) + " USDC"}
-            />
-            <Item label="Included fees" value={money(p.fees, 7) + " USDC"} />
-            <Health r={r} c={BigInt(p.collateral)} d={BigInt(p.debt)} />
-            {p.debt !== "0" && (
-              <>
-                <p className="note">
-                  Unfinalized interest may increase the payoff. Recheck debt
-                  after repayment and before requesting release.
+      <p className="note">{s.owner} · BSC 56</p>
+      {v ? (
+        <>
+          <div className="values">
+            <div>
+              <small>Supplied value</small>
+              <strong>{fmt(v.redeemable)} USDT</strong>
+            </div>
+            <div>
+              <small>Outstanding debt</small>
+              <strong>{formatUnits(v.owed, 18)} USDT</strong>
+            </div>
+          </div>
+          {row("Collateral", formatUnits(v.collateralZat, 8) + " ZEC")}
+          {row(
+            "Borrow capacity",
+            v.quote
+              ? fmt(
+                  v.owed
+                    ? 0n
+                    : [v.liquid, v.collateralZat * v.quote * 40n - 1n].reduce(
+                        (a, b) => (b < 0n ? 0n : a < b ? a : b),
+                      ),
+                ) + " USDT"
+              : "Oracle paused",
+          )}
+          {row(
+            "Pool price",
+            v.quote ? formatUnits(v.quote, 8) + " USDT" : "Stale or disputed",
+          )}
+          {v.owed > 0n && v.quote > 0n && v.collateralZat > 0n && (
+            <>
+              {row(
+                "Current loan to value",
+                percent(Number(v.owed) / Number(v.quote * v.collateralZat)),
+              )}
+              {row(
+                "Liquidation price",
+                (Number(v.owed) / Number(65n * v.collateralZat) / 1e8).toFixed(
+                  2,
+                ) + " USDT",
+              )}
+              {v.owed >= v.quote * v.collateralZat * 65n && (
+                <p role="alert" className="warn">
+                  Liquidation threshold reached. Check position immediately.
                 </p>
-                <Estimate action="repayment" amount={BigInt(p.debt)} />
-              </>
-            )}
-            {derived === active && r.relay && (
-              <>
-                <select
-                  aria-label="Position action"
-                  value={kind}
-                  onChange={(e) => {
-                    K(e.target.value as typeof kind);
-                    M("");
-                  }}
-                >
-                  <option value="topup">Add collateral</option>
-                  <option value="repay">Repay debt</option>
-                  <option value="withdraw">Release collateral</option>
-                </select>
-                <Amount
-                  label="Proposed amount"
-                  value={amt}
-                  onChange={M}
-                  unit={kind === "repay" ? "USDC" : "ZEC"}
-                />
-                {read(amt, kind === "repay" ? 7 : 8) > 0n && (
-                  <Inspector
-                    w={w}
-                    key={kind + amt}
-                    op={{
-                      kind,
-                      amount: String(read(amt, kind === "repay" ? 7 : 8)),
+              )}
+            </>
+          )}
+          {row(
+            "Current supply APR before losses",
+            v.nav
+              ? percent((8 * Number(v.nav - v.liquid)) / Number(v.nav))
+              : "0.00%",
+          )}
+          {row("Cash available", fmt(v.liquid) + " USDT")}
+          {row("Net pool assets", fmt(v.nav) + " USDT")}
+          {row(
+            "Wallet",
+            fmt(v.walletBalance) + " USDT · " + fmt(v.bnb, 18, 7) + " BNB",
+          )}
+          {row("Pool shares", formatUnits(v.owned, 18))}
+          {row("Allowance", formatUnits(v.approved, 18) + " USDT")}
+          {v.halted && (
+            <p className="warn">
+              New risk paused. You can still repay and request withdrawals.
+            </p>
+          )}
+          {v.exit && (
+            <p className="note">
+              ZEC return #{String(v.last)} · {formatUnits(v.exit[2], 8)} to{" "}
+              {zAddress(v.exit[1], "return")} ·{" "}
+              {BigInt(v.exit[3])
+                ? "Vault reported " + v.exit[3] + ". Confirm receipt in Noir."
+                : "Awaiting release by vault signers."}
+            </p>
+          )}
+        </>
+      ) : (
+        <p className="note">
+          {q.isError
+            ? "Pool read failed. Check code, network and NoirWallet."
+            : "Checking the deployed pool…"}
+        </p>
+      )}
+      <button className="link" onClick={() => void q.refetch()}>
+        Refresh position
+      </button>
+      {pending ? (
+        <div className="summary stack">
+          <strong>{pending.label}</strong>
+          <p>
+            {pending.chain === "zec"
+              ? "Wait for 24 Zcash confirmations and two vault votes."
+              : "Check finality on BSC."}{" "}
+            Do not resend.
+          </p>
+          {pending.id ? (
+            <code>{pending.id}</code>
+          ) : (
+            <Field
+              name="Transaction ID from Noir activity"
+              set={R}
+              value={recovery}
+              unit=""
+            />
+          )}
+          <button className="btn" disabled={busy} onClick={() => run(check)}>
+            Check settlement
+          </button>
+          {!pending.id && (
+            <button
+              className="link"
+              disabled={busy}
+              onClick={() => {
+                if (
+                  window.confirm(
+                    "Only clear if you verified in Noir that nothing was sent. A second payment cannot be undone.",
+                  )
+                )
+                  save();
+              }}
+            >
+              I verified no transaction was sent
+            </button>
+          )}
+        </div>
+      ) : v && pool.enabled ? (
+        <>
+          <div className="poolActions">
+            {(
+              [
+                "Supply",
+                "Redeem",
+                ...(!BigInt(v.scriptHash) ? ["Request vault"] : ["Post ZEC"]),
+                "Borrow",
+                "Repay",
+                "Pay off",
+                "Return ZEC",
+                ...(v.approved ? ["Revoke"] : []),
+              ] as Operation[]
+            ).map((x) => (
+              <button
+                key={x}
+                disabled={busy}
+                onClick={() => change(x)}
+                aria-pressed={action === x}
+              >
+                {x}
+              </button>
+            ))}
+          </div>
+          {action === "Request vault" && (
+            <p>
+              {v.awaitingVault
+                ? "Waiting for two operators to assign your Zcash vault."
+                : "Register your address to receive a dedicated two-of-three Zcash vault."}
+            </p>
+          )}
+          {action === "Post ZEC" && (
+            <>
+              <p className="warn">
+                Two vault operators can spend this ZEC. Transparent deposits and
+                returns are public. Use a shielded source only if supported by
+                Noir.
+              </p>
+              <div className="poolTabs">
+                {(["transparent", "shielded"] as const).map((x) => (
+                  <button
+                    key={x}
+                    aria-pressed={x === src}
+                    disabled={busy}
+                    onClick={() => {
+                      F(x);
+                      P(undefined);
                     }}
-                  />
-                )}
-              </>
-            )}
-          </>
-        ))}
+                  >
+                    {x}
+                  </button>
+                ))}
+              </div>
+            </>
+          )}
+          {needs && (
+            <Field
+              name={action + " amount"}
+              unit={zec ? "ZEC" : action === "Redeem" ? "shares" : "USDT"}
+              value={amount}
+              set={(n) => {
+                N(n);
+                P(undefined);
+              }}
+            />
+          )}
+          {action === "Pay off" && (
+            <p className="note">
+              Allowance includes up to 0.004% for interest plus two raw units.
+              Repayment takes only the amount owed. Verify zero debt and revoke
+              any remainder.
+            </p>
+          )}
+          {action === "Return ZEC" && (
+            <p>
+              Debt must be zero. Release depends on the vault signers. Confirm
+              the return address in Noir.
+            </p>
+          )}
+          {action === "Borrow" && (
+            <p>
+              One draw per position · 8% APR · 40% maximum starting LTV.
+              Liquidation starts at 65%.
+            </p>
+          )}
+          {plan ? (
+            <div className="summary stack">
+              <strong>{plan.label}</strong>
+              {plan.chain === "zec" ? (
+                <p>
+                  Vault {plan.to} · estimated fee {formatUnits(plan.cost, 8)}{" "}
+                  ZEC
+                </p>
+              ) : (
+                <>
+                  <p>
+                    BSC 56 · {plan.address} · zero BNB value · maximum gas{" "}
+                    {formatUnits(plan.gas * plan.gasPrice, 18)} BNB
+                  </p>
+                  <details>
+                    <summary>Call data</summary>
+                    <code>{plan.data}</code>
+                  </details>
+                </>
+              )}
+              <button
+                className="btn"
+                disabled={busy}
+                onClick={() => run(confirm)}
+              >
+                Confirm in NoirWallet
+              </button>
+              <button
+                className="link"
+                disabled={busy}
+                onClick={() => P(undefined)}
+              >
+                Cancel review
+              </button>
+            </div>
+          ) : (
+            <button
+              className="btn"
+              disabled={
+                busy ||
+                (needs && !amount) ||
+                (action === "Request vault" && v.awaitingVault) ||
+                (action === "Return ZEC" && !!v.owed)
+              }
+              onClick={() =>
+                run(async () => P(await review(s, pool, action, amount, src)))
+              }
+            >
+              Review {action.toLowerCase()}
+            </button>
+          )}
+        </>
+      ) : null}
+      <p role="status">{busy ? "Checking NoirWallet…" : msg}</p>
     </section>
   );
 }
 export default function Borrow() {
-  const w = useWallet();
-  const market = useQuery({
-    queryKey: ["loan-market"],
-    queryFn: () => api<Rates>("borrow"),
+  const query = useQuery({
+    queryKey: ["pool-info"],
+    queryFn: () => api<PoolInfo>("borrow"),
     refetchInterval: 30000,
   });
-  const [now, time] = useState(() => Date.now()),
-    [zec, Z] = useState("0.10"),
-    [usdc, U] = useState("15"),
-    [days, D] = useState(30),
+  const pool = query.isError ? null : query.data?.pool,
+    ref = query.data?.reference;
+  const [s, S] = useState<Session>(),
     [msg, M] = useState(""),
-    [pw, P] = useState(""),
-    [s, S] = useState<Rehearsal>(),
-    [frozen, F] = useState<Rates>(),
-    [extra, E] = useState("");
+    [now, T] = useState(() => Date.now());
   useEffect(() => {
-    const id = setInterval(() => time(Date.now()), 1000);
-    return () => clearInterval(id);
+    const t = setInterval(() => T(Date.now()), 1000);
+    return () => clearInterval(t);
   }, []);
+  useEffect(() => {
+    if (!s) return;
+    const clear = () => {
+      S(undefined);
+      M("Noir account or network changed. Reconnect to verify your position.");
+    };
+    const names = ["chainChanged", "accountsChanged", "disconnect"];
+    for (const p of [s.p, s.zc]) names.forEach((n) => p?.on?.(n, clear));
+    return () => {
+      for (const p of [s.p, s.zc])
+        names.forEach((n) => p?.removeListener?.(n, clear));
+    };
+  }, [s]);
   const fresh =
-    market.data &&
-    !market.isError &&
-    now - market.data.time <= 60000 &&
-    market.data.time - now < 6000
-      ? market.data
-      : undefined;
-  const r = frozen ?? fresh,
-    c = read(zec, 8),
-    d = read(usdc, 7);
-  const cost = r ? projectedInterest(d, r.apy, days) : 0n;
-  let reason = "";
-  try {
-    if (r) {
-      ensure(c && d, "Enter valid positive ZEC and USDC amounts.");
-      checkOpen(r, c, d);
-    }
-  } catch (e) {
-    reason = (e as Error).message;
-  }
-  function act(a: Step) {
-    try {
-      ensure(r);
-      S(nextLoan(r, s, a));
-      F(r);
-      E("");
-      M("");
-    } catch (e) {
-      M((e as Error).message);
-    }
-  }
-  async function save(load: boolean) {
-    try {
-      ensure(pw.length >= 12);
-      if (load) {
-        const v = draft.parse(
-          JSON.parse(await unlock(localStorage.getItem(draftKey) ?? "", pw)),
-        );
-        Z(v.zec);
-        U(v.usdc);
-        D(v.days);
-      } else {
-        const body = await seal(
-          JSON.stringify(draft.parse({ version: 1, zec, usdc, days })),
-          pw,
-        );
-        localStorage.setItem(draftKey, body);
-      }
-      P("");
-      M(
-        load
-          ? "Plan restored. Review current rates."
-          : "Encrypted plan saved on this device.",
-      );
-    } catch {
-      M("Could not access draft. Check the passphrase and device storage.");
-    }
-  }
+    ref && now - ref.time < 90000 && now >= ref.time - 5000 && !query.isError
+      ? ref
+      : null;
   return (
     <main className="wrap page stack loan">
       <div className="flex spread">
         <div>
           <div className="flex">
-            <h1>Borrow against ZEC</h1>
-            <span className="badge">Rehearsal</span>
+            <span className="badge">BNB Smart Chain</span>
+            <span className="note">ZEC / USDT</span>
           </div>
-          <p>Keep exposure to ZEC while borrowing USDC for BNB Chain.</p>
+          <h1>Borrow against ZEC</h1>
+          <p>
+            Supply USDT to earn borrower interest or pledge native ZEC for a
+            USDT loan.
+          </p>
         </div>
-        <Wallets w={w} />
+        {pool && !s && (
+          <button
+            className="btn"
+            onClick={async () => {
+              try {
+                S(await connectPool());
+                M("");
+              } catch {
+                M("Unlock NoirWallet, select BSC mainnet and reconnect.");
+              }
+            }}
+          >
+            <Wallet size={18} />
+            Connect NoirWallet
+          </button>
+        )}
       </div>
+      {msg && <p role="status">{msg}</p>}
       <div className="summary flex">
-        <ShieldCheck size={20} color="var(--gold)" />
+        <ShieldCheck color="var(--gold)" size={20} />
         <div>
-          <strong>No live loans or deposits.</strong> The planner never signs or
-          moves funds.
-          {fresh && (
-            <p className="note">
-              {fresh.relayRead === "verified"
-                ? "Templar account configuration is readable. Signing, repayment and withdrawal remain unverified."
-                : fresh.relayRead === "unavailable"
-                  ? "Templar account access could not be verified."
-                  : "Templar relay access is not configured."}{" "}
-              Do not send ZEC.
-            </p>
+          {!pool?.enabled ? (
+            <>
+              <strong>Preview only · Live deposits disabled</strong>
+              <p>
+                Use the calculator without a wallet. Do not send ZEC or USDT.
+              </p>
+            </>
+          ) : (
+            <>
+              <strong>External Zcash custody · Risk of loss</strong>
+              <p>
+                Two of three vault operators control withdrawals. Verify the
+                pool and vault before sending funds.
+              </p>
+            </>
           )}
         </div>
       </div>
-      {!fresh && (
-        <div role="status" className="flex">
-          {market.isFetching
-            ? "Checking Templar prices and liquidity…"
-            : "Market data unavailable or stale. New plans paused."}
-          <button className="link" onClick={() => void market.refetch()}>
-            Refresh market
-          </button>
-        </div>
-      )}
-      {r && (
-        <>
-          <section className="loanStats">
-            <div>
-              <small>ZEC price</small>
-              <strong>{usd(r.zec)}</strong>
-            </div>
-            <div>
-              <small>Borrow APY · variable</small>
-              <strong>{(r.apy * 100).toFixed(2)}%</strong>
-            </div>
-            <div>
-              <small>Available liquidity</small>
-              <strong>
-                {Number(money(r.liquidity, 7)).toLocaleString("en-US", {
-                  maximumFractionDigits: 2,
-                })}{" "}
-                USDC
-              </strong>
-            </div>
-            <div>
-              <small>Templar · {s ? "frozen example" : "market data"}</small>
-              <strong>
-                {new Date(r.time).toISOString().slice(11, 19)} UTC
-              </strong>
-            </div>
-          </section>
-          <div className="loanCols">
-            <section className="box stack">
-              <div className="flex spread">
-                <h2>{s ? "Rehearsal · " + s.stage : "Plan your loan"}</h2>
-                <Landmark color="var(--gold)" size={20} />
-              </div>
-              {!s ? (
-                <>
-                  <Amount
-                    label="ZEC collateral"
-                    value={zec}
-                    onChange={Z}
-                    unit="ZEC"
-                  />
-                  <p className="note">
-                    Minimum collateral for this plan{" "}
-                    <strong>{formatUnits(minimumCollateral(r), 8)} ZEC</strong>{" "}
-                    before the Zcash network fee. Bridge minimum{" "}
-                    {money(r.minimum, 8)} ZEC · withdrawal minimum{" "}
-                    {money(r.withdrawal, 8)} ZEC · withdrawal fee{" "}
-                    {money(r.fee, 8)} ZEC
-                  </p>
-                  {w.noir &&
-                    !w.hide &&
-                    (["shielded", "transparent"] as const).map((source) => {
-                      const balance = read(w.noir!.balance[source], 8);
-                      const missing = minimumCollateral(r) - balance;
-                      return (
-                        <p key={source} className="note">
-                          {source === "shielded" ? "Shielded" : "Transparent"}{" "}
-                          source ·{" "}
-                          {missing > 0n ? (
-                            <span className="warn">
-                              {formatUnits(missing, 8)} ZEC below the minimum
-                              before network fees.
-                            </span>
-                          ) : balance <= c ? (
-                            "Insufficient for this plan plus a network fee."
-                          ) : (
-                            "Confirm spendable funds and fees in Noir."
-                          )}
-                        </p>
-                      );
-                    })}
-                  <ArrowDown className="loanArrow" size={24} />
-                  <Amount
-                    label="Borrow USDC"
-                    value={usdc}
-                    onChange={U}
-                    unit="USDC"
-                  />
-                  <div className="split">
-                    <span>Starting limit · up to 35% LTV</span>
-                    <button
-                      className="link"
-                      disabled={!c}
-                      onClick={() => U(formatUnits(risk(r, c, d).max, 7))}
-                    >
-                      {c ? fmt(risk(r, c, d).max, 7, 7) : "—"} USDC
-                    </button>
-                  </div>
-                  <div className="flex spread">
-                    <span>Projection</span>
-                    <div className="flex">
-                      {[7, 30, 90, 365].map((n) => (
-                        <button
-                          className={
-                            "btn small " + (days === n ? "" : "secondary")
-                          }
-                          key={n}
-                          aria-pressed={days === n}
-                          onClick={() => D(n)}
-                        >
-                          {n}d
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                  <Item
-                    label="Estimated interest"
-                    value={fmt(cost, 7, 7) + " USDC"}
-                  />
-                  <Item
-                    label="Projected debt"
-                    value={fmt(d + cost, 7, 7) + " USDC"}
-                  />
-                  {reason && (
-                    <p className="warn" role="alert">
-                      {reason}
-                    </p>
-                  )}
-                  <button
-                    className="btn"
-                    disabled={!!reason}
-                    onClick={() => act({ kind: "post", amount: c })}
-                  >
-                    Rehearse collateral deposit
-                  </button>
-                  {r.relay && !reason && (
-                    <Inspector
-                      key={w.evm?.a + zec + ":" + usdc}
-                      w={w}
-                      op={{
-                        kind: "open",
-                        collateral: String(c),
-                        debt: String(d),
-                      }}
-                    />
-                  )}
-                  <details>
-                    <summary>Encrypted draft</summary>
-                    <div className="stack">
-                      <p className="note">
-                        Saves only these amounts and projection days. Saving
-                        replaces your previous plan.
-                      </p>
-                      <label className="field">
-                        Local passphrase · 12+ characters
-                        <input
-                          type="password"
-                          autoComplete="new-password"
-                          value={pw}
-                          onChange={(e) => P(e.target.value)}
-                        />
-                      </label>
-                      <div className="flex">
-                        <button
-                          className="link"
-                          disabled={pw.length < 12 || !!reason}
-                          onClick={() => void save(false)}
-                        >
-                          Save plan
-                        </button>
-                        <button
-                          className="link"
-                          disabled={pw.length < 12}
-                          onClick={() => void save(true)}
-                        >
-                          Restore plan
-                        </button>
-                        <button
-                          className="link"
-                          onClick={() => {
-                            localStorage.removeItem(draftKey);
-                            P("");
-                            M("Local plan deleted.");
-                          }}
-                        >
-                          Delete plan
-                        </button>
-                      </div>
-                    </div>
-                  </details>
-                </>
-              ) : (
-                <>
-                  <p className="note">
-                    Local scenario · rates frozen at entry. Actual market
-                    conditions may change. No wallet required.
-                  </p>
-                  <Item label="Locked" value={fmt(s.locked, 8, 8) + " ZEC"} />
-                  <Item
-                    label={"Projected debt after " + days + " days"}
-                    value={fmt(s.owed, 7, 7) + " USDC"}
-                  />
-                  <Item label="Repaid" value={fmt(s.paid, 7, 7) + " USDC"} />
-                  {s.stage === "posted" && (
-                    <button
-                      className="btn"
-                      onClick={() => act({ kind: "draw", amount: d, days })}
-                    >
-                      Rehearse borrowing {usdc} USDC
-                    </button>
-                  )}
-                  {s.stage === "borrowed" && (
-                    <p className="note">
-                      Use a fresh payout quote under BNB Chain delivery to model
-                      the USDT conversion. Repayment in USDC remains available
-                      if routing fails.
-                    </p>
-                  )}
-                  {s.minimumUsdt !== undefined && (
-                    <Item
-                      label="Simulated minimum on BSC"
-                      value={formatUnits(s.minimumUsdt, 18) + " USDT"}
-                    />
-                  )}
-                  {s.owed > 0n && (
-                    <>
-                      <label className="field">
-                        Adjustment amount
-                        <input
-                          value={extra}
-                          inputMode="decimal"
-                          onChange={(e) => E(e.target.value)}
-                        />
-                      </label>
-                      <div className="flex">
-                        <button
-                          className="btn secondary small"
-                          disabled={!read(extra, 8)}
-                          onClick={() =>
-                            act({ kind: "add", amount: read(extra, 8) })
-                          }
-                        >
-                          Add ZEC
-                        </button>
-                        <button
-                          className="btn secondary small"
-                          disabled={!read(extra, 7)}
-                          onClick={() =>
-                            act({ kind: "repay", amount: read(extra, 7) })
-                          }
-                        >
-                          Repay USDC
-                        </button>
-                      </div>
-                      <button
-                        className="btn"
-                        onClick={() => act({ kind: "repay", amount: s.owed })}
-                      >
-                        Rehearse full repayment
-                      </button>
-                    </>
-                  )}
-                  {s.owed === 0n && s.locked > 0n && (
-                    <button
-                      className="btn"
-                      onClick={() => act({ kind: "release" })}
-                    >
-                      Rehearse ZEC withdrawal
-                    </button>
-                  )}
-                  {s.stage === "released" && (
-                    <Item
-                      label="Simulated return after bridge fee"
-                      value={fmt(s.returned, 8, 8) + " ZEC"}
-                    />
-                  )}
-                  <button
-                    className="btn secondary"
-                    onClick={() => {
-                      S(undefined);
-                      F(undefined);
-                      M("");
-                      E("");
-                    }}
-                  >
-                    <RotateCcw size={16} /> Reset rehearsal
-                  </button>
-                </>
-              )}
-              <p role="status">{msg}</p>
-            </section>
-            <div className="stack">
-              <section className="box">
-                <Health r={r} c={s?.locked ?? c} d={s?.owed ?? d} />
-              </section>
-              <section className="box stack">
-                <h2>BNB Chain delivery</h2>
-                <p>
-                  Templar suppliers lend Stellar USDC on NEAR Intents. 1Click
-                  converts it to BSC USDT. Repayment requires USDC back on
-                  Intents.
-                </p>
-                <p className="note">
-                  Each estimate shares only an amount and disposable addresses
-                  with 1Click. Network gas and changing interest are extra.
-                </p>
-                {(!s || s.stage === "posted" || s.stage === "borrowed") && (
-                  <Estimate
-                    action="payout"
-                    amount={d}
-                    rehearse={
-                      s?.stage === "borrowed"
-                        ? (quote) => act({ kind: "deliver", quote })
-                        : undefined
-                    }
-                  />
-                )}
-                {(!s || s.owed > 0n) && (
-                  <Estimate action="repayment" amount={s ? s.owed : d + cost} />
-                )}
-                {!s && fresh && !reason && (
-                  <RepaymentGap principal={d} debt={d + cost} now={now} />
-                )}
-              </section>
-            </div>
+      <section className="loanStats">
+        {[
+          [
+            "Reference · USDT per ZEC",
+            fresh ? (fresh.price / 1e8).toFixed(2) : "—",
+          ],
+          ["Borrow APR", "8%"],
+          ["Max starting LTV", "40%"],
+          ["Liquidation LTV", "65%"],
+        ].map(([a, b]) => (
+          <div key={a}>
+            <small>{a}</small>
+            <strong>{b}</strong>
           </div>
-        </>
-      )}
-      <section className="box stack">
-        <h2>Privacy and collateral risk</h2>
-        <p>
-          ZEC would leave Noir for a bridge and become collateral on NEAR
-          Intents. Shielding can hide the sending address. The bridge, lending
-          position and BSC payout can still be linked. A price drop can cause
-          forced sales. Contracts, oracle failures and bridge delays can also
-          cause loss.
-        </p>
-        <p className="note">
-          Public execution is disabled pending relay access, account recovery
-          checks and review of retained market permissions. Use a dedicated
-          receiving account. Do not fund an Incognito account directly from a
-          known public address.
-        </p>
-        <div className="flex">
-          <a
-            href={"https://api.templarfi.org/v1/markets/" + marketId}
-            className="link"
-            rel="noreferrer"
-            target="_blank"
-          >
-            Market data ↗
-          </a>
-          <a href="/privacy" className="link">
-            Privacy details
-          </a>
-        </div>
+        ))}
       </section>
-      {fresh && <Monitor key={w.evm?.a} w={w} r={fresh} now={now} />}
+      <div className="loanCols">
+        {pool && s ? (
+          <Desk
+            key={pool.address + pool.hash + s.owner}
+            pool={pool}
+            s={s}
+            reset={() => S(undefined)}
+          />
+        ) : (
+          <Planner price={fresh ? fresh.price / 1e8 : 0} />
+        )}
+        <div className="stack">
+          {pool && s && <Planner price={fresh ? fresh.price / 1e8 : 0} />}
+          <section className="box stack">
+            <div className="flex spread">
+              <h2>How the pool works</h2>
+              <Landmark color="var(--gold)" />
+            </div>
+            <strong>Supply USDT</strong>
+            <p>
+              Pool shares accrue borrower interest. Withdrawals depend on
+              available liquidity. Uncovered losses reduce share value.
+            </p>
+            <strong>Borrow with NoirWallet</strong>
+            <p>
+              Request a vault. Wait for ZEC credit before borrowing USDT. BSC
+              transactions require BNB for gas. Repay in full before requesting
+              your ZEC back.
+            </p>
+            <strong>Know the risks</strong>
+            <p>
+              At 65% LTV, a liquidator can repay the debt and take collateral
+              with a 5% bonus. Oracle errors, vault delays and signer collusion
+              can cause losses. Deposits and payouts can be linked publicly.
+            </p>
+            <p className="note">
+              {fresh
+                ? "Reference from " +
+                  fresh.venues.join(", ") +
+                  " at " +
+                  new Date(fresh.time).toISOString().slice(11, 19) +
+                  " UTC."
+                : "Reference price unavailable or stale. New plans paused."}{" "}
+              The contract uses separate on-chain price reports.
+            </p>
+            {pool && (
+              <a
+                className="link"
+                href={"https://bscscan.com/address/" + pool.address}
+                target="_blank"
+                rel="noreferrer"
+              >
+                Pool {pool.address} <ArrowUpRight size={15} />
+              </a>
+            )}
+          </section>
+        </div>
+      </div>
     </main>
   );
 }

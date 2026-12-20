@@ -143,3 +143,37 @@
     font-size: 14px;
   }
 }
+.poolTabs,
+.poolActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 5px;
+  border-radius: 12px;
+  background: var(--ink);
+}
+.poolTabs button,
+.poolActions button {
+  flex: 1;
+  padding: 10px 12px;
+  white-space: nowrap;
+  border-radius: 9px;
+  color: var(--muted);
+  background: transparent;
+}
+.poolTabs button[aria-pressed="true"],
+.poolActions button[aria-pressed="true"] {
+  color: var(--gold);
+  background: var(--edge);
+}
+.loan code {
+  white-space: normal;
+  word-break: break-all;
+  font-size: 13px;
+}
+.loan h1 {
+  margin: 0.25em 0;
+}
+.loan .flex.spread {
+  flex-wrap: wrap;
+}

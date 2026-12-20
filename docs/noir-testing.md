@@ -6,17 +6,12 @@ Original production build [19afdc3](https://github.com/laxmifashionmart-bit/zecn
 
 ## 1. Check public data without wallet access
 
-1. Open [Borrow](https://zecnb.vercel.app/borrow). Look for **Rehearsal**, a UTC timestamp, a ZEC price, a variable borrowing APY and USDC liquidity. An unavailable or stale market must pause new plans.
-2. Enter **0.10** ZEC, **15** USDC and **30d**. These amounts are hypothetical. If 15 exceeds the displayed cap, choose a smaller amount. Check interest, projected debt, loan to value, health factor and liquidation price. Type a bigger number than the displayed starting limit and confirm deposit rehearsal is blocked. Restore the valid amount.
-3. Move **ZEC price drop** toward 95% until liquidation risk appears. Return it to 0%. The stress test changes the chart only.
-4. Click **Quote BSC payout** and **Quote USDT repayment**. The payout is Stellar USDC on NEAR Intents to USDT on BNB Chain. Repayment runs the opposite way. Confirm each dry quote expires and contains no deposit address. A provider refusal is a failed quote, never a payment.
-5. Optionally save an **Encrypted draft** using a unique local passphrase of at least 12 characters, reload, reopen the section, enter the passphrase and restore. Confirm the input values return. Delete the draft when finished.
-6. Choose **Rehearse collateral deposit** → **Rehearse borrowing 15 USDC** (or the chosen amount). Under **BNB Chain delivery**, get a fresh **Quote BSC payout**, then click **Rehearse conversion to BSC USDT** while valid. Confirm the simulated minimum matches that quote.
-7. Enter **0.02** in **Adjustment amount** and choose **Add ZEC**. Confirm the locked amount rises to **0.12 ZEC**. Enter **1** and click **Repay USDC**. Outstanding debt should fall by 1 USDC. Withdrawal must remain unavailable while debt is positive.
-8. Click **Rehearse full repayment** → **Rehearse ZEC withdrawal**. Check the projected return equals locked ZEC less the displayed bridge fee. Then **Reset rehearsal**. No wallet prompt or transaction hash should appear.
-9. If you already have a public Templar NEAR account and consent to sharing it with the server and Templar, use **Check position**, compare debt and collateral, then **Stop monitoring**. Skip otherwise. Never enter a BSC address as a substitute for the NEAR account.
-10. Open [Trade](https://zecnb.vercel.app/trade), choose **Buy with ZEC** and CAKE. Verify the CAKE address below. Type **0.01** in **You pay · ZEC** for comparison only. Expand **Compare 1Click routes**. Test **Quote BNB for gas** and **Check direct 1Click route**. These are separate estimates for the entire example amount. Neither buys gas nor reserves funds. Unsupported CAKE should show the USDT route. Discover DOGE and BTCB, switch charts, try importing a verified contract and reject an invalid one.
-11. Use [Demo](https://zecnb.vercel.app/demo) to exercise **Limit met**, **Market drops** and **Drops after approval**. Check that a failed minimum leaves USDT and that approval alone never counts as a purchase. Verify the demo receipt on [Verify](https://zecnb.vercel.app/verify). Demo receipts provide no proof of a real trade.
+1. Open [Borrow locally](http://localhost:3000/borrow). Without an independent pool deployment, expect preview mode, price references when available, an 8% borrower APR, a 40% loan limit and 65% liquidation threshold.
+2. Enter 0.02 ZEC and 3 USDT. Verify the 30-day interest and projected debt, and check a 95% price drop. If prices are unavailable, verify the calculator does not offer a borrowing limit.
+3. Select **Supply estimate**, enter 20 USDT and change utilization to zero. Earnings should fall to zero.
+4. To run the isolated Zcash and BSC integration, use the [independent pool test guide](borrow.md).
+5. Open [Trade](https://zecnb.vercel.app/trade), choose **Buy with ZEC** and CAKE. Verify the CAKE address below. Type **0.01** in **You pay · ZEC** for comparison only. Expand **Compare 1Click routes**. Test **Quote BNB for gas** and **Check direct 1Click route**. These are separate estimates for the entire example amount. Neither buys gas nor reserves funds. Unsupported CAKE should show the USDT route. Discover DOGE and BTCB, switch charts, try importing a verified contract and reject an invalid one.
+6. Use [Demo](https://zecnb.vercel.app/demo) to exercise **Limit met**, **Market drops** and **Drops after approval**. Check that a failed minimum leaves USDT and that approval alone never counts as a purchase. Verify the demo receipt on [Verify](https://zecnb.vercel.app/verify). Demo receipts provide no proof of a real trade.
 
 ## 2. Check the real Noir extension locally with no funds
 
@@ -25,9 +20,7 @@ Use a separate desktop Chrome profile with only the [official Noir Wallet extens
 Use Node 24 and pnpm 11.25.0. Review the source before running it. Leave all real-money flags and credentials unset.
 
 ```sh
-git clone https://github.com/laxmifashionmart-bit/zecnb.git zecnb-noir-check
-cd zecnb-noir-check
-git switch fix/noir-testnet-balances
+# From the root of this checkout or the extracted source archive
 pnpm install --frozen-lockfile
 pnpm dev
 ```
@@ -75,4 +68,4 @@ Run `pnpm test:net97` with the project's Linux Anvil dependency installed. For a
 
 Record PASS, FAIL or BLOCKED per step, the screen, exact error text and Noir version. Never share a passphrase, session token, authorization signature, backup or unredacted wallet screenshot. For a real trade retain the ZEC txid, provider reference and status, BSC delivery hash, approval hash and remaining allowance, purchase hash, before/after balances, and the two receipts plus verification result.
 
-Live borrowing, relay submission, actual collateral return and automatic BNB funding are outside this build. A rehearsal cannot prove those flows.
+Real borrowing and installed Noir loan signing remain unverified. Local regtest receipts cannot prove mainnet activity. BNB gas is required on BSC.
