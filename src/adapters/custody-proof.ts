@@ -23,7 +23,15 @@ const entry = z.object({
 });
 export async function custodyProof(input: unknown): Promise<NativeReceipt> {
   const id = proofId(
-    z.object({ id: z.string() }).strict().parse(input).id,
+    z
+      .object({
+        id: z
+          .string()
+          .trim()
+          .regex(/^(?:0x)?(?!0{64}$)[0-9a-f]{64}$/i),
+      })
+      .strict()
+      .parse(input).id,
   ).slice(2);
   const r = await fetch(
     "https://api.blockchair.com/zcash/dashboards/transaction/" + id,

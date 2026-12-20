@@ -78,3 +78,12 @@ it("splits exactly seven days of simple interest", () => {
   expect(due).toBe(principal + interest);
   expect(interest - lenderYield).toBe(191780821917808n);
 });
+
+it("rejects malformed receipt requests before calling an explorer", async () => {
+  const { custodyProof } = await import("../../src/adapters/custody-proof");
+  for (const id of ["invalid", "0".repeat(64), "0x" + "0".repeat(64)]) {
+    await expect(custodyProof({ id })).rejects.toMatchObject({
+      name: "ZodError",
+    });
+  }
+});

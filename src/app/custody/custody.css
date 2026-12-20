@@ -81,3 +81,8 @@
   color: var(--muted);
   flex: 1;
 }
+.custody .summary {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
