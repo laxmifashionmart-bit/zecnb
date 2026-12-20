@@ -38,6 +38,9 @@ contract ZecPool {
     uint256 public cash;
     uint256 public totalShares;
     mapping(address => uint256) private balances;
+    // Lifetime flows distinguish principal from unrealized interest and losses.
+    mapping(address => uint256) public supplied;
+    mapping(address => uint256) public withdrawn;
     bool private executing;
     bool public paused;
 
@@ -189,6 +192,7 @@ contract ZecPool {
         uint256 minted=totalShares==0 ? amount : amount*totalShares/nav;
         require(minted>0 && minted>=minShares);
         pull(amount);
+        supplied[msg.sender]+=amount;
         balances[msg.sender]+=minted; totalShares+=minted;
         emit Supplied(msg.sender,amount,minted);
     }
@@ -197,6 +201,7 @@ contract ZecPool {
         uint256 amount=units*assets()/totalShares;
         require(amount>0 && amount>=minAmount && amount<=cash);
         balances[msg.sender]-=units; totalShares-=units;
+        withdrawn[msg.sender]+=amount;
         push(amount);
         emit Redeemed(msg.sender,amount,units);
     }
@@ -221,6 +226,15 @@ contract ZecPool {
         pull(paid);
         emit Repaid(msg.sender,paid);
     }
+    // Invert floor(units * nav / totalShares), including rounding at the cash boundary.
+    function liquidShares(address user) public view returns(uint256) {
+        uint256 held=shares(user);
+        uint256 nav=assets();
+        if(held==0 || cash==0 || nav==0) return 0;
+        uint256 available=((cash+1)*totalShares-1)/nav;
+        uint256 units=held<available ? held : available;
+        return units*nav/totalShares>0 ? units : 0;
+    }
     struct ViewState {
         uint256 liquid;
         uint256 nav;
@@ -238,12 +252,16 @@ contract ZecPool {
         uint256 walletBalance;
         uint256 approved;
         address token;
+        uint256 principalIn;
+        uint256 paidOut;
+        uint256 availableUnits;
     }
     function snapshot(address user) external view returns(ViewState memory v) {
         v.liquid=cash; v.nav=assets(); v.supplyUnits=totalShares; v.limit=cap; v.quote=price();
         v.collateralZat=collateral[user]; v.owed=debt(user); v.owned=shares(user);
         v.redeemable=claim(user); v.scriptHash=vault[user]; v.awaitingVault=requested[user];
         v.halted=paused; v.last=lastExit[user]; v.walletBalance=asset.balanceOf(user);
+        v.principalIn=supplied[user]; v.paidOut=withdrawn[user]; v.availableUnits=liquidShares(user);
         v.approved=asset.allowance(user,address(this)); v.token=address(asset);
     }
     function liquidation(address owner) public view returns(uint256 cost,uint256 seized,uint256 loss) {

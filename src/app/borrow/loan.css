@@ -177,3 +177,18 @@
 .loan .flex.spread {
   flex-wrap: wrap;
 }
+.poolTabs a {
+  padding: 9px 15px;
+  border-radius: 9px;
+  font-weight: 700;
+  color: var(--muted);
+}
+.poolTabs a[aria-current],
+.poolTabs a:hover {
+  color: var(--gold);
+  background: var(--edge);
+}
+.loan .split strong {
+  text-align: right;
+  min-width: 0;
+}

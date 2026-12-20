@@ -54,7 +54,13 @@ export default function Verify() {
                 const data = JSON.parse(await file.text());
                 if (current !== version.current) return;
                 if (data.mode === "public-bsc") L(receipts.parse(data));
-                else M(checkReplay(data));
+                else if (data.mode === "loan-simulation") {
+                  M("Replaying the local lending contract…");
+                  const { verifyLoanSimulation } =
+                    await import("@/domain/loan-lab");
+                  const result = await verifyLoanSimulation(data);
+                  if (current === version.current) M(result);
+                } else M(checkReplay(data));
               } catch {
                 if (current === version.current)
                   M("Invalid, incomplete or altered receipt.");

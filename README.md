@@ -2,6 +2,12 @@
 
 Fund with ZEC. Trade on BNB Chain.
 
+## Demonstrate a ZEC-backed USDT loan
+
+Run `pnpm install --frozen-lockfile` and `pnpm dev` with Node 24. Open [the interactive demo](http://localhost:3000/pool-demo). Supply 20 test USDT, post 0.01 simulated ZEC, draw 2 USDT, advance the clock, repay, release collateral and withdraw the stake. Export the receipt to [Verify](http://localhost:3000/verify) to replay the contract locally. No wallet or funds are required.
+
+For the two-chain test, see [native Zcash regtest and the BSC fork](docs/borrow.md#reproduce-without-real-funds). The [recorded local run](docs/evidence/local-loan.json) shows the loan, repayment and collateral return on disposable chains. These hashes are local. No mainnet loan is claimed.
+
 ## Noir and lending development branch
 
 [NoirWallet-only testing guide](docs/noir-testing.md) · [Wallet capability matrix](docs/noir-coverage.md) · [Borrowing integration and testing](docs/borrow.md)

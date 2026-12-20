@@ -12,3 +12,5 @@ docs/ZECNB-Phase-2-Any-Token.md
 *.log
 
 ZECNB-pilot*.txt
+
+/out/ZECNB-loan-demo.html

@@ -12,6 +12,7 @@ import {
 } from "viem";
 import { foundry } from "viem/chains";
 import assert from "node:assert/strict";
+import lab from "../src/domain/lab-bytecode.json";
 import { poolAbi } from "../src/domain/pool-abi";
 import { compilePool } from "./pool-build";
 async function test() {
@@ -32,6 +33,8 @@ async function test() {
   );
   try {
     const artifacts = await compilePool();
+    assert.equal(lab.pool, artifacts.pool.bytecode);
+    assert.equal(lab.token, artifacts.mock.bytecode);
     assert.deepEqual(artifacts.pool.abi, poolAbi, "Regenerate pool ABI");
     const c = createTestClient({
       chain: foundry,
@@ -133,6 +136,11 @@ async function test() {
     await denied(b, "borrow", 10n * U, 1n, 1n);
     await send(b, "borrow", 15n * U, 490n * Z, deadline);
     assert.equal(await read("balanceOf", b), 215n * U);
+    assert.equal(await read("supplied", l), 100n * U);
+    assert.equal(await read("supplied", b), 0n);
+    assert.equal(await read("liquidShares", b), 0n);
+    assert((await read("liquidShares", l)) <= 85n * U);
+    assert((await read("liquidShares", l)) > 84n * U);
     await denied(b, "borrow", U, 1n, deadline);
     await denied(b, "requestExit", dest, 1n);
     await denied(l, "redeem", 100n * U, 0n);
@@ -162,6 +170,8 @@ async function test() {
     await denied(s1, "credit", script, payout, 0, 10n);
     await send(l, "redeem", 100n * U, 100n * U);
     assert((await read("balanceOf", l)) > 200n * U);
+    assert.equal(await read("liquidShares", l), 0n);
+    assert((await read("withdrawn", l)) > 100n * U);
     console.log(
       "PASS · supply, single-use collateral, protected draw, stale feed, repayment during halt, exit, lender yield",
     );

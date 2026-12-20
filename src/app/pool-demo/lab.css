@@ -1,0 +1,104 @@
+.loanLab .loanCols {
+  grid-template-columns: 1.1fr 1fr;
+  gap: 22px;
+}
+.loanLab .box {
+  padding: 26px;
+  border-radius: 20px;
+}
+.loanLab .labControls {
+  border-color: #5c4c27;
+  background: linear-gradient(145deg, #201d14, var(--card) 42%);
+}
+.loanLab h2,
+.loanLab button.link,
+.labLog li {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+.labPositions h2 svg,
+.labRole {
+  color: var(--gold);
+}
+.labRole {
+  font-weight: 800;
+  font-size: 13px;
+  text-transform: uppercase;
+  letter-spacing: 0.13em;
+}
+.labTrack {
+  display: flex;
+  gap: 6px;
+}
+.labTrack i {
+  height: 4px;
+  background: var(--edge);
+  border-radius: 8px;
+  flex: 1;
+}
+.labTrack .at {
+  background: var(--gold);
+}
+.labTrack .past {
+  background: var(--mint);
+}
+.termPair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+.loanLab .loanInput input {
+  font-size: 22px;
+}
+.loanLab .loanInput > span {
+  padding: 11px 14px;
+}
+.labBalance {
+  font: 400 clamp(24px, 3.1vw, 41px) var(--mono);
+  color: var(--mint);
+}
+.labBalance small,
+.loanLab small {
+  font: 500 14px var(--mono);
+  color: var(--muted);
+}
+.labLog {
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+.labLog li {
+  border-top: 1px solid var(--edge);
+  padding: 11px 0;
+}
+.labLog li svg {
+  color: var(--mint);
+}
+.labLog small {
+  margin-left: auto;
+}
+.labPositions .box {
+  gap: 12px;
+}
+@media (max-width: 900px) {
+  .loanLab .loanCols {
+    grid-template-columns: 1fr;
+  }
+  .loanLab .box {
+    padding: 18px;
+  }
+  .loanLab .loanInput input {
+    font-size: 18px;
+  }
+  .loanLab .loanInput > span {
+    padding: 12px 8px;
+    font-size: 13px;
+  }
+  .loanLab .poolTabs button {
+    padding: 9px;
+  }
+  .loanLab .labLog li {
+    font-size: 13px;
+  }
+}

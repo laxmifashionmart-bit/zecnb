@@ -1,0 +1,79 @@
+{
+  "scope": "LOCAL TEST ONLY · synthetic balances · emulated NoirWallet",
+  "forkHeight": "140399105",
+  "nativeChain": "Zcash regtest",
+  "token": "BSC USDT on private fork",
+  "bscCalls": [
+    {
+      "block": "140399107",
+      "owner": "0x121Dd4F22eb3C71bA86828d6560C2f261E378d41",
+      "localHash": "0x754c650106c0257d9cd569fb2267c634c733b774d2dc1fd2320229a648e1a648"
+    },
+    {
+      "block": "140399112",
+      "owner": "0x121Dd4F22eb3C71bA86828d6560C2f261E378d41",
+      "localHash": "0x2cc423ce4be71d1259936d98ffab7bb30aa7b8dfa5f4e72235f8c31c24fba306"
+    },
+    {
+      "block": "140399117",
+      "owner": "0x8569fd1279BdA4B528b57b97C003ce838e8518FC",
+      "localHash": "0xf935fd7efdd21b868bb77c93188e77cd2da4b80cb02928fc0df609252f78b53b"
+    },
+    {
+      "block": "140399132",
+      "owner": "0x8569fd1279BdA4B528b57b97C003ce838e8518FC",
+      "localHash": "0x96f2897523bf895bf6118e664f69b6f24168d4f0b5473cf84894ad8338870f86"
+    },
+    {
+      "block": "140399137",
+      "owner": "0x8569fd1279BdA4B528b57b97C003ce838e8518FC",
+      "localHash": "0x2786b6d0eb5f0ab467a93bc2034a65054f99eca2b691681164f6ddabb3118ffd"
+    },
+    {
+      "block": "140399142",
+      "owner": "0x8569fd1279BdA4B528b57b97C003ce838e8518FC",
+      "localHash": "0xd998ff273b9e7a08ffcf66a18ac6db7037a2c00208088efe7d3d69398eeba3e6"
+    },
+    {
+      "block": "140399147",
+      "owner": "0x8569fd1279BdA4B528b57b97C003ce838e8518FC",
+      "localHash": "0x411d4de6281ad263190a89680e88ae0aa39b2bdc73bd0bce0db966647c39108d"
+    },
+    {
+      "block": "140399152",
+      "owner": "0x8569fd1279BdA4B528b57b97C003ce838e8518FC",
+      "localHash": "0x98e371aef2b73dfbbc1e42d76f397c79405bd80e2c60b8032b339f2cbb5501ff"
+    },
+    {
+      "block": "140399163",
+      "owner": "0x121Dd4F22eb3C71bA86828d6560C2f261E378d41",
+      "localHash": "0x2004ac0a789731ba45be6333dbe3fc2c820fddd9df71778ead25be37bf5d6731"
+    }
+  ],
+  "poolCodeHash": "0xd692ff951391d9c209c9a38bd52320aae9767df40b4208f828eddd870751d18c",
+  "tokenCodeHash": "0x97a48aa4c129657440dafdacd4c836389734d28cc4a0ca7403e68da660a74a59",
+  "deposit": {
+    "amountZec": "0.01",
+    "txid": "08c3b46c291ec6a37d2bf6dffbc2415c12237b2772cf001c4df29bea6c4841b9",
+    "output": 1,
+    "confirmations": 24
+  },
+  "loan": {
+    "collateralZec": "0.01",
+    "fixtureUsdtPerZec": 600,
+    "borrowerBeforeUsdt": "1",
+    "borrowerAfterUsdt": "3",
+    "poolBeforeUsdt": "20",
+    "poolAfterUsdt": "18"
+  },
+  "payout": {
+    "amountZec": "0.01",
+    "txid": "35d225bee05a13e18b4c7188d46eb8947a74c8e63db7ca92de9497ea8bf83324",
+    "confirmations": 24
+  },
+  "close": {
+    "lenderInterestUsdt": "0.000000015220700191",
+    "debt": "0",
+    "remainingPoolUsdt": "0"
+  }
+}

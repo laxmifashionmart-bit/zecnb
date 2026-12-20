@@ -443,6 +443,13 @@ export const poolAbi = [
     type: "function",
   },
   {
+    inputs: [{ internalType: "address", name: "user", type: "address" }],
+    name: "liquidShares",
+    outputs: [{ internalType: "uint256", name: "", type: "uint256" }],
+    stateMutability: "view",
+    type: "function",
+  },
+  {
     inputs: [
       { internalType: "address", name: "owner", type: "address" },
       { internalType: "uint256", name: "maxCost", type: "uint256" },
@@ -604,6 +611,9 @@ export const poolAbi = [
           { internalType: "uint256", name: "walletBalance", type: "uint256" },
           { internalType: "uint256", name: "approved", type: "uint256" },
           { internalType: "address", name: "token", type: "address" },
+          { internalType: "uint256", name: "principalIn", type: "uint256" },
+          { internalType: "uint256", name: "paidOut", type: "uint256" },
+          { internalType: "uint256", name: "availableUnits", type: "uint256" },
         ],
         internalType: "struct ZecPool.ViewState",
         name: "v",
@@ -616,6 +626,13 @@ export const poolAbi = [
   {
     inputs: [],
     name: "started",
+    outputs: [{ internalType: "uint256", name: "", type: "uint256" }],
+    stateMutability: "view",
+    type: "function",
+  },
+  {
+    inputs: [{ internalType: "address", name: "", type: "address" }],
+    name: "supplied",
     outputs: [{ internalType: "uint256", name: "", type: "uint256" }],
     stateMutability: "view",
     type: "function",
@@ -664,6 +681,13 @@ export const poolAbi = [
   {
     inputs: [{ internalType: "bytes32", name: "", type: "bytes32" }],
     name: "votes",
+    outputs: [{ internalType: "uint256", name: "", type: "uint256" }],
+    stateMutability: "view",
+    type: "function",
+  },
+  {
+    inputs: [{ internalType: "address", name: "", type: "address" }],
+    name: "withdrawn",
     outputs: [{ internalType: "uint256", name: "", type: "uint256" }],
     stateMutability: "view",
     type: "function",

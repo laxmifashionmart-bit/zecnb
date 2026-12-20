@@ -2,6 +2,22 @@
 
 **Development build. No mainnet pool or vault has been deployed. Do not send funds.** The separate, earlier ZEC purchase on BSC is evidence of trading only. It does not prove borrowing.
 
+## Demo for a lender and a borrower
+
+**Staking** means depositing BSC USDT in a lending pool. The return comes from borrowing interest. A lender takes credit and liquidity risk. There is no consensus staking reward. ZEC stays in the external vault while the loan is open and can be seized on liquidation.
+
+- [Stake](http://localhost:3000/stake) opens the supply calculator. For a configured deployment the position displays lifetime net earnings, current stake value and cash available for withdrawal. Earnings include unpaid interest and losses. The formula is redeemed USDT plus the current share claim minus total deposits. **Use available shares** accounts for pool cash and share-price rounding. A subsequent block can change the maximum.
+- [Borrow](http://localhost:3000/borrow) opens the borrowing calculator and the NoirWallet flow for a configured pool. Check the vault script and the lender cash balance before sending native coins. All exits depend on vault signers.
+- [Run loan demo](http://localhost:3000/pool-demo) runs the compiled pool bytecode and a test token in an isolated browser EVM. The operator votes, ZEC deposit and payout are simulated. No addresses or hashes from this exercise can be used to fund a position. Reset or refresh discards the state.
+
+With the defaults, the lender starts with 100 test USDT and supplies 20. The borrower starts with a separate 1 USDT interest reserve. At the illustrative 600 USDT per ZEC, 0.01 ZEC permits up to 2.40 USDT. A 2 USDT draw changes the borrower balance from 1 to 3 and pool cash from 20 to 18. After 30 simulated days the borrower repays about 2.013194 USDT and the sole supplier redeems about 20.013194 USDT. The real-time fork run accrues much less interest because only seconds elapse.
+
+Use **Export simulation** after step seven. Open the JSON in [Verify](http://localhost:3000/verify). Verification reruns the seven steps against the local EVM and compares each balance. A match establishes reproducible arithmetic and contract transitions only. No wallet permission, signature or public transaction is involved.
+
+Run `pnpm demo:loan` to create `out/ZECNB-loan-demo.html`. Open the file in a browser for the full offline demo. The verifier below the pool replays an exported loan without contacting a server.
+
+After Solidity changes, regenerate the ABI and browser artifacts with `pnpm exec tsx scripts/pool-abi.ts` and format the ABI with `pnpm exec prettier --write src/domain/pool-abi.ts`. The pool contract tests compare both artifacts to a fresh compilation.
+
 ## What users do
 
 Open [Borrow](http://localhost:3000/borrow). Without deployment settings, the calculator shows hypothetical amounts and a dated price from at least two of Coinbase, Kraken and Binance. A missing or disputed price hides the capacity estimate. No default lender balance or liquidity is assumed.
@@ -43,6 +59,16 @@ ZCASHD=/path/to/zcashd pnpm test:pool-browser
 ```
 
 These tests create an isolated temporary regtest chain, mine test funds and dispose of temporary keys. The combined run translates only the address prefixes for the emulated wallet. It checks the same script hashes and amounts against the actual regtest outputs. It supplies 20 test USDT, posts 0.01 test ZEC, draws 2 test USDT, repays with a funded fee reserve, revokes residual allowance, settles a return with two signatures and redeems lender shares. All operators run on one test machine. No installed Noir extension, shielded proof or public-chain execution is implied.
+
+### Native test ZEC with BSC USDT bytecode
+
+Use the production build running on loopback port 3217 from the steps above. Provide access to a BSC RPC that supports recent historical reads. The default upstream is BNB Chain’s public RPC. All writes go to loopback Anvil. The test funds two disposable accounts by overriding the local fork’s USDT balances. It keeps the deployed BSC token bytecode intact.
+
+```sh
+POOL_FORK=1 ZCASHD=/path/to/zcashd POOL_RECORD=local-loan.json pnpm test:pool-browser
+```
+
+The [saved run](evidence/local-loan.json) used BSC block 140399105. The USDT balance checks and Zcash output checks use independent chain reads. The test confirms that a single signature cannot spend the vault output. It records the deposit, nine local EVM wallet calls, loan balances, payout and final debt. This diagnostic file belongs to the local run and is separate from the browser simulation export. It cannot be verified on public explorers.
 
 ## Operator tools
 

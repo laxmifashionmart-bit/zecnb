@@ -149,7 +149,7 @@ header {
   z-index: 10;
 }
 nav {
-  gap: clamp(20px, 2.7vw, 46px);
+  gap: clamp(14px, 1.8vw, 32px);
   color: #c5c8ce;
   font-weight: 600;
   font-size: 15px;
@@ -772,7 +772,7 @@ select {
     font-size: 14px;
   }
 }
-@media (max-width: 950px) {
+@media (max-width: 1040px) {
   .mobile {
     display: inline-flex;
   }
