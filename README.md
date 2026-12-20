@@ -2,6 +2,20 @@
 
 Fund with ZEC. Trade on BNB Chain.
 
+## Mainnet evidence · BNB Smart Chain
+
+**Use the [wallet-free demonstration](https://zecnb.vercel.app/pool-demo) while the domain warning is active. Do not connect or sign on a flagged site.** The [Omni tracker](https://zecnb.vercel.app/trial#bridge-status) accepts a deposit or withdrawal transaction ID. An intermediate NEAR record does not prove BSC delivery.
+
+Two accounts in NoirWallet tested the lender side of the [fixed loan contract](https://bscscan.com/address/0xe845741908AadfC4841672C9Efaf2E50D099A037). The following transactions were independently checked on chain 56.
+
+| Verified lender action | BSC block | Evidence |
+| --- | --- | --- |
+| Deploy the loan | 140413129 | [Factory transaction](https://bscscan.com/tx/0x0a7dc4f0da8c9f7844fa8d1f7f0589bc29d272d71fd7bec2bcf7e13c50773919) |
+| Approve exactly 0.50 USDT | 140413382 | [Approval](https://bscscan.com/tx/0xe8500c253e6af6865a6e3854c5ae2e7ed21d6b907dc4e71c6436baaa32a652d0) |
+| Supply 0.50 USDT | 140413508 | [Funded offer](https://bscscan.com/tx/0x9afdb2e9df2262285e3d3eb38d86e0ebd0633bda56c707a87c9e5e2b4eadbd0d) |
+
+At finalized BSC block 140416234, the contract held 0.50 USDT and the lender allowance was zero. The borrower’s 0.003 ZEC was indexed on the Zcash to NEAR leg. BSC collateral delivery, loan draw, repayment and native redemption were unverified at that snapshot. The [local replay](docs/evidence/local-loan.json) uses disposable chains. The earlier [mainnet CAKE purchase](https://bscscan.com/tx/0x378c6ea35fbe1a909adb91444fd8b229e44f445d610cc6798dc8f521af811d00) is a separate trading flow.
+
 ## Demonstrate a ZEC-backed USDT loan
 
 For the separate [small mainnet trial](docs/small-loan.md), use two accounts in NoirWallet on [the production trial page](https://zecnb.vercel.app/trial) or localhost. One supplies 0.50 USDT. The other bridges 0.003 ZEC via Omni and pledges wrapped ZEC. The contract is unaudited and native redemption has not been tested with real funds. Choose **Check route and fees** before spending gas.

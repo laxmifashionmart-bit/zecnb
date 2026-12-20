@@ -523,6 +523,70 @@ function Desk({
     </div>
   );
 }
+function BridgeLookup() {
+  const [id, setId] = useState(""),
+    [checking, setChecking] = useState(false),
+    [message, setMessage] = useState("");
+  async function check() {
+    const tx = id.trim();
+    if (!/^(0x)?[a-fA-F0-9]{64}$/.test(tx)) {
+      setMessage(
+        "Enter a 64-digit hexadecimal transaction ID. Include 0x for a BSC withdrawal.",
+      );
+      return;
+    }
+    setChecking(true);
+    setMessage("");
+    try {
+      const r = await status(tx);
+      setMessage(
+        [r.status, r.recipient, r.destination].filter(Boolean).join(" · "),
+      );
+    } catch {
+      setMessage(
+        "Omni status unavailable. Keep your original transaction ID and retry the lookup. Do not resend.",
+      );
+    } finally {
+      setChecking(false);
+    }
+  }
+  return (
+    <section className="box stack" id="bridge-status">
+      <h2>Track an Omni transfer</h2>
+      <p>
+        Check a native ZEC deposit or a BSC withdrawal without connecting a
+        wallet. The transaction ID is shared with Omni. Confirm delivery on the
+        destination chain.
+      </p>
+      <label>
+        Bridge transaction ID
+        <input
+          className="addr"
+          autoComplete="off"
+          spellCheck={false}
+          value={id}
+          maxLength={80}
+          disabled={checking}
+          onChange={(e) => {
+            setId(e.target.value);
+            setMessage("");
+          }}
+          placeholder="Zcash transaction ID or BSC hash"
+        />
+      </label>
+      <button
+        className="btn secondary"
+        disabled={checking || !id.trim()}
+        onClick={check}
+      >
+        {checking ? "Checking Omni…" : "Check bridge status"}
+      </button>
+      <div role="status" aria-live="polite">
+        {message}
+      </div>
+    </section>
+  );
+}
 const accountsKey = cache + "accounts";
 export default function Trial() {
   const [s, S] = useState<Session>(),
@@ -808,6 +872,7 @@ export default function Trial() {
         </div>
       )}
       <p role="alert">{error}</p>
+      <BridgeLookup />
     </main>
   );
 }

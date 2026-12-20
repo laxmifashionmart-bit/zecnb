@@ -35,6 +35,9 @@ test("check the small mainnet loan without requesting wallet access", async ({
       : r.fulfill({ status: 503, json: {} });
   });
   await page.goto("/trial");
+  await expect(
+    page.getByRole("button", { name: "Check route and fees" }),
+  ).toBeVisible();
   const check = page.getByRole("button", { name: "Check route and fees" });
   await check.click();
   await expect(page.getByText("0.002563 native ZEC")).toBeVisible();
@@ -88,6 +91,9 @@ test("trial isolates public reads from Noir permissions and refuses wrong-chain 
   });
   await page.route("https://bsc-rpc.publicnode.com/**", (r) => r.abort());
   await page.goto("/trial");
+  await expect(
+    page.getByRole("button", { name: "Check route and fees" }),
+  ).toBeVisible();
   await page.getByLabel("Lender address").fill("0x" + "1".repeat(40));
   await page.getByLabel("Borrower address").fill("0x" + "2".repeat(40));
   await page
@@ -108,4 +114,44 @@ test("trial isolates public reads from Noir permissions and refuses wrong-chain 
   await expect(
     page.getByRole("button", { name: "Review deploy loan" }),
   ).toHaveCount(0);
+});
+test("tracks a Zcash connector deposit without wallet access", async ({
+  page,
+}) => {
+  const calls: unknown[] = [];
+  const id = "a".repeat(64);
+  await page.addInitScript(() =>
+    Object.defineProperty(window, "noirwallet", {
+      get() {
+        throw Error("unexpected wallet access");
+      },
+    }),
+  );
+  await page.route("**/api/trial-bridge", (route) => {
+    calls.push(route.request().postDataJSON());
+    return route.fulfill({
+      json: {
+        status:
+          "Zcash → NEAR · Initialised · BSC delivery unconfirmed. Do not resend",
+      },
+    });
+  });
+  await page.goto("/trial#bridge-status");
+  await expect(
+    page.getByRole("button", { name: "Check route and fees" }),
+  ).toBeVisible();
+  const field = page.getByLabel("Bridge transaction ID");
+  const btn = page.getByRole("button", {
+    name: "Check bridge status",
+    exact: true,
+  });
+  await field.fill("invalid");
+  await btn.click();
+  await expect(page.getByText(/Enter a 64-digit/)).toBeVisible();
+  await field.fill(id);
+  await btn.click();
+  await expect(page.getByText(/BSC delivery unconfirmed/)).toBeVisible();
+  expect(calls).toEqual([{ action: "status", id }]);
+  await field.fill("");
+  await expect(page.getByText(/BSC delivery unconfirmed/)).toHaveCount(0);
 });

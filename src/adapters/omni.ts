@@ -173,17 +173,7 @@ export async function omniRequest(body: unknown, preview = false) {
     const r = await fetchJSON(
       api + "v4/transfers/transfer?transaction_hash=" + data.id,
     );
-    const x = r.transfers?.find(
-      (t: { origin_chain: string; destination_chain: string }) =>
-        [t.origin_chain, t.destination_chain].sort().join("-") === "Bnb-Zcash",
-    );
-    if (!x) return { status: "No matching record yet" };
-    return {
-      status: String(x.status).slice(0, 64),
-      recipient: String(x.recipient).slice(0, 130),
-      destination:
-        x.utxo_winning_tx_hash || x.finalised?.transaction_hash || null,
-    };
+    return transferStatus(data.id, r);
   }
   const amount = raw(data.amount),
     incoming = data.direction === "in";
@@ -296,4 +286,64 @@ export async function checkTrialRoute() {
     block,
     time,
   };
+}
+
+// The indexer can list the connector leg before the final BNB Chain leg.
+// A finalized NEAR transfer is never evidence of the final payout.
+export function transferStatus(id: string, body: unknown) {
+  const { transfers } = z
+    .object({
+      transfers: z.array(
+        z.object({
+          origin_chain: z.string().nullish(),
+          destination_chain: z.string().nullish(),
+          status: z.string(),
+          recipient: z.string().nullish(),
+          initialised: z.object({ transaction_hash: z.string() }).nullish(),
+          transfer_id: z.object({ tx_hash: z.string().optional() }).nullish(),
+          finalised: z.object({ transaction_hash: z.string() }).nullish(),
+          utxo_winning_tx_hash: z.string().nullish(),
+          tx_ids: z.array(z.string()).optional(),
+        }),
+      ),
+    })
+    .parse(body);
+  const [from, to] = id.startsWith("0x") ? ["Bnb", "Zcash"] : ["Zcash", "Bnb"];
+  const matching = transfers.filter((t) =>
+    [
+      t.initialised?.transaction_hash,
+      t.transfer_id?.tx_hash,
+      ...(t.tx_ids ?? []),
+    ].some((hash) => hash?.toLowerCase() === id.toLowerCase()),
+  );
+  const direct = matching.find(
+    (t) => t.origin_chain === from && t.destination_chain === to,
+  );
+  if (direct)
+    return {
+      status: direct.status.slice(0, 64),
+      recipient: direct.recipient?.slice(0, 130),
+      destination:
+        direct.utxo_winning_tx_hash ||
+        direct.finalised?.transaction_hash ||
+        null,
+    };
+  const connector = matching.find(
+    (t) =>
+      t.origin_chain === from &&
+      t.destination_chain === "Near" &&
+      t.recipient === "near:omni.bridge.near",
+  );
+  if (connector)
+    return {
+      status:
+        (from === "Zcash" ? "Zcash → NEAR" : "BSC → NEAR") +
+        " · " +
+        connector.status.slice(0, 64) +
+        (to === "Bnb"
+          ? " · BSC delivery unconfirmed"
+          : " · Zcash payout unconfirmed") +
+        ". Do not resend",
+    };
+  return { status: "No matching record yet. Do not resend" };
 }
