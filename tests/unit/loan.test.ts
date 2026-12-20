@@ -4,7 +4,11 @@ import { base64, base58 } from "@scure/base";
 import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
 import { hexToString, type Hex, toHex } from "viem";
 import { loanRequest } from "../../src/adapters/loan-routes";
-import { combine, deployment } from "../../src/adapters/pool-market";
+import {
+  combine,
+  deployment,
+  marketQuote,
+} from "../../src/adapters/pool-market";
 import {
   zAddress,
   hashOf,
@@ -157,3 +161,50 @@ for (const returning of [true, false])
       ).toThrow();
     },
   );
+
+it("uses the middle pair for four independent prices", () => {
+  expect(
+    combine(
+      [500, 501, 504, 509].map((price, i) => ({
+        venue: String(i),
+        price,
+        time: 100000,
+      })),
+      100001,
+    ).price,
+  ).toBe(50250000000);
+});
+it("requires both sides of independent fresh ZEC and USDT books", async () => {
+  const stamp = Math.floor(Date.now() / 1000);
+  let age = 0,
+    ask = "670.2";
+  vi.stubGlobal("fetch", async (url: string) => {
+    const zec = url.toLowerCase().includes("zec");
+    if (url.includes("bitstamp"))
+      return Response.json({
+        timestamp: String(stamp - age),
+        bids: [[zec ? "670" : "1", "1"]],
+        asks: [[zec ? ask : "1", "1"]],
+      });
+    if (url.includes("kraken"))
+      return Response.json({
+        result: {
+          [zec ? "XZECZUSD" : "USDTZUSD"]: {
+            bids: [[zec ? "670" : "1", "1", stamp]],
+            asks: [[zec ? "670.2" : "1", "1", stamp]],
+          },
+        },
+      });
+    return new Response(null, { status: 503 });
+  });
+  const r = await marketQuote();
+  expect(r.venues.sort()).toEqual(["Bitstamp", "Kraken"]);
+  expect(r.price).toBe(67010000000);
+  age = 91;
+  await expect(marketQuote()).rejects.toThrow();
+  age = 0;
+  ask = "690";
+  await expect(marketQuote()).rejects.toThrow();
+  ask = "665";
+  await expect(marketQuote()).rejects.toThrow();
+});

@@ -31,9 +31,10 @@ export function combine(readings: Reading[], now = Date.now()) {
   return {
     time: Math.min(...good.map((x) => x.time)),
     price: Math.floor(
-      (good.length === 3
-        ? good[1].price
-        : (good[0].price + good[1].price) / 2) * 1e8,
+      ((good[Math.floor((good.length - 1) / 2)].price +
+        good[Math.floor(good.length / 2)].price) /
+        2) *
+        1e8,
     ),
     venues: good.map((x) => x.venue),
   };
@@ -47,15 +48,37 @@ export async function marketQuote() {
           "https://api.exchange.coinbase.com/products/" + pair + "/ticker",
         ),
       );
+  // Require recent, uncrossed two-sided quotes, including the USDT conversion.
+  // Count the two legs once per venue. Last trades can lag the executable book.
+  function midpoint(bids: unknown, asks: unknown, timestamp?: unknown) {
+    const levels = z.array(z.array(z.unknown()).min(2)).min(1);
+    const bid = levels.parse(bids)[0],
+      ask = levels.parse(asks)[0];
+    const low = positive.parse(bid[0]),
+      high = positive.parse(ask[0]);
+    positive.parse(bid[1]);
+    positive.parse(ask[1]);
+    ensure(high >= low && high <= low * 1.005, "Wide or crossed market");
+    const times = [bid, ask].map(
+      (row) => positive.parse(timestamp ?? row[2]) * 1000,
+    );
+    ensure(
+      times.every((t) => Number.isSafeInteger(t) && t <= Date.now() + 3000),
+    );
+    return { price: (low + high) / 2, time: Math.min(...times) };
+  }
   const kraken = async (pair: string, key: string) => {
     const x = await request(
-      "https://api.kraken.com/0/public/Trades?pair=" + pair + "&count=1",
+      "https://api.kraken.com/0/public/Depth?pair=" + pair + "&count=1",
     );
-    const a = x.result[key][0];
-    return {
-      price: positive.parse(a[0]),
-      time: Math.floor(positive.parse(a[2]) * 1000),
-    };
+    const book = x.result[key];
+    return midpoint(book.bids, book.asks);
+  };
+  const stamp = async (pair: string) => {
+    const book = await request(
+      "https://www.bitstamp.net/api/v2/order_book/" + pair + "/",
+    );
+    return midpoint(book.bids, book.asks, positive.parse(book.timestamp));
   };
   const settled = await Promise.allSettled([
     Promise.all([coin("ZEC-USD"), coin("USDT-USD")]).then(([a, b]) => ({
@@ -68,6 +91,11 @@ export async function marketQuote() {
       kraken("USDTUSD", "USDTZUSD"),
     ]).then(([a, b]) => ({
       venue: "Kraken",
+      time: Math.min(a.time, b.time),
+      price: a.price / b.price,
+    })),
+    Promise.all([stamp("zecusd"), stamp("usdtusd")]).then(([a, b]) => ({
+      venue: "Bitstamp",
       time: Math.min(a.time, b.time),
       price: a.price / b.price,
     })),
