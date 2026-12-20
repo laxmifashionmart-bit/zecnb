@@ -126,20 +126,20 @@ export async function browserRun(
         async ({ to, amount }: { to: string; amount: string }) => {
           if (owner === borrower) {
             assert.equal(to, vault);
-            assert.equal(parse(amount, 8), 150001n);
+            assert.equal(parse(amount, 8), 852901n);
             assert(!deposit);
             deposit = await z.rpc("sendtoaddress", cust, Number(amount));
             await z.rpc("generate", 24);
             const t = await z.rpc("getrawtransaction", deposit, 1);
             index = t.vout.findIndex(
-              (o: { valueZat: number }) => o.valueZat === 150001,
+              (o: { valueZat: number }) => o.valueZat === 852901,
             );
             assert(index >= 0);
             return deposit;
           }
           assert(!returned && deposit && index >= 0);
           assert.equal(to, z.ret);
-          assert.equal(parse(amount, 8), 140001n);
+          assert.equal(parse(amount, 8), 842901n);
           const raw = await z.rpc(
             "createrawtransaction",
             [{ txid: deposit, vout: index }],
@@ -242,6 +242,11 @@ export async function browserRun(
     const b = await checkout(borrower);
     await b.pg.getByLabel("Verified pool address").fill(pool);
     await b.click("Load existing pool");
+    await b.pg.getByLabel("Borrow USDT", { exact: true }).fill("2.01");
+    await expect(
+      b.pg.getByRole("button", { name: "Review Reserve a loan" }),
+    ).toBeDisabled();
+    await b.click("Use max · 2 USDT");
     await b.act("Reserve a loan");
     await b.act("Deposit ZEC", true);
     await b.pg.reload();
@@ -252,7 +257,7 @@ export async function browserRun(
     await d.click("Custodian");
     await d.click("Refresh finalized state");
     await d.pg.getByLabel("Borrower queue").selectOption(borrower);
-    await d.act("Pay borrower 0.25 USDT");
+    await d.act("Pay borrower");
     await b.click("Refresh finalized state");
     await b.act("Repay and unlock");
     await b.act("Repay and unlock");

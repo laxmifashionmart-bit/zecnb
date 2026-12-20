@@ -10,11 +10,53 @@ import {
 import { custodyAbi, init } from "./custody-code";
 import { ensure } from "./amount";
 import { zAddress } from "./vault";
-export const principal = 250000000000000000n,
-  interest = (principal * 12n * 7n) / 36500n,
-  lenderYield = (principal * 8n * 7n) / 36500n,
-  due = principal + interest,
-  ceiling = 5000000000000000000n;
+export const ceiling = 2n * 10n ** 18n,
+  cent = 10n ** 16n;
+export function terms(principal: bigint) {
+  const interest = (principal * 12n * 7n) / 36500n,
+    lenderYield = (principal * 8n * 7n) / 36500n;
+  return { principal, interest, lenderYield, due: principal + interest };
+}
+export function available(cash: bigint, reserved: bigint, lent: bigint) {
+  const funds = cash - reserved,
+    room = ceiling - reserved - lent;
+  const max = funds < room ? funds : room;
+  return max > 0n ? (max / cent) * cent : 0n;
+}
+// Price has 8 decimals, principal has 18, and ZEC has 8. Target 35% and
+// leave room up to the 40% check for price movement during confirmation.
+export function collateral(
+  principal: bigint,
+  price: bigint,
+  count: bigint,
+  locked?: number,
+) {
+  ensure(
+    principal >= cent &&
+      principal <= ceiling &&
+      principal % cent === 0n &&
+      price > 0n,
+    "Choose a USDT amount from 0.01 to 2 in cents.",
+  );
+  ensure(
+    count >= 0n && count < 32n,
+    "The vault has no reservation slots left.",
+  );
+  const unit = price * 35n * 100n;
+  const base = ((principal + unit - 1n) / unit) * 100n;
+  const amount =
+    locked === undefined
+      ? (base < 50000n ? 50000n : base) + count + 1n
+      : BigInt(locked);
+  ensure(
+    amount % 100n === count + 1n &&
+      amount >= 50000n &&
+      amount <= 1000000n &&
+      price * amount * 40n >= principal,
+    "Collateral or queue changed. Refresh and review a smaller amount.",
+  );
+  return Number(amount);
+}
 export const factory = "0x4e59b44847b379578588920ca78fbf26c0b4956c" as Address;
 export const factoryCode =
   "0x2fa86add0aed31f33a762c9d88e807c475bd51d0f52bd0955754b2608f7e4989";

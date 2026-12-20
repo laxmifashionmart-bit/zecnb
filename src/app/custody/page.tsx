@@ -16,15 +16,9 @@ import {
   type Review,
   type View,
 } from "@/adapters/custody-wallet";
-import {
-  interest,
-  due,
-  lenderYield,
-  instance,
-  principal,
-} from "@/domain/custody";
+import { terms, cent, ceiling, instance } from "@/domain/custody";
 import { hashOf, zAddress } from "@/domain/vault";
-import { ensure } from "@/domain/amount";
+import { ensure, parse } from "@/domain/amount";
 import "../borrow/loan.css";
 import "./custody.css";
 type Entry = {
@@ -76,7 +70,8 @@ export default function Custody() {
     [log, L] = useState<Entry[]>([]),
     [pool, A] = useState(""),
     [user, U] = useState(""),
-    [amount, N] = useState("0.25"),
+    [amount, N] = useState("2"),
+    [draw, setDraw] = useState("0.25"),
     [tx, T] = useState(""),
     [hash, H] = useState(""),
     [ack, K] = useState(false),
@@ -201,7 +196,9 @@ export default function Custody() {
         ? user
         : a === "supply"
           ? amount
-          : tx;
+          : a === "reserve"
+            ? draw
+            : tx;
       const r = await prepare(s, {
         pool: v.pool,
         who: v.who,
@@ -375,9 +372,17 @@ export default function Custody() {
     T,
     "64 characters from NoirWallet",
   );
+  const limit = v?.live ? v.limit : 0n;
+  const quoted = /^(0|[1-9]\d?)(\.\d{1,2})?$/.test(draw)
+    ? parse(draw, 18, true)
+    : 0n;
+  const { principal, due, interest, lenderYield } = terms(
+    v?.live && v.stage !== 0 ? v.principal : quoted <= ceiling ? quoted : 0n,
+  );
   const position = v?.live && v.stage !== 0 && (
     <div className="stack position">
       {row("Loan", stages[v.stage])}
+      {row("Principal", fmt(v.principal) + " USDT")}
       {row("Collateral", zfmt(v.amount) + " ZEC")}
       {row("Debt", v.stage === 3 ? fmt(due) + " USDT" : "0 USDT")}
       {[1, 2, 3].includes(v.stage) &&
@@ -414,17 +419,21 @@ export default function Custody() {
           <span>PRIVATE PILOT · REAL FUNDS</span>
           <h1>Borrow against native ZEC</h1>
           <p>
-            ZEC stays in the custodian’s Zcash wallet. Invited lenders supply
-            USDT on BNB Chain. Borrowers use both networks through NoirWallet.
+            Deposit native ZEC with the custodian and borrow from the funded
+            USDT vault on BNB Chain. Repay to get your ZEC back through
+            NoirWallet.
           </p>
         </div>
       </section>
       <section className="loanStats">
         {[
-          ["Loan size", "0.25 USDT"],
-          ["Collateral", "≈ 0.0015 ZEC"],
+          [
+            "Available to borrow",
+            v?.live ? fmt(limit) + " USDT" : "Load vault",
+          ],
+          ["Maximum LTV", "40%"],
           ["Fixed term", "7 days"],
-          ["Pool cap", "5 USDT"],
+          ["Vault cap", "2 USDT"],
         ].map(([name, value]) => (
           <div key={name}>
             <small>{name}</small>
@@ -630,17 +639,45 @@ export default function Custody() {
                             {position}
                             {v.stage === 0 && (
                               <>
-                                <p>
-                                  Reserve USDT for 24 hours. After settlement,
-                                  use the exact assigned ZEC amount once. Keep{" "}
-                                  {fmt(interest)} USDT for interest, plus BNB
-                                  for transactions.
-                                </p>
+                                {input("Borrow USDT", draw, setDraw)}
+                                <button
+                                  className="btn"
+                                  disabled={busy || !limit}
+                                  onClick={() => setDraw(fmt(limit))}
+                                >
+                                  Use max · {fmt(limit)} USDT
+                                </button>
+                                {quoted < cent || quoted > limit ? (
+                                  <p role="alert">
+                                    {!limit
+                                      ? "No USDT available. Wait for funding or repayment."
+                                      : "Enter 0.01 to " +
+                                        fmt(limit) +
+                                        " USDT, in cents."}
+                                  </p>
+                                ) : (
+                                  <>
+                                    <p>
+                                      Reserve {fmt(quoted)} USDT for 24 hours.
+                                      Review the exact ZEC deposit before
+                                      signing. The quote targets 35% LTV, with a
+                                      40% maximum.
+                                    </p>
+                                    {row("Repay in 7 days", fmt(due) + " USDT")}
+                                    <p>
+                                      Keep {fmt(interest)} USDT for interest,
+                                      plus BNB and ZEC for fees. Send ZEC only
+                                      after settlement.
+                                    </p>
+                                  </>
+                                )}
                                 {action(
                                   "reserve",
                                   !v.member ||
                                     v.paused ||
-                                    v.cash - v.reserved < principal,
+                                    quoted < cent ||
+                                    quoted > limit ||
+                                    v.count >= 32n,
                                 )}
                               </>
                             )}
@@ -817,7 +854,10 @@ export default function Custody() {
               <hr />
             </>
           )}
-          {row("Principal", "0.25 USDT")}
+          {row(
+            v?.live && v.stage !== 0 ? "Principal" : "Example loan",
+            fmt(principal) + " USDT",
+          )}
           {row("Borrower interest · 12% APR", fmt(interest))}
           {row("Repayment", fmt(due) + " USDT")}
           {row("Lender share · 8% APR basis", fmt(lenderYield))}

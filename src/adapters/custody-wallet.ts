@@ -12,8 +12,9 @@ import {
 } from "viem";
 import { custodyAbi as abi, runtimeHash } from "../domain/custody-code";
 import {
-  due,
-  principal,
+  terms,
+  available,
+  collateral,
   ceiling,
   proofId,
   verifyNative,
@@ -70,7 +71,7 @@ export const title: Record<Action, string> = {
   report: "Report ZEC deposit",
   correct: "Correct deposit ID",
   cancel: "Cancel undrawn loan",
-  release: "Pay borrower 0.25 USDT",
+  release: "Pay borrower",
   repay: "Repay and unlock",
   beginReturn: "Authorize ZEC return",
   return: "Return ZEC",
@@ -84,6 +85,7 @@ export type Input = {
   pool: Address;
   who: Address;
   value: string;
+  lockedZat?: number;
 };
 export function origin() {
   ensure(
@@ -186,8 +188,17 @@ export async function readDesk(
           ),
         )
       : [];
-  const [stage, recipient, started, until, amount, deposit, payout, released] =
-    l;
+  const [
+    stage,
+    recipient,
+    started,
+    until,
+    amount,
+    deposit,
+    payout,
+    released,
+    principal,
+  ] = l;
   const nav = cash + lent,
     claim = shares ? (units * nav) / shares : 0n;
   const liquid =
@@ -200,6 +211,9 @@ export async function readDesk(
   return {
     ...base,
     live: true as const,
+    principal,
+    count,
+    limit: available(cash, reserved, lent),
     desk,
     vault,
     cash,
@@ -246,10 +260,10 @@ async function reference() {
       new Set(q.venues).size >= 2 &&
       Number.isSafeInteger(q.price) &&
       Math.abs(Date.now() - q.time) < 90000 &&
-      BigInt(q.price) * 150000n * 40n >= principal,
+      q.price > 0,
     "Need two fresh prices and at most 40% LTV. Existing exits remain available.",
   );
-  return q.price / 1e8;
+  return BigInt(q.price);
 }
 async function native(
   id: Hex,
@@ -319,6 +333,8 @@ export async function prepare(
   } else {
     ensure(v.live, "Pool unavailable. Check finalized deployment.");
     const admin = s.owner === v.desk;
+    const principal = a === "reserve" ? parse(value) : v.principal;
+    const { due } = terms(principal);
     if (
       [
         "invite",
@@ -337,7 +353,22 @@ export async function prepare(
       ensure(s.owner === who);
     if (["reserve", "deposit", "release"].includes(a)) {
       ensure(!v.paused, "New borrowing paused.");
-      market = await reference();
+      const price = await reference();
+      market = Number(price) / 1e8;
+      if (a === "reserve") {
+        ensure(
+          principal <= v.limit,
+          "Above the available vault balance. Refresh the vault.",
+        );
+        common.input = {
+          ...input,
+          lockedZat: collateral(principal, price, v.count, input.lockedZat),
+        };
+      } else
+        ensure(
+          price * BigInt(v.amount) * 40n >= principal,
+          "ZEC collateral is below the 40% LTV requirement. Do not send more. Cancel and refund if necessary.",
+        );
     }
     if (["reserve", "deposit"].includes(a))
       ensure(
@@ -398,7 +429,7 @@ export async function prepare(
               n >= 10n ** 16n &&
               n + v.cash <= ceiling &&
               v.lent + v.reserved === 0n,
-            "Supply 0.01 USDT or more during an open funding round. Pool cap 5 USDT.",
+            "Supply 0.01 USDT or more during an open funding round. Pool cap 2 USDT.",
           );
         else ensure(v.stage === 3, "No active loan.");
         ensure(
@@ -444,15 +475,23 @@ export async function prepare(
           v.member &&
             v.stage === 0 &&
             destination !== v.vault &&
-            v.cash - v.reserved >= principal,
+            v.limit >= principal,
           "Verify membership, vault and available liquidity.",
         );
         data = encodeFunctionData({
           abi,
           functionName: "reserve",
-          args: [destination],
+          args: [destination, principal, common.input.lockedZat!],
         });
-        summary = "Reserve 0.25 USDT for 24 hours · ZEC return " + fromZ;
+        summary =
+          "Reserve " +
+          fmt(principal) +
+          " USDT for 24 hours · Deposit " +
+          zfmt(common.input.lockedZat!) +
+          " ZEC plus network fee after settlement · Repay " +
+          fmt(due) +
+          " USDT · ZEC return " +
+          fromZ;
         break;
       }
       case "report":
@@ -511,7 +550,7 @@ export async function prepare(
         });
         summary =
           (a === "release"
-            ? "Pay 0.25 USDT to " + who
+            ? "Pay " + fmt(principal) + " USDT to " + who
             : "Start one return to " + zAddress(v.recipient, "return")) +
           " · ZEC deposit " +
           v.deposit.slice(2);

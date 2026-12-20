@@ -17,13 +17,9 @@ import { bsc } from "viem/chains";
 import { storageKey } from "../src/adapters/engine";
 import { USDT } from "../src/domain/registry";
 import { custodyAbi as abi, runtimeHash } from "../src/domain/custody-code";
-import {
-  instance,
-  factory,
-  principal as P,
-  due,
-  lenderYield,
-} from "../src/domain/custody";
+import { instance, factory, terms } from "../src/domain/custody";
+const P = 10n ** 18n,
+  { due, lenderYield } = terms(P);
 async function run() {
   const endpoint =
     process.env.BSC_FORK_RPC_URL || "https://bsc-dataseed.bnbchain.org";
@@ -217,11 +213,19 @@ async function run() {
       await approve(who, P);
       await act(who, "supply", [P, P]);
     }
-    await act(a, "reserve", [key(10)], true);
-    await act(a, "reserve", [key(1)]);
-    await act(b, "reserve", [key(2)]);
+    await approve(lp, P);
+    await act(lp, "supply", [P, P], true);
+    await act(a, "reserve", [key(1), 2n * P + P / 100n, 450001], true);
+    await act(a, "reserve", [key(1), P + 1n, 450001], true);
+    await act(a, "reserve", [key(1), P, 450002], true);
+    await act(a, "reserve", [key(10), P, 450001], true);
+    await act(a, "reserve", [key(1), P, 450001]);
+    await act(b, "reserve", [key(2), P, 450001], true);
+    await act(b, "reserve", [key(2), 2n * P, 855002], true);
+    await act(b, "reserve", [key(2), P, 450002]);
+    await act(lp, "reserve", [key(3), P / 100n, 50003], true);
     assert.notEqual((await loan(a))[4], (await loan(b))[4]);
-    await act(a, "reserve", [key(3)], true);
+    await act(a, "reserve", [key(3), P, 450003], true);
     await act(lp, "redeem", [P, P], true);
     await act(a, "report", [id(1)]);
     await act(b, "report", [id(1)]);
@@ -260,7 +264,7 @@ async function run() {
     await act(operator, "pause", [false]);
     await approve(lp, P);
     await act(lp, "supply", [P, P]);
-    await act(lp, "reserve", [key(3)]);
+    await act(lp, "reserve", [key(3), P, 450003]);
     await c.increaseTime({ seconds: 86401 });
     await c.mine({ blocks: 2 });
     await act(outsider, "cancel", [lp]);

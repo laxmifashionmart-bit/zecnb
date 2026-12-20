@@ -10,11 +10,11 @@ interface CashToken {
 /// Zcash events are attestations. The EVM cannot enforce delivery on Zcash.
 contract CustodyPool {
     CashToken constant USD = CashToken(0x55d398326f99059fF775485246999027B3197955);
-    uint256 public constant PRINCIPAL = 0.25 ether;
-    uint256 public constant INTEREST = uint256(PRINCIPAL)*12*7/36500;
-    uint256 public constant LENDER = uint256(PRINCIPAL)*8*7/36500;
-    uint256 public constant DUE = PRINCIPAL+INTEREST;
-    uint256 public constant CAP = 5 ether;
+    uint256 public constant CAP = 2 ether;
+    uint256 constant CENT = 0.01 ether;
+    function terms(uint256 principal) public pure returns(uint256 due, uint256 lenderPart) {
+        return (principal+principal*12*7/36500,principal*8*7/36500);
+    }
     address public custodian;
     bytes20 public vault;
     enum Stage {None, Reserved, Reported, Active, Refund, Sending, Closed, Expired}
@@ -27,6 +27,7 @@ contract CustodyPool {
         bytes32 deposit;
         bytes32 payout;
         uint64 released;
+        uint128 principal;
     }
     mapping(address=>Loan) public loans;
     mapping(address=>bool) public member;
@@ -83,14 +84,19 @@ contract CustodyPool {
         move(address(this),msg.sender,paid);
         emit Withdraw(msg.sender,paid,n);
     }
-    function reserve(bytes20 recipient) external {
+    function reserve(bytes20 recipient,uint256 principal,uint32 zat) external {
         Loan storage l=loans[msg.sender];
         require(!paused && member[msg.sender] && msg.sender!=custodian && l.stage==Stage.None);
-        require(recipient!=0 && recipient!=vault && cash>=reserved+PRINCIPAL && borrowers.length<32);
-        reserved+=PRINCIPAL;
+        require(recipient!=0 && recipient!=vault && borrowers.length<32);
+        // Lock both the quote and the unique Zcash amount. Concurrent reservations must re-quote.
+        require(principal>=CENT && principal<=CAP && principal % CENT==0);
+        require(reserved+principal<=cash && lent+reserved+principal<=CAP);
+        require(zat>=50000 && zat<=1000000 && zat % 100 == borrowers.length+1);
+        l.principal=uint128(principal);
+        reserved+=principal;
         borrowers.push(msg.sender);
         l.started=uint64(block.timestamp); l.until=uint64(block.timestamp+1 days);
-        l.amount=uint32(150000+borrowers.length);
+        l.amount=zat;
         l.recipient=recipient; l.stage=Stage.Reserved;
         emit Position(msg.sender,l.stage,0);
     }
@@ -114,25 +120,27 @@ contract CustodyPool {
         require(!paused && member[who] && l.stage==Stage.Reported && l.deposit==txid && !used[txid] && block.timestamp<l.until);
         used[txid]=true;
         l.stage=Stage.Active; l.until=uint64(block.timestamp+7 days);
-        reserved-=PRINCIPAL; cash-=PRINCIPAL; lent+=PRINCIPAL;
-        move(address(this),who,PRINCIPAL);
+        reserved-=l.principal; cash-=l.principal; lent+=l.principal;
+        move(address(this),who,l.principal);
         emit Position(who,l.stage,txid);
     }
     function cancel(address who) external {
         Loan storage l=loans[who];
         require(l.stage==Stage.Reserved || l.stage==Stage.Reported);
         require(msg.sender==who || msg.sender==custodian || block.timestamp>=l.until);
-        reserved-=PRINCIPAL;
+        reserved-=l.principal;
         l.stage=l.deposit==0 ? Stage.Expired:Stage.Refund;
         emit Position(who,l.stage,l.deposit);
     }
     function repay() external locked {
         Loan storage l=loans[msg.sender];
         require(l.stage==Stage.Active);
-        move(msg.sender,address(this),DUE);
-        lent-=PRINCIPAL; cash+=PRINCIPAL+LENDER; fees+=INTEREST-LENDER;
+        (uint256 due,uint256 lenderPart)=terms(l.principal);
+        uint256 spread=due-l.principal-lenderPart;
+        move(msg.sender,address(this),due);
+        lent-=l.principal; cash+=l.principal+lenderPart; fees+=spread;
         l.stage=Stage.Refund; l.released=uint64(block.timestamp);
-        emit Interest(msg.sender,LENDER,INTEREST-LENDER);
+        emit Interest(msg.sender,lenderPart,spread);
         emit Position(msg.sender,l.stage,l.deposit);
     }
     function collect() external onlyDesk locked {

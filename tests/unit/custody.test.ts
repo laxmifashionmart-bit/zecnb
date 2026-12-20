@@ -3,10 +3,11 @@ import { toHex, getAddress } from "viem";
 import { zAddress } from "../../src/domain/vault";
 import {
   instance,
-  interest,
-  lenderYield,
-  principal,
-  due,
+  terms,
+  available,
+  collateral,
+  ceiling,
+  cent,
   proofId,
   verifyNative,
 } from "../../src/domain/custody";
@@ -73,6 +74,7 @@ it("derives separate pools for distinct operator and vault bindings", () => {
   expect(instance(getAddress(toHex(8, { size: 20 })), h).pool).not.toBe(first);
 });
 it("splits exactly seven days of simple interest", () => {
+  const { principal, due, interest, lenderYield } = terms(25n * cent);
   expect(interest).toBe(575342465753424n);
   expect(lenderYield).toBe(383561643835616n);
   expect(due).toBe(principal + interest);
@@ -86,4 +88,23 @@ it("rejects malformed receipt requests before calling an explorer", async () => 
       name: "ZodError",
     });
   }
+});
+
+it("limits borrowing to funded unreserved cents and the demo ceiling", () => {
+  expect(available(0n, 0n, 0n)).toBe(0n);
+  expect(available(ceiling + cent, 0n, 0n)).toBe(ceiling);
+  expect(available(100n * cent + 1n, 60n * cent, 100n * cent)).toBe(40n * cent);
+  expect(available(50n * cent, 50n * cent, 150n * cent)).toBe(0n);
+  expect(terms(ceiling).due).toBe(2004602739726027397n);
+});
+it("locks unique ZEC quotes, rechecks the price and refuses stale slots", () => {
+  const price = 67000000000n;
+  const zat = collateral(ceiling, price, 0n);
+  expect(zat).toBe(852901);
+  expect(collateral(ceiling, price + 1000n, 0n, zat)).toBe(zat);
+  expect(() => collateral(ceiling, price / 2n, 0n, zat)).toThrow();
+  expect(() => collateral(ceiling, price, 1n, zat)).toThrow();
+  expect(() => collateral(ceiling + cent, price, 0n)).toThrow();
+  expect(() => collateral(cent, price, 32n)).toThrow();
+  expect(collateral(cent, price, 31n)).toBe(50032);
 });
