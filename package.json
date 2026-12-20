@@ -23,6 +23,8 @@
     "test:pool-browser": "tsx scripts/pool-browser.ts",
     "test:pool-zcash": "tsx scripts/pool-ztest.ts",
     "test:pool": "tsx scripts/pool-test.ts",
+    "test:trial": "tsx scripts/trial-build.ts && tsx scripts/trial-fork.ts",
+    "trial:check": "tsx scripts/trial-build.ts && tsx scripts/trial-check.ts",
     "probe:markets": "tsx scripts/markets.ts",
     "test:any-fork": "tsx scripts/any-fork.ts",
     "test:net97": "tsx scripts/testnet-fork.ts",
@@ -51,7 +53,6 @@
   },
   "devDependencies": {
     "@axe-core/playwright": "4.14.1",
-    "@foundry-rs/anvil-linux-amd64": "1.7.1",
     "@playwright/test": "1.66.0",
     "@types/node": "24.19.5",
     "@types/react": "19.3.4",
@@ -65,5 +66,8 @@
     "tsx": "4.23.16",
     "typescript": "5.9.3",
     "vitest": "5.1.2"
+  },
+  "optionalDependencies": {
+    "@foundry-rs/anvil-linux-amd64": "1.7.1"
   }
 }

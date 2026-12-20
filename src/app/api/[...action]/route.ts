@@ -1,3 +1,4 @@
+import { omniRequest } from "@/adapters/omni";
 import { poolInfo } from "@/adapters/pool-market";
 import { loanRequest } from "@/adapters/loan-routes";
 import { buying } from "@/adapters/buy";
@@ -151,6 +152,7 @@ export async function POST(req: NextRequest, ctx: Context) {
     if (!(await permit())) return reply({}, 429);
     const data = await body(req);
 
+    if (path === "trial-bridge") return reply(await omniRequest(data));
     if (path === "borrow") return reply(await loanRequest(data));
     if (path === "zec-buy") {
       if (!pilotEnabled())

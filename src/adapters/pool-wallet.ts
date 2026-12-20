@@ -50,7 +50,7 @@ function noir() {
   );
   return n;
 }
-async function bound(p: Provider, owner?: Address) {
+export async function bound(p: Provider, owner?: Address) {
   ensure(noir().ethereum === p, "Noir provider changed. Reconnect.");
   const a = await p.request({
     method: owner ? "eth_accounts" : "eth_requestAccounts",
@@ -70,7 +70,7 @@ export async function connectPool(): Promise<Session> {
     p = n.ethereum!;
   return { p, owner: await bound(p), zc: n.zcash };
 }
-function client(s: Session) {
+export function client(s: Session) {
   return createPublicClient({
     chain: bsc,
     cacheTime: 0,
@@ -102,7 +102,7 @@ export async function snapshot(s: Session, pool: Pool) {
   return { ...v, exit, bnb, block: block.number };
 }
 export type Snapshot = Awaited<ReturnType<typeof snapshot>>;
-async function zaccount(s: Session, connect = false) {
+export async function zaccount(s: Session, connect = false) {
   ensure(s.zc && s.zc === noir().zcash, "Noir Zcash access required.");
   const a = z.object({ transparent: z.string() }).parse(
     await s.zc.request({
@@ -112,7 +112,7 @@ async function zaccount(s: Session, connect = false) {
   hashOf(a.transparent, "return");
   return a.transparent;
 }
-async function fee(s: Session, to: string, source: Source, zat: bigint) {
+export async function fee(s: Session, to: string, source: Source, zat: bigint) {
   const ver = noir().version?.split(".").map(Number);
   ensure(
     ver && (ver[0] > 1 || (ver[0] === 1 && (ver[1] > 0 || ver[2] >= 27))),

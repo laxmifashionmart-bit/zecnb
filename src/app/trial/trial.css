@@ -1,0 +1,29 @@
+.trial .addr {
+  display: block;
+  background: var(--ink);
+  border: 1px solid var(--edge);
+  border-radius: 10px;
+  font: 14px var(--mono);
+  padding: 14px;
+  margin-top: 8px;
+  width: 100%;
+}
+.trial .box {
+  min-width: 0;
+}
+.trial label {
+  font-size: 14px;
+}
+.trial input {
+  accent-color: var(--gold);
+}
+.trial .btn {
+  white-space: normal;
+}
+.trial .split strong {
+  font-size: 14px;
+}
+.trial [role="alert"],
+.trial [role="status"] {
+  color: var(--gold);
+}

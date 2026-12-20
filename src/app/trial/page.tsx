@@ -1,0 +1,704 @@
+"use client";
+import { useEffect, useRef, useState } from "react";
+import { formatUnits, getAddress, isHash, type Hex } from "viem";
+import { Wallet, ShieldAlert } from "lucide-react";
+import {
+  connectPool,
+  verifyPoolCall,
+  type Session,
+  type Source,
+} from "@/adapters/pool-wallet";
+import {
+  prepare,
+  confirmTrial,
+  inspect,
+  status,
+  type Plan,
+} from "@/adapters/trial-wallet";
+import {
+  labels,
+  pair,
+  deposit,
+  wrapped,
+  type Position,
+  type Action,
+} from "@/domain/trial";
+import { ensure } from "@/domain/amount";
+import { USDT } from "@/domain/registry";
+import "../borrow/loan.css";
+import "./trial.css";
+type Entry = {
+  action: Action;
+  label: string;
+  to: string;
+  data?: Hex;
+  id?: string;
+  settled?: string;
+  time: string;
+  refund?: string;
+};
+const cache = "zecnb:trial:1:";
+const states = [
+  "Ready to supply",
+  "Offer funded",
+  "Loan active",
+  "Repaid",
+  "Default claimed",
+];
+const d = (x: bigint) => formatUnits(x, 18),
+  z = (x: bigint) => formatUnits(x, 8);
+const date = (x: bigint) => new Date(Number(x) * 1000).toUTCString();
+function row(key: string, value: string) {
+  return (
+    <div className="split">
+      <span>{key}</span>
+      <strong>{value}</strong>
+    </div>
+  );
+}
+function Desk({
+  s,
+  v: initial,
+  disconnect,
+}: {
+  s: Session;
+  v: Position;
+  disconnect: () => void;
+}) {
+  const [v, V] = useState(initial),
+    [plan, P] = useState<Plan>(),
+    [message, M] = useState(""),
+    [busy, B] = useState(false),
+    [ack, A] = useState(false),
+    [source, F] = useState<Source>("transparent"),
+    [hash, H] = useState("");
+  const { party, account } = v;
+  const key = cache + party.address + ":" + account;
+  const read = (): Entry[] => JSON.parse(localStorage.getItem(key) || "[]");
+  const [list, L] = useState(read);
+  const active = useRef(true),
+    guard = useRef(false);
+  const last = list.at(-1),
+    pending = last && !last.settled ? last : undefined,
+    lend = account === party.lender;
+  useEffect(() => {
+    active.current = true;
+    function sync(e: StorageEvent) {
+      if (!e.key || e.key === key) {
+        P(undefined);
+        L(JSON.parse(localStorage.getItem(key) || "[]"));
+      }
+    }
+    window.addEventListener("storage", sync);
+    return () => {
+      active.current = false;
+      window.removeEventListener("storage", sync);
+    };
+  }, [key]);
+  function save(entries: Entry[]) {
+    localStorage.setItem(key, JSON.stringify(entries));
+    L(entries);
+  }
+  async function run(task: () => Promise<void>) {
+    if (guard.current) return;
+    guard.current = true;
+    B(true);
+    M("");
+    try {
+      await task();
+    } catch (err) {
+      const e = err as Error & { code?: number };
+      M(
+        e.code === 4001
+          ? "Noir request cancelled."
+          : e.message && e.message.length < 170
+            ? e.message
+            : "Check Noir, RPC, gas and loan state. Check Activity before retrying.",
+      );
+    } finally {
+      guard.current = false;
+      B(false);
+    }
+  }
+  async function refresh() {
+    P(undefined);
+    V(await inspect(s, party));
+  }
+  function review(action: Action) {
+    return (
+      <button
+        key={action}
+        disabled={busy}
+        className={
+          "btn " +
+          (["revokeZ", "revokeU", "exit", "cancel", "claim"].includes(action)
+            ? "secondary"
+            : "")
+        }
+        onClick={() =>
+          run(async () => {
+            A(false);
+            P(undefined);
+            const p = await prepare(s, party, action, source);
+            V(p.v);
+            P(p);
+          })
+        }
+      >
+        Review {labels[action].toLowerCase()}
+      </button>
+    );
+  }
+  async function confirm() {
+    ensure(ack && plan && navigator.locks && active.current);
+    P(undefined);
+    A(false);
+    await navigator.locks.request(
+      cache + account,
+      { ifAvailable: true },
+      async (lock) => {
+        ensure(
+          lock && JSON.stringify(read()) === JSON.stringify(list) && !pending,
+          "Recheck pending requests in this browser.",
+        );
+        const record: Entry = {
+          action: plan.action,
+          label: plan.label,
+          to: plan.to,
+          data: plan.data,
+          time: new Date().toISOString(),
+          refund: plan.refund,
+        };
+        let marked = false;
+        try {
+          const id = await confirmTrial(s, plan, () => {
+            ensure(
+              active.current && JSON.stringify(read()) === JSON.stringify(list),
+              "State changed. Reconnect.",
+            );
+            save([...list, record]);
+            marked = true;
+          });
+          save([...list, { ...record, id }]);
+          M("Submitted. Check finality before the next step.");
+        } catch (e) {
+          if (marked && (e as { code: number }).code === 4001) save(list);
+          throw e;
+        }
+      },
+    );
+  }
+  async function check() {
+    ensure(pending && JSON.stringify(read()) === JSON.stringify(list));
+    const id = pending.id || hash.trim();
+    let settled = "";
+    if (pending.data) {
+      ensure(isHash(id), "Enter the BSC transaction hash.");
+      settled = await verifyPoolCall(
+        s,
+        id,
+        getAddress(pending.to),
+        pending.data,
+      );
+    } else {
+      ensure(
+        /^[a-fA-F0-9]{64}$/.test(id),
+        "Enter the native Zcash transaction ID.",
+      );
+      const latest = await inspect(s, party);
+      ensure(
+        latest.zec >= 100000n,
+        "Waiting for Omni ZEC on BSC. Do not send a second deposit. Check bridge status.",
+      );
+      settled =
+        "Wrapped balance observed. Confirm the mint in your BSC history.";
+    }
+    ensure(JSON.stringify(read()) === JSON.stringify(list));
+    save([...list.slice(0, -1), { ...pending, id, settled }]);
+    H("");
+    await refresh();
+    M(
+      settled === "success"
+        ? "BSC transaction finalized. Review the next action."
+        : settled,
+    );
+  }
+  const activeLoan = v.state === 2,
+    ready = v.state === 1 && v.now < v.expiry;
+  const actions: Action[] = [];
+  if (lend) {
+    if (v.state === -1) actions.push("deploy");
+    if (v.state === 0) actions.push("fund");
+    if (v.state === 1) actions.push("cancel");
+    if (activeLoan && v.now > v.expiry + 172800n) actions.push("claim");
+  } else {
+    if (ready && !v.zec && !list.some((e) => e.action === "bridge"))
+      actions.push("bridge");
+    if (ready && v.zec >= 250000n) actions.push("draw");
+    if (activeLoan) actions.push("repay");
+  }
+  if (v.zec >= 100000n) actions.push("exit");
+  if (v.zecApproval) actions.push("revokeZ");
+  if (v.stableApproval) actions.push("revokeU");
+  function exportFile() {
+    const a = document.createElement("a");
+    a.download = "zecnb-trial-journal.json";
+    a.href = URL.createObjectURL(
+      new Blob(
+        [
+          JSON.stringify(
+            {
+              scope:
+                "Local wallet journal. Verify hashes on their respective chains.",
+              chain: 56,
+              lender: party.lender,
+              borrower: party.borrower,
+              loan: party.address,
+              account,
+              list,
+            },
+            null,
+            2,
+          ),
+        ],
+        { type: "application/json" },
+      ),
+    );
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1500);
+  }
+  const bridgeEntry = [...list]
+    .reverse()
+    .find((e) => e.id && (e.action === "bridge" || e.action === "exit"));
+  return (
+    <div className="loanCols">
+      <section className="stack box">
+        <div className="flex spread">
+          <h2>{lend ? "Lender" : "Borrower"}</h2>
+          <button className="link" disabled={busy} onClick={disconnect}>
+            Switch account
+          </button>
+        </div>
+        <code>{account}</code>
+        {row("Loan", v.state === -1 ? "Undeployed" : states[v.state])}
+        {row("Wallet USDT", d(v.usdt))}
+        {row("Wallet BNB", d(v.bnb))}
+        {row("Wallet Omni ZEC", z(v.zec))}
+        {row("Locked ZEC", activeLoan ? z(v.pledged) : "0")}
+        {row("Debt", activeLoan ? "0.50075 USDT" : "0 USDT")}
+        {v.state === 1 && row("Offer ends", date(v.expiry))}
+        {activeLoan && (
+          <>
+            {row("Repay by", date(v.expiry))}
+            {row("Lender can claim after", date(v.expiry + 172800n))}
+          </>
+        )}
+        {row("USDT allowance", d(v.stableApproval))}
+        {row("ZEC allowance", z(v.zecApproval))}
+        <button disabled={busy} className="link" onClick={() => run(refresh)}>
+          Refresh finalized balances
+        </button>
+        <details>
+          <summary>Loan addresses</summary>
+          <p>Lender</p>
+          <code>{party.lender}</code>
+          <p>Borrower</p>
+          <code>{party.borrower}</code>
+          <p>Deterministic loan contract</p>
+          <code>{party.address}</code>
+          <p>Never transfer to the contract manually.</p>
+        </details>
+      </section>
+      <section className="stack box">
+        <h2>
+          {pending
+            ? "Check settlement"
+            : plan
+              ? "Confirm details"
+              : "Next action"}
+        </h2>
+        {pending ? (
+          <>
+            <strong>{pending.label}</strong>
+            <p>Check Activity. Do not repeat the payment.</p>
+            {pending.id ? (
+              <code>{pending.id}</code>
+            ) : (
+              <label>
+                Transaction ID from Noir
+                <input
+                  className="addr"
+                  value={hash}
+                  onChange={(e) => H(e.target.value)}
+                />
+              </label>
+            )}
+            <button className="btn" disabled={busy} onClick={() => run(check)}>
+              Check settlement
+            </button>
+            {!pending.id && (
+              <button
+                className="link"
+                disabled={busy}
+                onClick={() => {
+                  if (
+                    window.confirm(
+                      "Clear only after verifying no transaction was signed or broadcast in Noir and both chain histories.",
+                    ) &&
+                    JSON.stringify(read()) === JSON.stringify(list)
+                  )
+                    save(list.slice(0, -1));
+                }}
+              >
+                I verified nothing was sent
+              </button>
+            )}
+          </>
+        ) : plan ? (
+          <>
+            <strong>{plan.label}</strong>
+            <p>
+              {plan.data
+                ? "BSC 56 · 0 BNB value"
+                : "Zcash mainnet · " + source + " funds"}{" "}
+              · {plan.to}
+            </p>
+            {plan.price && row("Reference only", plan.price + " USDT per ZEC")}
+            {plan.refund && (
+              <p>
+                Zcash refund or return address <code>{plan.refund}</code>
+              </p>
+            )}
+            {plan.action === "bridge" && plan.q && (
+              <>
+                {row("Native deposit", "0.003 ZEC")}
+                {row(
+                  "Estimated Omni delivery",
+                  z(
+                    deposit - BigInt(plan.q.relay!) - BigInt(plan.q.depositFee),
+                  ) + " ZEC",
+                )}
+                <p className="warn">
+                  This transfer is irreversible. Relayers and NEAR signers are
+                  required. Delay, shortfall or loss is possible even if the
+                  offer expires. Check your refund address.
+                </p>
+              </>
+            )}
+            {plan.action === "draw" &&
+              row(
+                "Wrapped collateral",
+                z(v.zec > deposit ? deposit : v.zec) + " ZEC",
+              )}
+            {plan.action === "exit" && plan.q && (
+              <>
+                {row(
+                  "Wrapped ZEC to burn",
+                  z(v.zec > deposit ? deposit : v.zec),
+                )}
+                {row(
+                  "Estimated payout",
+                  z(
+                    (v.zec > deposit ? deposit : v.zec) -
+                      BigInt(plan.q.gas) -
+                      BigInt(plan.q.protocol),
+                  ) + " ZEC",
+                )}
+                <p className="warn">
+                  Burning is irreversible. The BSC receipt alone cannot confirm
+                  native ZEC delivery. Check Noir Activity.
+                </p>
+              </>
+            )}
+            {row(
+              plan.data ? "Max transaction fee" : "Estimated miner fee",
+              plan.data ? d(plan.cost) + " BNB" : z(plan.cost) + " ZEC",
+            )}
+            {plan.data && (
+              <details>
+                <summary>Exact wallet call</summary>
+                <code>{plan.data}</code>
+              </details>
+            )}
+            <label>
+              <input
+                type="checkbox"
+                checked={ack}
+                disabled={busy}
+                onChange={(e) => A(e.target.checked)}
+              />{" "}
+              I checked both accounts, the destination and fees. I accept bridge
+              and collateral loss risk.
+            </label>
+            <button
+              disabled={!ack || busy}
+              className="btn"
+              onClick={() => run(confirm)}
+            >
+              Confirm in NoirWallet
+            </button>
+            <button
+              className="link"
+              disabled={busy}
+              onClick={() => P(undefined)}
+            >
+              Cancel review
+            </button>
+          </>
+        ) : (
+          <>
+            {actions.includes("bridge") && (
+              <>
+                <p>
+                  Bridge directly into the borrower’s BSC account. Omni sees the
+                  transparent refund address and BSC recipient. A shielded
+                  source cannot hide the loan.
+                </p>
+                <div className="poolTabs">
+                  {(["transparent", "shielded"] as const).map((x) => (
+                    <button
+                      key={x}
+                      aria-pressed={source === x}
+                      disabled={busy}
+                      onClick={() => F(x)}
+                    >
+                      {x}
+                    </button>
+                  ))}
+                </div>
+              </>
+            )}
+            {!actions.length && (
+              <p>
+                {activeLoan
+                  ? "Waiting for repayment."
+                  : ready
+                    ? "Check the Omni delivery or switch to the borrower."
+                    : "Check the loan state, refresh or switch accounts."}
+              </p>
+            )}
+            {actions.map(review)}
+          </>
+        )}
+        <p role="status">{busy ? "Checking chain and wallet…" : message}</p>
+        {bridgeEntry && (
+          <button
+            className="link"
+            disabled={busy}
+            onClick={() =>
+              run(async () => {
+                const result = await status(bridgeEntry.id!);
+                M(
+                  "Omni report · " +
+                    result.status +
+                    " " +
+                    (result.recipient || "") +
+                    " " +
+                    (result.destination || "") +
+                    ". Confirm receipt in your wallet.",
+                );
+              })
+            }
+          >
+            Check latest bridge status
+          </button>
+        )}
+        {list.length > 0 && (
+          <details>
+            <summary>Activity · {list.length}</summary>
+            {list.map((e) => (
+              <div key={e.time}>
+                <p>
+                  {e.label} · {e.settled || "pending"}
+                </p>
+                <code>{e.id}</code>
+              </div>
+            ))}
+            <p>Export links both chains. Keep private.</p>
+            <button className="link" onClick={exportFile}>
+              Export wallet journal
+            </button>
+          </details>
+        )}
+      </section>
+    </div>
+  );
+}
+const accountsKey = cache + "accounts";
+export default function Trial() {
+  const [s, S] = useState<Session>(),
+    [position, V] = useState<Position>(),
+    [lender, L] = useState(""),
+    [borrower, B] = useState(""),
+    [error, M] = useState(""),
+    [waiting, W] = useState(false),
+    [local, T] = useState(false);
+  useEffect(() => {
+    T(["localhost", "127.0.0.1"].includes(location.hostname));
+    const fields = localStorage.getItem(accountsKey)?.split(",");
+    if (fields?.length === 2) {
+      L(fields[0]);
+      B(fields[1]);
+    }
+  }, []);
+  function reset() {
+    S(undefined);
+    V(undefined);
+  }
+  useEffect(() => {
+    if (!s) return;
+    const clear = () => {
+      reset();
+      M("Wallet changed. Reconnect the selected account.");
+    };
+    const events = ["accountsChanged", "chainChanged", "disconnect"];
+    for (const p of [s.p, s.zc]) for (const e of events) p?.on?.(e, clear);
+    return () => {
+      for (const p of [s.p, s.zc])
+        for (const e of events) p?.removeListener?.(e, clear);
+    };
+  }, [s]);
+  async function open() {
+    W(true);
+    M("");
+    try {
+      const p = pair(lender.trim(), borrower.trim());
+      const session = await connectPool();
+      const v = await inspect(session, p);
+      localStorage.setItem(accountsKey, [p.lender, p.borrower].join(","));
+      S(session);
+      V(v);
+    } catch (err) {
+      M(
+        err instanceof Error && err.message.length < 130
+          ? err.message
+          : "Check the two addresses, unlock Noir on BSC 56 and select one of these accounts. Check RPC and contract identity.",
+      );
+    } finally {
+      W(false);
+    }
+  }
+  return (
+    <main className="wrap page stack loan trial">
+      <div className="flex spread">
+        <span className="badge">BNB Smart Chain · Real funds</span>
+        <a href="/pool-demo" className="link">
+          Try without funds
+        </a>
+      </div>
+      <div>
+        <h1>Borrow 0.50 USDT</h1>
+        <p>
+          One fixed loan between two NoirWallet accounts. Native ZEC goes
+          through NEAR Omni Bridge. The loan locks the resulting wrapped ZEC on
+          BSC.
+        </p>
+      </div>
+      <section className="loanStats">
+        {[
+          ["Native deposit", "0.003 ZEC"],
+          ["Fixed interest", "0.00075 USDT"],
+          ["Repay within", "7 days"],
+          ["Total due", "0.50075 USDT"],
+        ].map(([k, v]) => (
+          <div key={k}>
+            <small>{k}</small>
+            <strong>{v}</strong>
+          </div>
+        ))}
+      </section>
+      <div className="summary flex">
+        <ShieldAlert color="var(--gold)" />
+        <div>
+          <strong>
+            Experimental · unaudited · mainnet round trip unverified
+          </strong>
+          <p>
+            Pay the full fixed fee even for early repayment. After 7 days plus
+            48 hours, the lender can take all pledged ZEC. No automatic price
+            liquidation. The lender risks the entire principal. A price check in
+            the app cannot guarantee collateral value or redemption.
+          </p>
+        </div>
+      </div>
+      {s && position ? (
+        <Desk
+          key={position.party.address + s.owner}
+          s={s}
+          v={position}
+          disconnect={reset}
+        />
+      ) : (
+        <div className="loanCols">
+          <section className="box stack">
+            <h2>Two BSC accounts</h2>
+            <label>
+              Lender address
+              <input
+                className="addr"
+                value={lender}
+                placeholder="0x…"
+                autoComplete="off"
+                onChange={(e) => L(e.target.value)}
+              />
+            </label>
+            <label>
+              Borrower address
+              <input
+                className="addr"
+                value={borrower}
+                placeholder="0x…"
+                autoComplete="off"
+                onChange={(e) => B(e.target.value)}
+              />
+            </label>
+            <p>
+              Use two accounts you control. Reconnect after switching in Noir.
+              Addresses and pending actions are stored in this browser. Never
+              paste keys.
+            </p>
+            <button
+              className="btn"
+              disabled={waiting || !local || !lender || !borrower}
+              onClick={open}
+            >
+              <Wallet size={17} />
+              Connect NoirWallet
+            </button>
+            {!local && (
+              <p>
+                Use your verified local build on localhost for mainnet tests.
+              </p>
+            )}
+          </section>
+          <section className="box stack">
+            <h2>How to test</h2>
+            <p>
+              1. Lender deploys the loan and supplies 0.50 USDT. Verify every
+              approval, then review again to execute. The offer lasts 24 hours
+              and can be cancelled until drawn.
+            </p>
+            <p>
+              2. Borrower bridges 0.003 native ZEC once. Reserve Zcash fees,
+              0.00075 USDT for interest and BNB for both accounts. Bridge fees
+              are additional.
+            </p>
+            <p>
+              3. Borrower approves 0.0025–0.003 wrapped ZEC and draws 0.50 USDT.
+              Repay to unlock collateral. Request native payout separately and
+              verify it in Noir.
+            </p>
+            <details>
+              <summary>Asset contracts</summary>
+              <p>Omni ZEC</p>
+              <code>{wrapped}</code>
+              <p>USDT</p>
+              <code>{USDT}</code>
+            </details>
+          </section>
+        </div>
+      )}
+      <p role="alert">{error}</p>
+    </main>
+  );
+}

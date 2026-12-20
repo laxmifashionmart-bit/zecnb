@@ -4,6 +4,8 @@ Fund with ZEC. Trade on BNB Chain.
 
 ## Demonstrate a ZEC-backed USDT loan
 
+For the separate [small mainnet trial](docs/small-loan.md), use two accounts in NoirWallet on localhost. One supplies 0.50 USDT. The other bridges 0.003 ZEC via Omni and pledges wrapped ZEC. The contract is unaudited and native redemption has not been tested with real funds. Run `pnpm trial:check` before spending gas.
+
 Run `pnpm install --frozen-lockfile` and `pnpm dev` with Node 24. Open [the interactive demo](http://localhost:3000/pool-demo). Supply 20 test USDT, post 0.01 simulated ZEC, draw 2 USDT, advance the clock, repay, release collateral and withdraw the stake. Export the receipt to [Verify](http://localhost:3000/verify) to replay the contract locally. No wallet or funds are required.
 
 For the two-chain test, see [native Zcash regtest and the BSC fork](docs/borrow.md#reproduce-without-real-funds). The [recorded local run](docs/evidence/local-loan.json) shows the loan, repayment and collateral return on disposable chains. These hashes are local. No mainnet loan is claimed.
@@ -16,7 +18,7 @@ Choose **Connect Noir → Check Noir compatibility** for a local check before gr
 
 Optional [confidential settlement](https://docs.near-intents.org/integration/distribution-channels/1click-api/authentication) requires a separate 1Click user session. Only sign an empty intent for session authentication. The browser discards the refresh token. A short-lived access token passes through the application server for provider requests and can reveal private 1Click account data. The app never requests history or private balances. Use a dedicated receiving account. Reconnect the same account and renew the session to recover a confidential order. Never proceed through a wallet safety warning.
 
-The [independent ZECNB pool](docs/borrow.md) uses native Zcash multisig custody and lender-supplied BSC USDT. The local two-chain tests exercise deposits, shares, draw, interest, repayment and a Zcash return. Mainnet lending is disabled. The pool has no live deployment or audited operators. The existing public release can differ from this checkout.
+The [independent ZECNB pool](docs/borrow.md) uses native Zcash multisig custody and lender-supplied BSC USDT. The local two-chain tests exercise deposits, shares, draw, interest, repayment and a Zcash return. Mainnet lending in that pooled market is disabled. The pool has no live deployment or audited operators. The existing public release can differ from this checkout.
 
 ## Existing application
 
