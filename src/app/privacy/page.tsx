@@ -5,8 +5,8 @@ export default function Privacy() {
       <ShieldCheck color="var(--gold)" size={38} />
       <h1>What becomes public?</h1>
       <p>
-        Mainnet funding uses public Zcash and BNB Chain addresses. Timing and
-        amounts can link transfers.
+        Timing, addresses and amounts can link Zcash and BNB Chain transfers.
+        Visibility depends on which flow you use.
       </p>
       {[
         [
@@ -26,12 +26,20 @@ export default function Privacy() {
           "1Click handles the middle swap on a private shard. Public endpoints, timing and amounts can still link the transfers. The receiving account signs an empty intent to start an optional session. Your browser sends the access token through ZECNB for 1Click requests. It also permits private balance and history reads, which ZECNB never requests. Ending the local session clears the access token from app state. It does not revoke it at the provider.",
         ],
         [
-          "Borrowing",
+          "Native ZEC vault",
+          "The custodian holds transparent ZEC and authorizes USDT payouts. The BNB Chain contract records the borrower, amount, return address data, deposit and return IDs. Blockchair receives transaction IDs during receipt checks. This links activity on the two networks. Only the custodian can return the native ZEC.",
+        ],
+        [
+          "Mainnet evidence",
+          "The proof page compares IDs locally. Explorer links send the selected ID to the explorer when opened. The Verify page separately requests consent to send public BSC receipt data for chain checks.",
+        ],
+        [
+          "Separate lending pool model",
           "The independent pool links BSC positions, vault scripts and Zcash transaction IDs publicly. Shielded funding can hide the sender, but the deposit and transparent payout remain public. Two of three external vault signers control ZEC. Liquidation and bad debt can cause losses.",
         ],
         [
           "BNB Smart Chain",
-          "Balances, approvals, gas, recipient, token path, spend, deadline and enforced minimum can be public. A reverted purchase may still cost gas. Review unused allowances in your wallet.",
+          "Balances, approvals, gas, recipient, token path, spend, deadline and enforced minimum can be public. A reverted purchase may still cost gas. The portfolio reads router allowances.",
         ],
         [
           "Mainnet wallet funding",
@@ -43,7 +51,7 @@ export default function Privacy() {
         ],
         [
           "History and export",
-          "Imports, favorites and simulation records stay in this browser. Live inputs stay in memory unless you save an encrypted plan. Clearing site data removes local records. A public evidence export can link wallets and transactions. Share only with consent.",
+          "Imports, favorites and simulation records stay in this browser. Live inputs stay in memory unless you save an encrypted plan. Clearing site data removes local records. A public evidence export can link wallets and transactions. Custody journals include payment references.",
         ],
         [
           "Interrupted transfer",

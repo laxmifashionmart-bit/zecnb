@@ -1,0 +1,118 @@
+.page {
+  max-width: 1060px;
+}
+.intro {
+  margin: 10px 0 32px;
+  font-size: 16px;
+}
+.grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.65fr) minmax(250px, 1fr);
+  align-items: start;
+  gap: clamp(32px, 5vw, 72px);
+  overflow-wrap: anywhere;
+}
+.picker {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+  min-height: 210px;
+  border: 1px dashed #686249;
+  border-radius: 14px;
+  text-align: center;
+  padding: 20px;
+  background: linear-gradient(160deg, #ffca320c, transparent), var(--ink);
+}
+.picker:hover,
+.picker[data-drag="true"] {
+  border-color: var(--gold);
+  background: #ffca320c;
+}
+.picker:focus-within {
+  outline: 3px solid #9ccfff;
+  outline-offset: 4px;
+}
+.picker svg {
+  color: var(--gold);
+  margin-bottom: 14px;
+}
+.picker b {
+  font-size: 18px;
+  margin-bottom: 4px;
+}
+.picker input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  cursor: pointer;
+  opacity: 0;
+}
+.selected b {
+  min-width: 0;
+  font-size: 15px;
+}
+.selected button {
+  margin-left: auto;
+  flex-shrink: 0;
+}
+.status {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  font-size: 14px;
+  color: var(--muted);
+}
+.status svg {
+  margin-top: 2px;
+}
+.status:empty {
+  margin-top: -16px;
+}
+.status[data-kind="verified"],
+.status[data-kind="simulation"] {
+  color: var(--mint);
+}
+.status[data-kind="reverted"],
+.status[data-kind="error"] {
+  color: #ffca83;
+}
+.guide {
+  padding: 10px 0;
+}
+.guide h3 {
+  margin: 22px 0 5px;
+  font-size: 16px;
+  letter-spacing: -0.01em;
+}
+.guide p {
+  font-size: 14px;
+}
+.evidence {
+  padding-top: 18px;
+  margin-top: 22px;
+  border-top: 1px solid var(--edge);
+  font-weight: 700;
+  color: var(--gold);
+  font-size: 14px;
+}
+.evidence svg:last-child {
+  margin-left: auto;
+}
+.evidence:hover {
+  color: var(--white);
+}
+@media (max-width: 780px) {
+  .grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 22px;
+  }
+  .intro {
+    margin-bottom: 24px;
+  }
+  .picker {
+    min-height: 172px;
+  }
+}

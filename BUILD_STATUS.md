@@ -1,18 +1,51 @@
-# ZECNB · build log
+# ZECNB · build status
 
-## Protected ZEC buys · 2026-12-18
+[Live app](https://zecnb.vercel.app) · [Reproduction guide](README.md#reproduce-the-checks) · [Submission](docs/submission.md) · [Recording plan](docs/recording.md)
+
+## Mainnet acceptance
+
+Two separate team-funded mainnet tests completed. The [evidence checklist](docs/submission.md#evidence-checklist) covers the exact transfers, fees and settlement amounts. Private wallet journals and identifying transaction records are excluded from this summary.
+
+| Product | Mainnet result | Verification boundary |
+| --- | --- | --- |
+| Native ZEC funding and protected CAKE purchase | 1Click delivered 6.764646221631943246 USDT from 0.01 ZEC. PancakeSwap V3 returned 4.609373555159131046 CAKE for 6.70 USDT with a 4.60 CAKE minimum. | The team checked the BSC receipt, balances and zero residual router allowance. Matching the ZEC transfer to the delivery also depends on 1Click records. |
+| Native ZEC custody pilot | A 2 USDT supply supported a 0.25 USDT draw against 0.00109101 ZEC. The borrower repaid and received 0.00107101 ZEC after the return fee. The custodian collected the spread and the lender withdrew. | Review covered 17 BSC transactions including setup and two Zcash transactions. The return spent the deposited output. A second BSC RPC confirmed the lender balance. The closed pool held no cash, active debt, reserves, shares or fees. |
+| Multiuser contract tests | Two borrowers and two lenders exercised reservations and repayment on a disposable local BSC fork. | The mainnet loan had one borrower and one lender who also served as custodian. No third-party funds or public scale tests were involved. |
+
+The contract used in the mainnet custody test matched the runtime artifact from revision `f18a2bb`. Its BSC accounting is separate from the operator's manual custody on Zcash. The pilot remains unaudited. The pilot used only team funds.
+
+## Submission build · December 21, 2026
+
+- 227 unit tests and 90 Playwright cases passed on the production build across desktop and mobile Chromium and WebKit. An additional layout sweep checked 18 views at widths of 360, 390, 768, 1040 and 1280 pixels.
+- The protected swap and lending EVM tests, two-lender and two-borrower BSC fork, sample receipt replay, lint, type check, build and client secret scan passed.
+- The updated custody interface completed a separate 2 USDT lifecycle with a NoirWallet-compatible browser fixture, a local copy of BSC bytecode and a Zcash regtest node. This differs from the earlier 0.25 USDT mainnet draw.
+- Local proof matching found all four trade and fifteen custody transaction IDs in the team evidence file with no API calls. The IDs remain separate from the public app. Matching is an index into previously recorded results. Use explorer receipts for independent confirmation.
+
+## Route status
+
+- [Trade](https://zecnb.vercel.app/trade) and [Fund](https://zecnb.vercel.app/fund) support eligible wallet-confirmed funding. Protected buys require verified funding and a qualifying route.
+- [Custody](https://zecnb.vercel.app/custody) is the invitation-only lending pilot with NoirWallet for Zcash and BSC. The completed test pool has no outstanding loan or available supply at the recorded snapshot.
+- [Proof](https://zecnb.vercel.app/proof) matches transaction IDs locally and links to chain explorers. [Verify](https://zecnb.vercel.app/verify) handles supported receipt files. Wallet use and user intent cannot be inferred solely from transaction records.
+- [Demo](https://zecnb.vercel.app/demo) and [Pool demo](https://zecnb.vercel.app/pool-demo) use simulations. The multisignature pool, independent bridge and wrapped-collateral trial are separate implementations. Their artifacts cannot establish a native custody loan.
+- The [recording plan](docs/recording.md) covers the live interface and prior evidence. Final video publication and contest submission are separate owner actions.
+
+## Earlier engineering logs
+
+The dated notes and Phase 1–2 logs below preserve the status at each checkpoint. Claims about pending funding, execution locks, evidence, local-only history and earlier test counts describe those snapshots. See the current mainnet results above and rerun the [test commands](README.md#reproduce-the-checks) for the current checkout.
+
+### Protected ZEC buys · 2026-12-18
 
 [Wallet-confirmed purchasing](docs/zec-buys.md) binds the target and user limits to the funding request, gates spending on verified delivery and adds a persistent BSC receipt sequence. The isolated wallet fork at block 140033425 verified V2 and V3 purchases of newly deployed six- and nine-decimal assets with synthetic funds. No live mainnet payment or purchase is claimed.
 
-## Public wallet funding · 2026-12-18
+### Public wallet funding · 2026-12-18
 
 [Mainnet funding](docs/mainnet.md) is now open to eligible users with their own wallets. A new deployment setting explicitly enables the public route. Removed the invitation and receiver allowlist. The BSC signature is bound to the funding terms and recipient. Previous authorizations can only recover status. The 0.05 ZEC request ceiling, public-origin requirement, USDT minimum, explicit Noir confirmation and trading locks remain in effect. Live settlement evidence is still outstanding.
 
-## Original funding pilot · 2026-12-18
+### Original funding pilot · 2026-12-18
 
 Added the [owner-only mainnet test](docs/mainnet.md) with a receiving-wallet challenge, signed 1Click review, explicit Noir payment, encrypted recovery and finalized BSC USDT verification. Wallet and provider fixtures exercise the safety gates. A live dry quote passed with disposable addresses and a finalized USDT contract check. The partner credential, executable order, owner payment and linked settlement evidence remain unverified. The trading and payout locks remain in force.
 
-## Phase 2 migration checklist · baseline 48e5fe5
+### Phase 2 migration checklist · baseline 48e5fe5
 
 - [x] Separate legacy CAKE bind, fixed paths, evidence and draft reader from new address-bound orders.
 - [x] Replace fixed quote, display decimals, API checks, chart keys, logos and holdings.
@@ -22,7 +55,7 @@ Added the [owner-only mainnet test](docs/mainnet.md) with a receiving-wallet cha
 
 Baseline clean. The production build, 59 unit cases, 27 browser cases and isolated EVM checks passed before edits. No standalone 36-case handoff. Previous wallet reads are real. 1Click is a credentialed dry adapter. Purchases execute on Anvil only. History and order progression are synthetic.
 
-### Phase 2 engineering record
+#### Phase 2 engineering record
 
 - Retained the existing app, lockfile, routes, brand assets and wallet adapters. The former fixed quote and encoder are available to historical tools and regression tests.
 - Verified router, factory, quoter and intermediate code hashes and pinned selectors on BSC. Compared V2 and V3 spot depth and actual-size outputs with a block hash recheck. Added temporary state simulation and a dedicated existing-balance review.
@@ -31,15 +64,15 @@ Baseline clean. The production build, 59 unit cases, 27 browser cases and isolat
 - Fixed an overflow in the mobile transaction summary, a missing accessible replay selector label, a missing-price discovery edge case, a stale allowance race in the test and a chart-library rounding error. Explicitly pass the chart base for small price steps.
 - [Full report](docs/phase-2.md) · [Public probes](docs/evidence/phase2-markets.jsonl) · [Isolated fork transcript](docs/evidence/phase2/fork.txt).
 
-### Phase 2 verification
+#### Phase 2 verification
 
 Final build passed. Frozen install, lint, typecheck, 112 unit and adapter cases, 33 browser cases, receipt verification, isolated EVM, original fork, dynamic engine fork and production browser fork passed. Six public read-only checks, live browser smoke and the repeat provider diagnostics passed. No known production advisories or flagged bundle patterns. [Results and logs](docs/phase-2.md#verification-results) · [Changed files](docs/evidence/phase2/changed-files.txt).
 
-### Independent checks still unavailable
+#### Scope at the Phase 2 checkpoint
 
 No live native ZEC transfer, payable quote, physical wallet signature, funded production swap or reverse delivery was tested. Writes remain disabled. Live operation would require a separate release and authorization after provider and wallet validation. No mainnet transaction or production deployment occurred.
 
-## Phase 1 archive
+### Phase 1 archive
 
 - [x] Feasibility and official SDK review
 - [x] Local order engine and replay journeys
@@ -49,7 +82,7 @@ No live native ZEC transfer, payable quote, physical wallet signature, funded pr
 
 Fresh workspace. No acceptance directory provided. Using section 10. Real execution disabled.
 
-## Engineering record
+### Phase 1 engineering record
 - 05:37 UTC · Reviewed adapter types, provider terms, chain metadata and deadlines. BscScan challenge noted.
 - 05:41 · Both V2 paths passed same-block identity and reserve checks at 140010936.
 - 05:44 · Initial 47 unit cases passed after correcting the Fast Check module import.
@@ -66,7 +99,7 @@ Fresh workspace. No acceptance directory provided. Using section 10. Real execut
 - 06:13 · Observed both live paths and chart on the final server, no browser errors. Market favorites and invalid contract filtering passed. Verified the redacted file through the CLI and inspected frames from the 90-second MP4.
 - 06:15 · Repeated isolated fork at block 140015340. Confirmed failed approval, exact approval, intermediate-route simulation, successful direct purchase, stale minimum revert and deadline revert.
 
-## Checked release
+### Phase 1 release snapshot
 
 Linux x86-64, Node 24.22.3, pnpm 11.25.0, Next 16.5.3, React 19.3.1, TypeScript 5.9.3, viem 2.58.14, Zod 4.6.7, TanStack Query 5.108.7, Vitest 5.1.2, Playwright 1.66.0, Anvil 1.7.1. Git history is local only. Use git rev-parse HEAD for the packaged revision. No push or public deployment.
 
@@ -89,7 +122,7 @@ The handoff contained the brand ZIP and master specification, with no separate a
 
 On this host the project scripts were also invoked using their local node_modules/.bin equivalents. The browser suite used TEST_URL=http://localhost:3000. For a proxied cloud shell, use NODE_USE_ENV_PROXY=1. The private server must be restarted after sleep. CI is configured, not remotely executed.
 
-## Readiness and remaining work
+### Phase 1 readiness at handoff
 
 - Replay, redacted simulation receipt verification and public BSC quotes are ready for review. No external services are needed for a replay after installation. Offline operation covers a loaded page, not a cached PWA.
 - Live chart and both V2 read paths were observed. The dedicated BSC evidence verifier needs archival access and authorized real transactions for a positive production test. A firewall challenge prevented independent explorer source inspection.

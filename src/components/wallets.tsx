@@ -17,7 +17,7 @@ import { startSession } from "@/adapters/confidential";
 import type { PilotTerms } from "@/domain/pilot";
 import { fmt } from "@/domain/amount";
 export const privacy =
-  "You choose the ZEC source in Noir. Shielded funds can hide the sending address. The deposit and refund addresses are public. The swap provider can see the addresses and details it needs to route your funds. Transfers and purchases on BNB Chain are public. Timing and amounts can link them.";
+  "Shielded ZEC can hide the sender. Deposit, refund and BNB Chain activity remain public. The provider sees the route and wallet addresses.";
 export async function api<T>(
   name: string,
   body?: unknown,
@@ -39,7 +39,7 @@ export async function api<T>(
           },
           body: JSON.stringify(body),
         }
-      : {},
+      : { signal, cache: "no-store" },
   );
   if (!response.ok && (name === "pilot" || name === "zec-buy")) {
     const { reason } = await response.json().catch(() => ({}));
@@ -167,6 +167,7 @@ export function Wallets({ w }: { w: WalletState }) {
   async function connect(choice?: Choice, change = false, zcashOnly = false) {
     P(true);
     E("");
+    T(undefined);
     try {
       if (!choice) {
         const zec = await connectNoir(() => {
@@ -176,7 +177,9 @@ export function Wallets({ w }: { w: WalletState }) {
           );
         });
         w.N(zec);
-        if (Number(zec.balance.shielded) > 0) w.setSource("shielded");
+        w.setSource(
+          Number(zec.balance.shielded) > 0 ? "shielded" : "transparent",
+        );
         if (!evm && !zcashOnly) choice = noirEvm();
       }
       if (choice) {
@@ -210,9 +213,10 @@ export function Wallets({ w }: { w: WalletState }) {
     }
   }
   return (
-    <div className="stack">
-      <div className="flex">
+    <div className="stack walletPanel">
+      <div className="flex walletActions">
         <button
+          disabled={busy}
           className={"btn small " + (noir ? "secondary" : "")}
           onClick={() => open("Noir")}
         >
@@ -220,7 +224,8 @@ export function Wallets({ w }: { w: WalletState }) {
           {noir ? "Noir connected" : "Connect Noir"}
         </button>
         <button
-          className={evm ? "btn small secondary" : "link"}
+          disabled={busy}
+          className="btn small secondary"
           onClick={() => open("BSC")}
         >
           {evm
@@ -232,6 +237,8 @@ export function Wallets({ w }: { w: WalletState }) {
         <button
           className="icon"
           aria-label="Toggle balances"
+          aria-pressed={hide}
+          title={hide ? "Show balances" : "Hide balances"}
           onClick={() => w.H(!hide)}
         >
           {hide ? <EyeOff size={17} /> : <Eye size={17} />}
@@ -244,9 +251,8 @@ export function Wallets({ w }: { w: WalletState }) {
       )}
       {!hide && noir && (
         <p className="note">
-          {noir.version ? "Noir " + noir.version + " · " : ""}ZEC · Shielded{" "}
-          {noir.balance.shielded} · Transparent {noir.balance.transparent} ·
-          Spendable ZEC is checked with Noir for the specific deposit and fee.
+          ZEC · Shielded {noir.balance.shielded} · Transparent{" "}
+          {noir.balance.transparent}
         </p>
       )}
       {!hide && evm && (
@@ -269,6 +275,10 @@ export function Wallets({ w }: { w: WalletState }) {
       )}
       <dialog
         ref={dlg}
+        aria-label={side + " wallet"}
+        onCancel={(event) => {
+          if (busy) event.preventDefault();
+        }}
         onClose={() => {
           S("");
           L([]);
@@ -276,16 +286,14 @@ export function Wallets({ w }: { w: WalletState }) {
       >
         <div className="stack">
           <h2>{side} wallet</h2>
-          <p>{privacy}</p>
           <p className="note">
-            Connecting BSC shares your address with this server and its RPC to
-            check balances. Connecting alone requests no signature.
+            BSC balance checks share your address with ZECNB and the RPC
+            provider. No signature is required to connect.
           </p>
           {side === "Noir" && !noir && !evm && (
             <p className="note">
-              Noir will request Zcash and, where available, BNB Chain access.
-              Choose your receiving account in Noir. You can also connect BSC
-              separately.
+              NoirWallet can connect both Zcash and BNB Chain. Your BSC account
+              receives the USDT.
             </p>
           )}
           {side === "Noir" && (
@@ -325,9 +333,8 @@ export function Wallets({ w }: { w: WalletState }) {
                         .join(", ") || "none detected"}
                     </p>
                     <small>
-                      Local check only. Chain 56, account permissions and
-                      signing support are checked separately. Use version 1.0.27
-                      or later for source selection.
+                      Local check · Source selection requires Noir 1.0.27 or
+                      later.
                     </small>
                   </div>
                 )
@@ -338,6 +345,7 @@ export function Wallets({ w }: { w: WalletState }) {
             noir ? (
               <button
                 className="btn"
+                disabled={busy}
                 onClick={() => {
                   if (w.evm?.p === noirEvm()?.provider) w.B(undefined);
                   void noir
@@ -402,11 +410,10 @@ export function Wallets({ w }: { w: WalletState }) {
               </button>
             ))
           ) : (
-            <p>
-              No EVM wallet detected. Install a desktop wallet that supports BNB
-              Smart Chain, then reopen this panel.
-            </p>
+            <p>No EVM wallet detected for BNB Smart Chain.</p>
           )}
+          {side === "Noir" && <small>{privacy}</small>}
+          {busy && <p role="status">Waiting for wallet…</p>}
           {err && (
             <p role="alert" className="warn">
               {err}
@@ -460,10 +467,8 @@ export function SourceChoice({
       </div>
       <p className="note">
         {w.source === "shielded"
-          ? "Noir must spend shielded funds. Check the source in Noir. The deposit amount, address and BSC activity are public. 1Click sees your transparent refund and receiving addresses."
-          : "Your ZEC source and BSC activity are public."}{" "}
-        For separation, select a fresh BSC account in Noir before connecting.
-        ZECNB cannot verify Incognito mode.
+          ? "Shielded source · The deposit and BSC activity are public. 1Click sees the refund and receiving addresses."
+          : "Transparent ZEC and BSC activity are public."}
       </p>
     </div>
   );

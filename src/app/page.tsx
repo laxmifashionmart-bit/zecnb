@@ -1,18 +1,19 @@
 "use client";
 import {
   ArrowRight,
-  Play,
+  ArrowRightLeft,
+  BadgeCheck,
+  Vault,
+  Layers,
+  ArrowUpRight,
   ArrowDownRight,
   Minus,
   Plus,
   CheckCircle2,
   ShieldCheck,
-  SlidersHorizontal,
-  Wallet,
-  RefreshCw,
-  MousePointer2,
   ChevronDown,
 } from "lucide-react";
+import "./home.css";
 import { useState } from "react";
 import { Coin } from "@/components/frame";
 import { decision } from "@/domain/order";
@@ -101,42 +102,51 @@ function Preview() {
           <b>{ok ? "Minimum met" : "Swap skipped"}</b>
           <p>
             {ok
-              ? "Ready for your review."
+              ? "The estimate clears your minimum."
               : "You keep 67.00 USDT in your wallet."}
           </p>
         </div>
         {ok && <ArrowDownRight className="hide" />}
       </div>
-      <div className="hint row">
-        <MousePointer2 size={14} /> Drag the slider to simulate a price change
-      </div>
     </section>
   );
 }
-const steps = [
-  [
-    SlidersHorizontal,
-    "Set your minimum",
-    "Choose a BNB Chain token and the least you’ll accept.",
-  ],
-  [
-    Wallet,
-    "Fund with ZEC",
-    "Review the conversion from ZEC to USDT in your BNB Chain wallet.",
-  ],
-  [
-    RefreshCw,
-    "Review the trade",
-    "Confirm the protected purchase in your BSC wallet, or keep the USDT.",
-  ],
+const flows = [
+  {
+    title: "Trade",
+    icon: ArrowRightLeft,
+    heading: "Buy tokens with ZEC",
+    intro: "Choose a BEP-20 token and set the minimum amount you’ll accept.",
+    text: "1Click converts ZEC to USDT. A separate PancakeSwap trade runs only if your minimum is met. Otherwise, the USDT stays in your wallet.",
+    href: "/trade",
+    link: "Open trading",
+  },
+  {
+    title: "Borrow",
+    icon: Vault,
+    heading: "Keep your ZEC exposure",
+    intro: "Reserve USDT and deposit native ZEC with the vault custodian.",
+    text: "The custodian verifies your deposit and releases USDT on BNB Chain. Repay the principal and fixed interest to receive your ZEC back, less the network fee.",
+    href: "/custody",
+    link: "Open the vault",
+  },
+  {
+    title: "Supply",
+    icon: Layers,
+    heading: "Supply USDT to the vault",
+    intro: "Invited lenders deposit USDT into a shared BNB Chain pool.",
+    text: "Lenders share interest from repaid loans. Returns depend on utilization and repayment. Only unreserved funds are available to withdraw.",
+    href: "/custody?mode=supply",
+    link: "View supply",
+  },
 ] as const;
 export default function Home() {
   return (
-    <main>
-      <div className="hero">
+    <main className="home">
+      <div className="introStage">
         <div className="waves" />
-        <div className="wrap heroGrid">
-          <section className="copy">
+        <div className="wrap front">
+          <section className="headline">
             <div className="chain row">
               <Coin name="ZEC" /> Zcash{" "}
               <span className="trail">
@@ -145,85 +155,176 @@ export default function Home() {
               <Coin name="BNB" /> BNB Chain
             </div>
             <h1>
-              Fund with ZEC.
+              Use ZEC on
               <br />
-              Trade on <em>BNB Chain.</em>
+              <em>BNB Chain.</em>
             </h1>
             <p>
-              Set the minimum you’ll accept before you send. If the market moves
-              too far, keep your USDT.
+              Buy tokens with a price limit or borrow USDT against your native
+              ZEC. Both work with NoirWallet.
             </p>
             <div className="actions row">
               <a className="btn" href="/trade">
-                Open terminal <ArrowRight />
+                Trade with ZEC <ArrowRight />
               </a>
-              <a className="btn secondary" href="/demo">
-                <Play size={17} /> Try demo
-              </a>
-            </div>
-            <a className="link" href="/fund">
-              Fund with real ZEC on mainnet →
-            </a>
-            <div>
-              <a className="link" href="/borrow">
-                Explore borrowing against ZEC →
+              <a className="btn secondary" href="/custody">
+                <Vault /> Borrow USDT
               </a>
             </div>
           </section>
-          <Preview />
+          <div className="medals" aria-hidden="true">
+            <svg viewBox="0 0 620 490" fill="none" className="orbits">
+              <defs>
+                <linearGradient id="loop" x1="0" y1="0" x2="1" y2="0.3">
+                  <stop stopColor="#80541e" stopOpacity="0.08" />
+                  <stop offset=".4" stopColor="#ffca32" stopOpacity=".5" />
+                  <stop offset="1" stopColor="#ffca32" stopOpacity=".12" />
+                </linearGradient>
+              </defs>
+              <g transform="rotate(-24,310,245)" stroke="url(#loop)">
+                <ellipse
+                  cx="310"
+                  cy="245"
+                  rx="345"
+                  ry="177"
+                  strokeDasharray="2 6"
+                />
+                <ellipse
+                  cx="310"
+                  cy="245"
+                  rx="376"
+                  ry="202"
+                  strokeWidth=".65"
+                />
+                <ellipse cx="310" cy="245" rx="293" ry="157" strokeWidth=".8" />
+              </g>
+              {[
+                [97, 147, 2],
+                [518, 28, 2],
+                [561, 295, 2.5],
+                [422, 415, 2],
+                [240, 30, 1.5],
+                [40, 210, 1],
+                [5, 414, 2.5],
+                [475, 430, 1.5],
+                [573, 360, 1],
+                [586, 78, 1],
+                [410, 52, 1.5],
+              ].map(([x, y, r]) => (
+                <circle key={x} fill="#ffd765" cx={x} cy={y} r={r} />
+              ))}
+            </svg>
+            <img
+              alt=""
+              width="1250"
+              height="975"
+              src="/zecnb.webp"
+              fetchPriority="high"
+            />
+          </div>
         </div>
       </div>
-      <section className="wrap about" id="how">
-        <h2>How it works</h2>
-        <div className="three">
-          {steps.map(([Icon, title, text], i) => (
-            <article key={title}>
-              <div className="row spread">
-                <Icon />
-                <span>0{i + 1}</span>
-              </div>
-              <h3>{title}</h3>
-              <p>{text}</p>
-            </article>
-          ))}
-        </div>
-        <div className="boundary row">
-          <ShieldCheck />
-          <p>
-            Choose shielded or transparent ZEC. The deposit and BNB Chain
-            transactions are public. Timing and amounts can link transfers.
-          </p>
-          <a href="/privacy">
-            Privacy guide <ArrowRight size={16} />
+      <div className="results">
+        <div className="wrap resultsBar">
+          <a className="runIntro" href="/proof">
+            <span className="runTitle">
+              <BadgeCheck size={21} />
+              Mainnet results
+            </span>
+            <span>
+              View evidence <ArrowUpRight size={15} />
+            </span>
+          </a>
+          <a className="runLink" href="/proof#trade">
+            <span className="duo">
+              <Coin name="ZEC" />
+              <Coin name="CAKE" />
+            </span>
+            <div>
+              <small>Protected purchase</small>
+              <b>
+                0.01 ZEC <ArrowRight size={15} /> 4.60937 CAKE
+              </b>
+            </div>
+            <ArrowUpRight size={19} />
+          </a>
+          <a className="runLink" href="/proof#loan">
+            <span className="duo">
+              <Coin name="ZEC" />
+              <Coin name="USDT" />
+            </span>
+            <div>
+              <small>Custodial loan · Closed</small>
+              <b>
+                0.25 USDT <ArrowRight size={15} /> ZEC returned
+              </b>
+            </div>
+            <ArrowUpRight size={19} />
           </a>
         </div>
-        <h2>Common questions</h2>
-        {[
-          [
-            "Is my exchange rate locked?",
-            "No. Set a USDT minimum for the ZEC conversion. A separate on-chain minimum protects the token purchase.",
-          ],
-          [
-            "What if the market moves?",
-            "If the fresh estimate falls below your minimum, the purchase is skipped. Delivered USDT stays in your wallet. Returning to ZEC would require a new trade.",
-          ],
-          [
-            "Do I need two wallet extensions?",
-            "Noir can handle Zcash and BNB Chain when both providers are available. Approve each account separately. You can choose a different BSC wallet if needed.",
-          ],
-          [
-            "Can I trade with real funds?",
-            "You can convert ZEC from Noir to USDT in your own BNB Smart Chain wallet. Select a BEP-20 contract in Trade to buy with the verified delivery when market and safety checks pass. Keep BNB for gas. Testnet and the wallet-free demo are also available.",
-          ],
-        ].map(([q, a]) => (
-          <details key={q}>
-            <summary>
-              {q}
-              <ChevronDown />
-            </summary>
-            <p>{a}</p>
-          </details>
-        ))}
+      </div>
+      <section className="wrap process" id="how">
+        <div className="introLine">
+          <h2>How it works</h2>
+          <a href="/privacy">
+            Privacy guide <ArrowUpRight size={16} />
+          </a>
+        </div>
+        <div className="three">
+          {flows.map(
+            ({ title, icon: Icon, heading, intro, text, href, link }) => (
+              <article key={title}>
+                <div className="row">
+                  <Icon size={22} />
+                  <span>{title}</span>
+                </div>
+                <h3>{heading}</h3>
+                <p>
+                  {intro} {text}
+                </p>
+                <a className="link" href={href}>
+                  {link} <ArrowRight size={16} />
+                </a>
+              </article>
+            ),
+          )}
+        </div>
+      </section>
+      <section className="wrap learn">
+        <div>
+          <h2>Price protection</h2>
+          <p>
+            Move the estimate above or below your minimum to see when the
+            purchase would go through.
+          </p>
+          {[
+            [
+              "Is the ZEC exchange rate locked?",
+              "The ZEC conversion has its own USDT minimum. The BNB Chain swap separately enforces the minimum token amount in the router call.",
+            ],
+            [
+              "Can I use one wallet?",
+              "NoirWallet supports Zcash and BNB Chain. Each network requires its own account permission. BNB covers BNB Chain fees.",
+            ],
+            [
+              "Where does my ZEC go when I borrow?",
+              "In the invitation-only pilot, a custodian holds the native ZEC in a transparent Zcash wallet. The BNB Chain contract tracks USDT and cannot force the custodian to return ZEC.",
+            ],
+            [
+              "Which transfers are private?",
+              "Trading supports shielded ZEC inputs. Deposit addresses, BNB Chain transactions and the loan’s deposit and return IDs are public. Both completed examples used transparent ZEC.",
+            ],
+          ].map(([q, a]) => (
+            <details key={q}>
+              <summary>
+                {q}
+                <ChevronDown size={18} />
+              </summary>
+              <p>{a}</p>
+            </details>
+          ))}
+        </div>
+        <Preview />
       </section>
     </main>
   );

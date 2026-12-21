@@ -8,13 +8,13 @@ A Zcash holder who wants to use BNB Chain can start with ZEC in Noir and receive
 
 After installation, run `pnpm exec tsx scripts/zec-quote.ts` using Node 24. This sends two disposable public addresses to 1Click for a dry quote and checks the USDT contract on a finalized BSC block. The probe verifies the provider signature, assets, exact 0.01 ZEC input and returned minimum. It requests no deposit and cannot sign a payment. Network access is required. Quotes change. A passing result proves quote compatibility only.
 
-## First mainnet test
+## Mainnet funding walkthrough
 
-**If your wallet warns that the site or request is malicious, stop.** Do not sign or fund a deposit while a security warning is unresolved. The simulation needs no wallet.
+The team’s completed trade began with 0.01 ZEC and delivered 6.764646221631943246 USDT to BSC. [Review the funding and purchase evidence](submission.md#evidence-checklist). A wallet-free alternative is the [simulation](https://zecnb.vercel.app/demo).
 
-Anyone eligible under the provider terms can connect their own two wallets. You must control both accounts. No invitation, upload or preapproved recipient is needed. This is a public, linkable transfer. Use dedicated accounts and only a small amount you can afford to lose. The provider sees both addresses. Standalone funding stops at USDT. To buy tokens with a new ZEC delivery, start in [Trade](zec-buys.md). Shielded sources and returns are disabled. Provider availability, minimums, screening, fees, delays and refunds can affect the result.
+Eligible users control both the Zcash and BSC accounts. Public funding needs no invitation. Standalone funding stops at USDT. For a purchase tied to that delivery, start in [Trade](zec-buys.md). Provider availability, minimums, screening, fees, delays and refunds can affect the result.
 
-1. Open /fund in an HTTPS desktop browser with Web Locks, NoirWallet and an injected EVM wallet. Use native **transparent** mainnet ZEC and switch the receiving wallet to BNB Smart Chain (56). Use a BSC account that supports personal message signing. Never upload a wallet file or enter a seed.
+1. Open [Fund](https://zecnb.vercel.app/fund) in a desktop browser with Web Locks. Connect NoirWallet on Zcash mainnet and authorize a receiving account on BNB Smart Chain (56) that supports personal message signing. A compatible NoirWallet installation can provide both permissions. A separate EVM wallet also works. The team test used transparent ZEC. Where a shielded source is available, the deposit, transparent refund destination and BSC payout still have public identifiers.
 2. Enter the exact ZEC amount, a maximum network fee in ZEC and a positive minimum USDT amount. The amount plus fee budget cannot exceed 0.05 ZEC per request. Accept the public transfer terms. **Verify wallet & preview conversion** prompts for a message signature in the receiving wallet. Read the origin, accounts and amounts. Reject an approval or transaction prompt at this stage.
 3. Inspect the signed 1Click estimate and minimum. The route requests 0.5% slippage and refuses a minimum below your floor. Prepare a single-use deposit only if the estimate is acceptable. A fresh signed quote and recipient-specific Noir fee estimate are checked again. Reviews expire after 30 seconds. Use **Refresh estimate with verified wallet** to get a new quote for unchanged terms during the original ten-minute authorization. This clears any payment acceptance. A new deposit requires another explicit request. After ten minutes restart wallet verification.
 4. Use a new local recovery password of at least 12 characters. Keep it private. Compare the deposit, refund address, BSC recipient, minimum, fee and deadline. Only the final Noir confirmation can spend ZEC. Reject changes or an expired request. Noir controls the actual fee. Reject a final cost above your budget. Never pay the deposit manually.
@@ -32,7 +32,7 @@ After successful verification select **Export linked transaction evidence**. The
 - The provider links the source hash to the signed order and destination hashes. This link relies on 1Click. The app separately checks finalized BSC receipts, token identity and balance changes. A provider success report alone is insufficient.
 - Inspect each transaction on [BscScan](https://bscscan.com). Check chain 56, successful execution, block, recipient and Transfer events for [USDT](https://bscscan.com/token/0x55d398326f99059ff775485246999027b3197955). Sum the verified delivery in base units (18 decimals) and compare with the exported minimum. Document the actual costs and time to settlement. This evidence is separate from the trading receipt verifier.
 
-No live transaction hashes are bundled here. A real completed wallet run is required before claiming hackathon settlement.
+The [mainnet evidence page](https://zecnb.vercel.app/proof) matches recorded transaction IDs locally and links to public explorers. A match alone cannot establish the 1Click order or verify its signature. For the swap, use the separate BSC purchase receipt in [Verify](https://zecnb.vercel.app/verify).
 
 ## Reproduce on your own host
 

@@ -6,6 +6,8 @@ import {
   privateSummary,
   validateProof,
 } from "@/domain/proof";
+import { formatUnits } from "viem";
+import { assets } from "@/domain/registry";
 import { download } from "@/storage/replay";
 import { Contract, link } from "./tokens";
 const prefix = "zecnb:receipt:2:56:";
@@ -19,40 +21,84 @@ export function TradeReceipt({
   remove?: () => void;
 }) {
   const [status, S] = useState("");
+  const label = assets.find((a) => a.address === p.target)?.symbol ?? "tokens";
+  const input = (n: string) =>
+    p.side === "buy"
+      ? formatUnits(BigInt(n), 18) + " USDT"
+      : formatUnits(BigInt(n), p.decimals) + " " + label;
+  const output = (n: string) =>
+    p.side === "buy"
+      ? formatUnits(BigInt(n), p.decimals) + " " + label
+      : formatUnits(BigInt(n), 18) + " USDT";
   return (
     <section className="box stack holding">
       <div className="flex spread">
         <h3>
           {p.venue} · {p.side} · {p.status}
         </h3>
-        <small>
-          {saved ? "Local copy · recheck independently" : "BSC · 56"}
-        </small>
+        <small>{saved ? "Local copy · Unverified" : "BSC · 56"}</small>
       </div>
       <Contract address={p.target} />
-      <p>{p.decimals} token decimals · USDT 18 decimals · raw amounts</p>
-      {Object.entries({
-        Spend: p.spend,
-        "Original minimum": p.floor,
-        "Executed limit": p.minimum,
-        Received: p.received,
-        "Swap gas (wei)": p.gasWei,
-        "Deadline (s)": p.deadline,
-      }).map(([k, v]) => (
-        <div className="split" key={k}>
-          <span>{k}</span>
-          <strong>{v}</strong>
+      <div className="summary stack">
+        <div className="split">
+          <span>{p.status === "completed" ? "Spent" : "Requested spend"}</span>
+          <strong>{input(p.spend)}</strong>
         </div>
-      ))}
-      <code>{p.path.join(" → ")}</code>
-      <small>
-        Fees{" "}
-        {p.venue === "V2"
-          ? "0.25% per hop"
-          : p.fees.map((x) => x / 10000 + "%").join(" → ")}
-      </small>
-      <code>{p.purchase}</code>
-      {p.approval && <code>{p.approval}</code>}
+        <div className="split">
+          <span>Minimum</span>
+          <strong>{output(p.minimum)}</strong>
+        </div>
+        <div className="split">
+          <span>Received</span>
+          <strong>{output(p.received)}</strong>
+        </div>
+        <div className="split">
+          <span>Swap gas</span>
+          <strong>{formatUnits(BigInt(p.gasWei), 18)} BNB</strong>
+        </div>
+      </div>
+      <details>
+        <summary>Raw amounts and route</summary>
+        <p>{p.decimals} token decimals · USDT 18 decimals</p>
+        {Object.entries({
+          Spend: p.spend,
+          "Original minimum": p.floor,
+          "Executed limit": p.minimum,
+          Received: p.received,
+          "Swap gas (wei)": p.gasWei,
+          "Deadline (s)": p.deadline,
+        }).map(([k, v]) => (
+          <div className="split" key={k}>
+            <span>{k}</span>
+            <strong>{v}</strong>
+          </div>
+        ))}
+        <code>{p.path.join(" → ")}</code>
+        <small>
+          Fees{" "}
+          {p.venue === "V2"
+            ? "0.25% per hop"
+            : p.fees.map((x) => x / 10000 + "%").join(" → ")}
+        </small>
+      </details>
+      <a
+        className="link"
+        href={"https://bscscan.com/tx/" + p.purchase}
+        target="_blank"
+        rel="noreferrer"
+      >
+        Swap ↗ <code>{p.purchase}</code>
+      </a>
+      {p.approval && (
+        <a
+          className="link"
+          href={"https://bscscan.com/tx/" + p.approval}
+          target="_blank"
+          rel="noreferrer"
+        >
+          Approval ↗ <code>{p.approval}</code>
+        </a>
+      )}
       <div className="flex">
         <a className="link" href="/portfolio">
           Portfolio

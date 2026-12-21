@@ -11,7 +11,7 @@ import {
   Search,
   Clipboard,
   Trash2,
-  ShieldAlert,
+  RotateCw,
   Check,
 } from "lucide-react";
 import { assets } from "@/domain/registry";
@@ -58,13 +58,11 @@ export function useBook(scope?: Address) {
   const book: Book = { items: [], stars: [] };
   try {
     const b = JSON.parse(raw ?? "{}");
-    book.items = (b.items ?? [])
-      .slice(0, 50)
-      .map((a: Item) => ({
-        address: contract(a.address),
-        symbol: label(a.symbol).slice(0, 16),
-        name: label(a.name),
-      }));
+    book.items = (b.items ?? []).slice(0, 50).map((a: Item) => ({
+      address: contract(a.address),
+      symbol: label(a.symbol).slice(0, 16),
+      name: label(a.name),
+    }));
     book.stars = (
       b.stars ??
       (!scope
@@ -119,7 +117,7 @@ export function Icon({ item }: { item: Item }) {
   );
 }
 export function Contract({ address }: { address: Address }) {
-  const [copied, C] = useState(false);
+  const [copied, C] = useState<"copied" | "failed">();
   return (
     <div className="contract">
       <a
@@ -132,18 +130,21 @@ export function Contract({ address }: { address: Address }) {
       </a>
       <button
         aria-label="Copy contract"
+        title={copied === "copied" ? "Copied" : "Copy contract"}
         onClick={async () => {
           try {
             await navigator.clipboard.writeText(address);
-            C(true);
-            setTimeout(() => C(false), 2000);
+            C("copied");
           } catch {
-            C(false);
+            C("failed");
+          } finally {
+            setTimeout(() => C(undefined), 2500);
           }
         }}
       >
-        {copied ? <Check size={16} /> : <Copy size={16} />}
+        {copied === "copied" ? <Check size={16} /> : <Copy size={16} />}
       </button>
+      {copied === "failed" && <small role="alert">Clipboard blocked</small>}
     </div>
   );
 }
@@ -216,12 +217,10 @@ function Inspect({ address, pick, scope }: { address: Address } & Props) {
               ? "Upgradeable proxy detected. Implementation can change."
               : "No standard proxy slot detected. Other upgrade methods may exist."}
           </small>
-          <div className="warning">
-            <ShieldAlert size={18} />
-            Anyone can copy a name or ticker. Check the full contract with the
-            issuer. Transfers or sales may be restricted. A simulation cannot
-            guarantee a future sale.
-          </div>
+          <p className="note">
+            The contract identifies the token. Names can be copied and this
+            token may restrict transfers or sales.
+          </p>
           <button
             className="btn"
             onClick={() => {
@@ -234,11 +233,18 @@ function Inspect({ address, pick, scope }: { address: Address } & Props) {
           </button>
         </>
       ) : (
-        <p>
-          {resolved.isPending
-            ? "Reading contract directly…"
-            : "Unable to verify. Check bytecode, decimals, balance support and RPC availability."}
-        </p>
+        <div className="flex spread">
+          <p role="status">
+            {resolved.isFetching
+              ? "Checking contract…"
+              : "Unable to verify this BEP-20 contract."}
+          </p>
+          {!resolved.isFetching && (
+            <button className="link" onClick={() => void resolved.refetch()}>
+              Retry check
+            </button>
+          )}
+        </div>
       )}
     </section>
   );
@@ -251,6 +257,7 @@ export function SearchTokens({ pick, scope }: Props) {
     [tab, T] = useState<(typeof tabs)[number]>(pick ? "Recent" : "Trending"),
     [page, P] = useState(1);
   const book = useBook(scope);
+  const panel = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const id = setTimeout(() => A(q.trim()), 300);
     return () => clearTimeout(id);
@@ -261,7 +268,7 @@ export function SearchTokens({ pick, scope }: Props) {
     try {
       address = contract(q.trim());
     } catch {}
-  const remote = !!q || tab === "Trending" || tab === "New pools";
+  const remote = !!q.trim() || tab === "Trending" || tab === "New pools";
   const results = useQuery({
     queryKey: ["discovery", 56, query, tab, page],
     enabled: remote && !address && !direct && q.trim() === query,
@@ -284,7 +291,7 @@ export function SearchTokens({ pick, scope }: Props) {
     P(1);
   }
   return (
-    <div className="stack tokenSearch">
+    <div ref={panel} className="stack tokenSearch">
       <div className="searchBar">
         <Search size={19} />
         <input
@@ -328,11 +335,12 @@ export function SearchTokens({ pick, scope }: Props) {
         <p>Enter a nonzero 20-byte BSC contract and check the checksum.</p>
       ) : (
         <>
-          {!q && (
-            <div className="switch">
+          {!q.trim() && (
+            <div className="switch" role="group" aria-label="Market lists">
               {tabs.map((t) => (
                 <button
                   key={t}
+                  aria-pressed={tab === t}
                   className={tab === t ? "chosen" : ""}
                   onClick={() => {
                     T(t);
@@ -347,33 +355,58 @@ export function SearchTokens({ pick, scope }: Props) {
           {remote && (results.isPending || query !== q.trim()) ? (
             <p>Searching BNB Chain…</p>
           ) : results.isError && remote ? (
-            <p>Discovery offline. Paste a contract for a direct chain check.</p>
+            <div className="flex spread">
+              <p>Discovery offline. Contract lookup is still available.</p>
+              <button
+                className="link"
+                disabled={results.isFetching}
+                onClick={() => void results.refetch()}
+              >
+                <RotateCw size={14} /> Retry search
+              </button>
+            </div>
           ) : (
-            <div>
+            <div className="marketRows">
               {!rows.length && (
-                <p>No matching tokens. You can still paste a contract.</p>
+                <p>
+                  {!remote && tab === "Favorites"
+                    ? "No favorites on this device."
+                    : "No matching tokens."}
+                </p>
               )}
               {rows.map((item) => {
                 const row = "source" in item ? (item as Listing) : null;
                 return (
                   <div key={item.address} className="tokenRow">
                     <Favorite item={item} scope={scope} />
-                    <button className="choose" onClick={() => C(item.address)}>
+                    <button
+                      className="choose"
+                      onClick={() => {
+                        C(item.address);
+                        requestAnimationFrame(() =>
+                          panel.current
+                            ?.querySelector<HTMLButtonElement>(".back")
+                            ?.focus(),
+                        );
+                      }}
+                    >
                       <Icon item={item} />
                       <span>
                         <b>{item.symbol}</b> <small>{item.name}</small>
                         <code title={item.address}>{short(item.address)}</code>
                         {row && (
                           <small>
-                            {row.source} · {row.venue} ·{" "}
-                            {new Date(row.asOf).toLocaleTimeString()}
+                            {[row.source, row.venue]
+                              .filter(Boolean)
+                              .join(" · ")}{" "}
+                            · {new Date(row.asOf).toLocaleTimeString()}
                           </small>
                         )}
                       </span>
                       {row && (
                         <span className="right">
                           {usd(row.usd)}
-                          <small>{usd(row.liquidity)} liq.</small>
+                          <small>{usd(row.liquidity)} liquidity</small>
                         </span>
                       )}
                     </button>
@@ -392,12 +425,15 @@ export function SearchTokens({ pick, scope }: Props) {
           )}
           {remote && (
             <div className="row spread">
-              <button disabled={page <= 1} onClick={() => P(page - 1)}>
+              <button
+                disabled={page <= 1 || results.isFetching}
+                onClick={() => P(page - 1)}
+              >
                 Previous
               </button>
               <small>Page {page}</small>
               <button
-                disabled={page >= 10 || !rows.length}
+                disabled={page >= 10 || !rows.length || results.isFetching}
                 onClick={() => P(page + 1)}
               >
                 Next
@@ -407,8 +443,8 @@ export function SearchTokens({ pick, scope }: Props) {
         </>
       )}
       <small>
-        Listings are unverified. Search providers see your query. Contract
-        checks use a BSC RPC. Favorites stay on this device.
+        Unverified listings · Search providers receive queries · Favorites saved
+        on this device
       </small>
     </div>
   );
@@ -478,9 +514,11 @@ export function Selector({
 export function Watch({
   pick,
   scope,
+  selected,
 }: {
   pick: (t: Item) => void;
   scope?: Address;
+  selected?: Address;
 }) {
   const b = useBook(scope);
   return (
@@ -495,9 +533,17 @@ export function Watch({
         )
         .slice(0, 10)
         .map((a) => (
-          <div key={a.address} className="tokenRow">
+          <div
+            key={a.address}
+            className="tokenRow"
+            data-selected={a.address === selected}
+          >
             <Favorite item={a} scope={scope} />
-            <button className="choose" onClick={() => pick(a)}>
+            <button
+              className="choose"
+              aria-pressed={a.address === selected}
+              onClick={() => pick(a)}
+            >
               <Icon item={a} />
               <span>
                 {a.symbol}

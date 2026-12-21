@@ -1,0 +1,437 @@
+/* Trading, market discovery and funding share a single density scale. */
+.tradeHeader .walletPanel,
+.fundZec .walletPanel {
+  gap: 8px;
+  min-width: 0;
+  max-width: 100%;
+}
+.tradeHeader .walletActions {
+  justify-content: flex-end;
+}
+.walletPanel .walletActions {
+  gap: 8px;
+}
+.walletPanel .walletActions .btn {
+  min-height: 40px;
+  padding: 0 14px;
+}
+.walletPanel .walletActions .icon {
+  flex: none;
+}
+.walletPanel > .note {
+  font: 13px/1.5 var(--mono);
+  overflow-wrap: anywhere;
+}
+.walletPanel dialog {
+  width: min(460px, 92vw);
+  max-height: 89dvh;
+  padding: 24px;
+  overscroll-behavior: contain;
+}
+.walletPanel dialog .stack {
+  gap: 13px;
+}
+.walletPanel dialog .note {
+  line-height: 1.55;
+}
+.terminal .tradeHeader {
+  padding: 4px 0 6px;
+}
+.terminal .history .interval {
+  padding: 6px 12px;
+  font: 13px var(--mono);
+  min-height: 34px;
+}
+.terminal .history .interval.active {
+  background: #ffca321c;
+}
+.terminal .history .plot:has(.loader) {
+  display: grid;
+  place-items: center;
+  background:
+    linear-gradient(#ffffff04 1px, transparent 1px),
+    linear-gradient(90deg, #ffffff04 1px, transparent 1px);
+  background-size: 68px 52px;
+}
+.terminal .history .loader {
+  color: var(--muted);
+  font-size: 14px;
+}
+.terminal .history .price {
+  letter-spacing: -0.03em;
+}
+.terminal .mini h3 {
+  margin-bottom: 8px;
+}
+.terminal .mini .tokenRow[data-selected="true"] .choose {
+  color: var(--gold);
+}
+.terminal .mini .tokenRow[data-selected="true"] {
+  border-top-color: #ffca3244;
+}
+.terminal .mini .link {
+  margin-top: 8px;
+}
+.terminal .ticket {
+  border-color: #373735;
+}
+.terminal .ticket .pay {
+  padding: 12px 15px;
+}
+.terminal .ticket .pay input {
+  background: transparent;
+  border: 0;
+  padding: 0;
+  font: 25px/1.35 var(--mono);
+  color: var(--gold);
+}
+.terminal .ticket .field {
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+}
+.terminal .ticket .field input {
+  min-width: 0;
+}
+.terminal .ticket .field input:focus {
+  border-color: var(--gold);
+}
+.terminal .ticket .through {
+  padding: 1px 0;
+}
+.terminal .ticket .estimate,
+.fundZec .reviewPanel > .summary {
+  border-color: #ffca3238;
+  background: #181811;
+}
+.terminal .ticket .estimate .split {
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 3px 9px;
+}
+.terminal .ticket .estimate .split strong,
+.terminal .ticket .estimate .split em {
+  margin-left: auto;
+}
+.terminal .ticket .formStatus {
+  font-size: 13px;
+  line-height: 1.4;
+}
+.terminal .ticket .auxiliaryLinks {
+  font-size: 13px;
+  color: var(--muted);
+  border-top: 1px solid var(--edge);
+  padding-top: 12px;
+}
+.terminal .ticket .link {
+  font-size: 13px;
+}
+.terminal .ticket .quoteLine {
+  font-variant-numeric: tabular-nums;
+}
+.terminal .ticket .quoteLine small {
+  font-size: 12px;
+}
+.terminal .ticket .split strong,
+.terminal .ticket .split em {
+  font-size: 14px;
+}
+.terminal .contract button {
+  min-height: 32px;
+}
+.terminal .selectBlock .row .star {
+  width: 28px;
+}
+.terminal .ticket .selectToken,
+.terminal .ticket .selectToken b {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.terminal .ticket .selectToken small {
+  flex-shrink: 0;
+}
+.terminal .selectToken {
+  min-height: 48px;
+}
+.terminal .history code {
+  display: block;
+  line-height: 1.55;
+}
+.terminal #comparison {
+  scroll-margin-top: 30px;
+}
+.terminal .history small {
+  line-height: 1.5;
+}
+.marketExplorer {
+  max-width: 980px;
+}
+.marketExplorer > p {
+  margin-top: -8px;
+}
+.marketExplorer .tokenSearch {
+  gap: 20px;
+}
+.marketExplorer .switch {
+  max-width: 560px;
+}
+.marketExplorer .searchBar {
+  border-radius: 12px;
+  min-height: 54px;
+}
+.marketExplorer .tokenSearch .tokenRow {
+  padding: 13px 3px;
+  gap: 16px;
+}
+.marketExplorer .tokenSearch .choose {
+  gap: 16px;
+}
+.marketExplorer .tokenSearch .choose > span:not(.right, .monogram) {
+  display: grid;
+  grid-template-columns: minmax(90px, 1fr) 1.3fr;
+  gap: 2px 16px;
+  align-items: center;
+  flex: 1;
+}
+.marketExplorer .tokenSearch .choose > span:not(.right, .monogram) > * {
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.marketExplorer .tokenSearch .choose .right {
+  min-width: 140px;
+  font-size: 16px;
+}
+.marketExplorer .tokenSearch .marketRows > .tokenRow:hover {
+  background: #ffffff04;
+}
+.marketExplorer .tokenRow .right small {
+  font: 13px var(--mono);
+}
+.tokenSearch .switch button {
+  line-height: 1.35;
+  padding: 6px;
+}
+.tokenSearch .tokenRow .choose .right {
+  font-variant-numeric: tabular-nums;
+}
+.tokenSearch button.choose {
+  min-width: 0;
+  padding-block: 4px;
+}
+.tokenSearch .tokenRow .monogram {
+  align-self: center;
+}
+.tokenSearch input[type="search"] {
+  width: 100%;
+  min-width: 0;
+}
+.tokenSearch [aria-label="Paste contract"] {
+  min-width: 32px;
+}
+.tokenSearch .searchBar {
+  gap: 7px;
+}
+.tokenSearch .searchBar input {
+  outline: none;
+}
+.tokenSearch .searchBar:focus-within {
+  border-color: var(--gold);
+}
+.tokenSearch .tokenRow > .star {
+  align-self: center;
+}
+.fundZec .fundIntro {
+  padding: 5px 0 8px;
+}
+.fundZec .fundIntro h1 {
+  margin: 15px 0 10px;
+}
+.fundZec .fundInputs {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  gap: 12px;
+}
+.fundZec .field {
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+}
+.fundZec .field input {
+  font-family: var(--mono);
+  min-width: 0;
+}
+.fundZec .fundInputs .field {
+  align-content: space-between;
+}
+.fundZec .reviewPanel {
+  scroll-margin-top: 20px;
+  border-color: #ffca324f;
+}
+.fundZec .reviewTimer,
+.fundZec .reviewPanel > .summary strong {
+  color: var(--gold);
+}
+.fundZec .reviewTimer {
+  font: 14px/1.55 var(--mono);
+}
+.fundZec .reviewPanel > .summary {
+  gap: 6px;
+}
+.fundZec .fundChoice input[type="checkbox"] {
+  margin: 2px 0 0;
+}
+.fundZec > section > code {
+  font-size: 13px;
+  line-height: 1.5;
+}
+.fundZec > section > details {
+  padding-block: 12px;
+}
+.fundZec > section > details[open] p {
+  margin-bottom: 12px;
+  font-size: 14px;
+}
+.fundZec .btn {
+  overflow-wrap: anywhere;
+}
+@media (max-width: 810px) {
+  .terminal .tradeHeader {
+    align-items: stretch;
+    gap: 15px;
+  }
+  .terminal .tradeHeader .walletPanel {
+    width: 100%;
+  }
+  .terminal .tradeHeader .walletActions {
+    justify-content: flex-start;
+  }
+  .terminal .tabs {
+    gap: 0;
+    border-bottom: 1px solid var(--edge);
+  }
+  .terminal .tabs button {
+    flex: 1;
+    min-height: 44px;
+    font-size: 14px;
+  }
+  .terminal .tabs .active {
+    background: #ffca3209;
+  }
+  .terminal .history .interval {
+    padding: 6px 10px;
+  }
+  .terminal .ticket .selectToken small {
+    font-size: 11px;
+  }
+  .terminal .ticket .field input[type="datetime-local"] {
+    max-width: 100%;
+    height: 46px;
+  }
+  .terminal
+    .ticket
+    .field
+    input[type="datetime-local"]::-webkit-date-and-time-value {
+    text-align: left;
+  }
+  .marketExplorer .tokenSearch .choose > span:not(.right, .monogram) {
+    display: block;
+  }
+  .marketExplorer .tokenSearch .choose .right {
+    font-size: 13px;
+    min-width: 0;
+    max-width: 36%;
+  }
+  .marketExplorer .tokenSearch .choose {
+    gap: 8px;
+  }
+  .marketExplorer .tokenSearch .tokenRow {
+    gap: 4px;
+  }
+  .marketExplorer .tokenSearch .tokenRow .right small {
+    font-size: 12px;
+  }
+  .marketExplorer .tokenSearch .choose > span:not(.right, .monogram) > * {
+    margin-block: 3px;
+  }
+  .marketExplorer .tokenSearch .switch {
+    max-width: none;
+  }
+  .marketExplorer .tokenSearch .switch button {
+    font-size: 12px;
+    padding: 5px 2px;
+  }
+  .fundZec .fundInputs {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .fundZec .fundIntro .badge {
+    font-size: 12px;
+  }
+  .fundZec .fundIntro .flex {
+    gap: 8px;
+  }
+  .walletPanel .walletActions .btn {
+    font-size: 13px;
+    min-height: 42px;
+    padding: 0 10px;
+  }
+  .walletPanel .walletActions {
+    gap: 6px;
+  }
+}
+@media (max-width: 440px) {
+  .terminal .tradeHeader .walletActions,
+  .fundZec .walletPanel .walletActions {
+    display: grid;
+    grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr) 38px;
+    gap: 6px;
+  }
+  .walletPanel .walletActions .icon {
+    width: 38px;
+  }
+  .terminal .tradeHeader .walletActions .btn,
+  .fundZec .walletPanel .walletActions .btn {
+    font-size: 12px;
+    gap: 5px;
+    white-space: normal;
+    padding-inline: 4px;
+  }
+  .walletPanel .walletActions .btn svg {
+    width: 15px;
+  }
+  .terminal .tradeHeader h1 {
+    font-size: 25px;
+  }
+  .terminal .tradeHeader .badge {
+    font-size: 12px;
+  }
+  .marketExplorer .tokenSearch .choose .right {
+    max-width: 34%;
+    font-size: 12px;
+  }
+  .marketExplorer .tokenSearch .tokenRow .right small {
+    font-size: 11px;
+  }
+}
+
+.terminal .tradeLoading > div {
+  height: 200px;
+  background: repeating-linear-gradient(
+    0deg,
+    #ffffff05 0 1px,
+    transparent 1px 45px
+  );
+}
+.terminal .ticket .contract a,
+.tokenSearch .contract a {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.terminal .ticket .contract a code,
+.tokenSearch .contract a code {
+  min-width: 0;
+}
+@media (max-width: 440px) {
+  .terminal .ticket .contract a svg {
+    display: none;
+  }
+}

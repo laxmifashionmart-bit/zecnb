@@ -1,7 +1,20 @@
 "use client";
 import { useState, useEffect, useRef } from "react";
 import { getAddress, isHash, zeroHash, type Address, type Hex } from "viem";
-import { LockKeyhole, Wallet, ArrowRight, Landmark } from "lucide-react";
+import { useSearchParams } from "next/navigation";
+import {
+  Wallet,
+  ArrowRight,
+  Landmark,
+  ArrowUpRight,
+  Check,
+  Copy,
+  ChevronDown,
+  Clock3,
+  RefreshCw,
+  Download,
+  LoaderCircle,
+} from "lucide-react";
 import { connectPool, zaccount, type Session } from "@/adapters/pool-wallet";
 import {
   title,
@@ -16,7 +29,14 @@ import {
   type Review,
   type View,
 } from "@/adapters/custody-wallet";
-import { terms, cent, ceiling, instance } from "@/domain/custody";
+import {
+  terms,
+  cent,
+  ceiling,
+  instance,
+  proofId,
+  type NativeReceipt,
+} from "@/domain/custody";
 import { hashOf, zAddress } from "@/domain/vault";
 import { ensure, parse } from "@/domain/amount";
 import "../borrow/loan.css";
@@ -61,7 +81,110 @@ function error(e: unknown) {
       ? err.message
       : "Could not verify this step. Check your account, network and wallet history before proceeding.";
 }
+function AddressLine({ label, value }: { label: string; value: string }) {
+  const [status, setStatus] = useState("");
+  useEffect(() => {
+    if (!status) return;
+    const timer = setTimeout(() => setStatus(""), 2000);
+    return () => clearTimeout(timer);
+  }, [status]);
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(value);
+      setStatus("Copied");
+    } catch {
+      setStatus("Select the text to copy");
+    }
+  }
+  return (
+    <div className="vaultAddress">
+      <span>{label}</span>
+      <button
+        type="button"
+        onClick={copy}
+        aria-label={"Copy " + label}
+        title={"Copy " + label}
+      >
+        {status && <small role="status">{status}</small>}
+        {status === "Copied" ? <Check size={16} /> : <Copy size={16} />}
+      </button>
+      <code>{value}</code>
+    </div>
+  );
+}
+function ReviewTimer({
+  expires,
+  expired,
+}: {
+  expires: number;
+  expired: () => void;
+}) {
+  const [seconds, setSeconds] = useState(90);
+  useEffect(() => {
+    function tick() {
+      const remaining = Math.ceil((expires - Date.now()) / 1000);
+      if (remaining <= 0) expired();
+      else setSeconds(remaining);
+    }
+    const timer = setInterval(tick, 1000);
+    return () => clearInterval(timer);
+  }, [expires, expired]);
+  return (
+    <small className="vaultTimer">
+      <Clock3 size={14} />
+      {seconds}s to review
+    </small>
+  );
+}
+function ConfirmationCount({ id }: { id: string }) {
+  const [message, setMessage] = useState("");
+  const [looking, setLooking] = useState(false);
+  async function lookup() {
+    setLooking(true);
+    try {
+      const txid = proofId(id);
+      const r = await fetch("/api/custody-proof", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: txid }),
+        cache: "no-store",
+        signal: AbortSignal.timeout(12000),
+      });
+      ensure(r.ok);
+      const p: NativeReceipt = await r.json();
+      ensure(
+        p.txid === txid.slice(2) &&
+          Number.isSafeInteger(p.confirmations) &&
+          p.confirmations >= 0,
+      );
+      setMessage(p.confirmations + " confirmations · 24 required");
+    } catch {
+      setMessage("Transaction unavailable in the Zcash index.");
+    } finally {
+      setLooking(false);
+    }
+  }
+  return (
+    <div className="flex spread vaultCount">
+      <button className="link" disabled={looking} onClick={lookup}>
+        <RefreshCw size={14} /> {looking ? "Checking…" : "Check confirmations"}
+      </button>
+      <small role="status">{message}</small>
+    </div>
+  );
+}
+function parseAmount(input: string, digits: number) {
+  if (
+    !/^(0|[1-9]\d?)(\.\d+)?$/.test(input) ||
+    (input.split(".")[1]?.length ?? 0) > digits
+  )
+    return 0n;
+  return parse(input, 18, true);
+}
+type Role = "lend" | "borrow" | "desk";
 export default function Custody() {
+  const initialRole =
+    useSearchParams().get("mode") === "supply" ? "lend" : "borrow";
   const [s, S] = useState<Session>(),
     [v, V] = useState<View>(),
     [p, P] = useState<Review>(),
@@ -75,7 +198,7 @@ export default function Custody() {
     [tx, T] = useState(""),
     [hash, H] = useState(""),
     [ack, K] = useState(false),
-    [mode, F] = useState<"lend" | "borrow" | "desk">("borrow");
+    [mode, F] = useState<Role>(initialRole);
   const busyRef = useRef(false),
     epoch = useRef(0);
   const admin = v?.live && v.desk === s?.owner;
@@ -93,7 +216,9 @@ export default function Custody() {
     T("");
     H("");
     U("");
-    F("borrow");
+    N("2");
+    setDraw("0.25");
+    F((role) => (role === "desk" ? "borrow" : role));
     M("Wallet changed. Reconnect to load the correct position.");
   }
   useEffect(() => {
@@ -160,6 +285,12 @@ export default function Custody() {
           e.action === (session.owner === target ? "deposit" : "return"),
       )?.id || "",
     );
+    return current;
+  }
+  function roleForPool(current: View) {
+    if (!current.live) return F("desk");
+    if (current.desk === current.owner && mode === "borrow") F("desk");
+    else if (current.desk !== current.owner && mode === "desk") F("borrow");
   }
   const connect = () =>
     run(async (check) => {
@@ -169,7 +300,9 @@ export default function Custody() {
       const previous = localStorage.getItem(recent(session.owner));
       if (previous) {
         A(previous);
-        await load(session, getAddress(previous), session.owner, check);
+        roleForPool(
+          await load(session, getAddress(previous), session.owner, check),
+        );
       }
     });
   function openPool(create = false) {
@@ -180,8 +313,7 @@ export default function Custody() {
         const zec = await zaccount(s, true);
         address = instance(s.owner, hashOf(zec, "return")).pool;
       } else address = getAddress(pool.trim());
-      await load(s, address, s.owner, check, create);
-      if (create) F("desk");
+      roleForPool(await load(s, address, s.owner, check, create));
     });
   }
   function save(entries: Entry[]) {
@@ -289,6 +421,8 @@ export default function Custody() {
       ensure(JSON.stringify(read(s.owner, v.pool)) === JSON.stringify(log));
       save([...log.slice(0, -1), { ...pending, status, id }]);
       await load(s, v.pool, pending.who, check);
+      if (status === "success" && ["invite", "remove"].includes(pending.action))
+        U("");
       M(
         status === "success"
           ? "BSC settlement verified."
@@ -360,28 +494,184 @@ export default function Custody() {
         spellCheck={false}
         autoComplete="off"
         value={value}
+        autoCapitalize="none"
         placeholder={placeholder}
         disabled={busy}
         onChange={(e) => update(e.target.value)}
       />
     </label>
   );
-  const txInput = input(
-    "Zcash transaction ID",
-    tx,
-    T,
-    "64 characters from NoirWallet",
+  const txInput = (
+    <>
+      {input("Zcash transaction ID", tx, T, "64 characters from NoirWallet")}
+      {/^(?:0x)?[0-9a-f]{64}$/i.test(tx.trim()) && (
+        <ConfirmationCount id={tx} key={tx} />
+      )}
+    </>
   );
+  const supplying = mode === "lend";
+  const managing = mode === "desk" && admin;
   const limit = v?.live ? v.limit : 0n;
-  const quoted = /^(0|[1-9]\d?)(\.\d{1,2})?$/.test(draw)
-    ? parse(draw, 18, true)
-    : 0n;
+  const quoted = parseAmount(draw, 2),
+    supply = parseAmount(amount, 18);
+  const hasLoan = v?.live && v.stage !== 0 && !supplying;
+  const preview = supplying ? supply : quoted;
   const { principal, due, interest, lenderYield } = terms(
-    v?.live && v.stage !== 0 ? v.principal : quoted <= ceiling ? quoted : 0n,
+    hasLoan ? v.principal : preview <= ceiling ? preview : 0n,
   );
+  const capacity =
+    v?.live && v.cash < ceiling && !v.lent && !v.reserved
+      ? ceiling - v.cash
+      : 0n;
+  const canSupply = v?.live && v.balance < capacity ? v.balance : capacity;
+  const supplyError =
+    v?.live && v.member && !v.paused && !v.lent && !v.reserved
+      ? capacity < cent
+        ? "The vault has no room for a new deposit."
+        : supply < cent || supply > capacity
+          ? "Supply between 0.01 and " + fmt(capacity) + " USDT."
+          : supply > v.balance
+            ? "Insufficient USDT in this wallet."
+            : v.allowance !== 0n && v.allowance !== supply
+              ? "The amount differs from the existing approval of " +
+                fmt(v.allowance) +
+                " USDT."
+              : ""
+      : "";
+  const drawError =
+    v?.live && v.member && !v.paused
+      ? v.count >= 32n
+        ? "All 32 reservation slots have been used."
+        : !limit
+          ? "All available USDT is in use or the vault is empty."
+          : quoted < cent || quoted > limit
+            ? "Enter 0.01 to " + fmt(limit) + " USDT, in cents."
+            : v.balance < interest
+              ? "This wallet needs " + fmt(interest) + " USDT for interest."
+              : v.bnb < 30000000000000n
+                ? "This wallet needs at least 0.00003 BNB for gas."
+                : ""
+      : "";
+  const canReview = !!v?.live && v.member && !v.paused;
+  const [roleTitle, roleText] = managing
+    ? [
+        "Manage the vault",
+        "Authorize borrowers, verify Zcash deposits and settle loans.",
+      ]
+    : supplying
+      ? [
+          "Supply USDT",
+          "Earn interest when borrowers repay ZEC-backed loans on BNB Chain.",
+        ]
+      : [
+          "Borrow against native ZEC",
+          "Deposit ZEC with a custodian and borrow USDT on BNB Chain without selling your ZEC.",
+        ];
+  const amountInput = (lend: boolean, max?: bigint) => {
+    const update = lend ? N : setDraw;
+    return (
+      <div className="vaultAmount">
+        <div className="flex spread">
+          <label htmlFor="vault-input">
+            {lend ? "Supply USDT" : "Borrow USDT"}
+          </label>
+          {max !== undefined ? (
+            <button
+              className="link"
+              disabled={busy || max < cent}
+              onClick={() => update(fmt(max))}
+            >
+              Use max · {fmt(max)} USDT
+            </button>
+          ) : (
+            <small>Example</small>
+          )}
+        </div>
+        <div className="flex">
+          <input
+            id="vault-input"
+            inputMode="decimal"
+            autoComplete="off"
+            placeholder="0.00"
+            value={lend ? amount : draw}
+            disabled={busy}
+            onChange={(e) => update(e.target.value)}
+          />
+          <span>USDT</span>
+        </div>
+      </div>
+    );
+  };
+  const switchRole = (role: Role) => {
+    function change() {
+      const url = new URL(window.location.href);
+      if (role === "lend") url.searchParams.set("mode", "supply");
+      else url.searchParams.delete("mode");
+      window.history.replaceState(
+        null,
+        "",
+        url.pathname + url.search + url.hash,
+      );
+      F(role);
+    }
+    if (s && v && v.who !== s.owner) {
+      void run(async (check) => {
+        await load(s, v.pool, s.owner, check);
+        change();
+      });
+    } else {
+      M("");
+      change();
+    }
+  };
+  const tabs = (
+    <div className="poolTabs" role="group" aria-label="Vault activity">
+      {(["borrow", "lend", "desk"] as const)
+        .filter((f) => f !== "desk" || admin)
+        .map((f) => (
+          <button
+            key={f}
+            disabled={busy}
+            aria-pressed={mode === f}
+            onClick={() => switchRole(f)}
+          >
+            {f === "desk" ? "Custodian" : f === "lend" ? "Supply" : "Borrow"}
+          </button>
+        ))}
+    </div>
+  );
+  const progress = v?.live &&
+    v.stage < 7 &&
+    (!managing || v.stage > 0) &&
+    (v.stage < 4 || v.stage === 6 || v.released > 0n) && (
+      <ol className="vaultProgress" aria-label="Loan progress">
+        {["Reserve", "Deposit", "Verify", "Settle", "Return"].map((name, i) => {
+          const done = v.stage === 6 || Math.min(4, v.stage) > i;
+          return (
+            <li
+              key={name}
+              className={done ? "complete" : ""}
+              aria-current={
+                !done && Math.min(4, v.stage) === i ? "step" : undefined
+              }
+            >
+              <span>
+                {done ? <Check aria-hidden="true" size={13} /> : i + 1}
+              </span>
+              {name}
+            </li>
+          );
+        })}
+      </ol>
+    );
   const position = v?.live && v.stage !== 0 && (
     <div className="stack position">
-      {row("Loan", stages[v.stage])}
+      <div className="flex spread">
+        <h3>Loan status</h3>
+        <span className={v.stage === 6 ? "safe" : "active"}>
+          {stages[v.stage]}
+        </span>
+      </div>
       {row("Principal", fmt(v.principal) + " USDT")}
       {row("Collateral", zfmt(v.amount) + " ZEC")}
       {row("Debt", v.stage === 3 ? fmt(due) + " USDT" : "0 USDT")}
@@ -390,92 +680,114 @@ export default function Custody() {
           v.stage === 3 ? "Repay by" : "Offer ends",
           new Date(Number(v.until) * 1000).toUTCString(),
         )}
-      <span>Return address</span>
-      <code>{zAddress(v.recipient, "return")}</code>
-      {v.deposit !== zeroHash && (
-        <>
-          <span>Reported deposit</span>
-          <code>{v.deposit.slice(2)}</code>
-        </>
-      )}
-      {v.payout !== zeroHash && (
-        <>
-          <span>Returned ZEC · verify in Noir</span>
-          <code>{v.payout.slice(2)}</code>
-        </>
-      )}
+      <details open={managing && v.stage !== 6}>
+        <summary>
+          Return address &amp; Zcash records <ChevronDown size={16} />
+        </summary>
+        <div className="stack">
+          <AddressLine
+            label="Return address"
+            value={zAddress(v.recipient, "return")}
+          />
+          {v.deposit !== zeroHash && (
+            <AddressLine label="Reported deposit" value={v.deposit.slice(2)} />
+          )}
+          {v.payout !== zeroHash && (
+            <AddressLine label="Reported return" value={v.payout.slice(2)} />
+          )}
+        </div>
+      </details>
     </div>
   );
+  const repayment = v?.live && v.stage === 3;
   return (
     <main className="wrap page stack loan custody">
-      <div className="flex spread">
-        <span className="badge">BNB Smart Chain · Mainnet</span>
-        <a className="link" href="/borrow">
-          All loan options
-        </a>
-      </div>
       <section className="custHead">
-        <div>
-          <span>PRIVATE PILOT · REAL FUNDS</span>
-          <h1>Borrow against native ZEC</h1>
-          <p>
-            Deposit native ZEC with the custodian and borrow from the funded
-            USDT vault on BNB Chain. Repay to get your ZEC back through
-            NoirWallet.
-          </p>
+        <div className="flex spread">
+          <span className="vaultKicker">
+            <i /> BNB Smart Chain · Mainnet
+          </span>
+          <a className="link" href="/proof">
+            Mainnet proof <ArrowUpRight size={16} />
+          </a>
         </div>
+        <h1>{roleTitle}</h1>
+        <p>{roleText}</p>
       </section>
-      <section className="loanStats">
+      <section className="loanStats" aria-label="Vault terms">
         {[
-          [
-            "Available to borrow",
-            v?.live ? fmt(limit) + " USDT" : "Load vault",
-          ],
+          v?.live
+            ? ["Available to borrow", fmt(limit) + " USDT"]
+            : supplying
+              ? ["Lender APR", "8%"]
+              : ["Borrower APR", "12%"],
           ["Maximum LTV", "40%"],
           ["Fixed term", "7 days"],
           ["Vault cap", "2 USDT"],
-        ].map(([name, value]) => (
-          <div key={name}>
-            <small>{name}</small>
+        ].map(([label, value]) => (
+          <div key={label}>
+            <small>{label}</small>
             <strong>{value}</strong>
           </div>
         ))}
       </section>
-      <div className="summary">
-        <LockKeyhole size={19} />
-        Own funds only. The custodian can lose or withhold ZEC. Transparent
-        addresses and transaction IDs link both chains publicly. The unaudited
-        pool cannot force a Zcash refund or prevent default.
-      </div>
       <div className="loanCols">
-        <section className="box stack">
-          <h2 className="flex">
-            <Wallet size={21} /> {s ? "Your wallet" : "Open a pool"}
-          </h2>
+        <section className="box stack vaultWork" aria-label="Vault actions">
           {!s ? (
             <>
-              <p>
-                Use an invited NoirWallet account with BNB for gas. The
-                custodian creates the pool once and shares its BSC address with
-                participants. Never continue through a wallet security warning.
-              </p>
+              {tabs}
+              {amountInput(supplying)}
+              {preview < cent || preview > ceiling ? (
+                <p role="alert">
+                  Enter 0.01 to 2 USDT{supplying ? "." : ", in cents."}
+                </p>
+              ) : supplying ? (
+                row(
+                  "Interest at full use for 7 days",
+                  fmt(lenderYield) + " USDT",
+                )
+              ) : (
+                row("Repay in 7 days", fmt(due) + " USDT")
+              )}
               <button className="btn" onClick={connect} disabled={busy}>
-                Connect NoirWallet <ArrowRight size={18} />
+                <Wallet size={19} /> Connect NoirWallet <ArrowRight size={17} />
               </button>
+              <p className="vaultFine">
+                Participants join by invitation. NoirWallet handles both Zcash
+                and BNB Smart Chain. BNB pays for gas.
+              </p>
             </>
           ) : (
             <>
-              <code>{s.owner}</code>
+              <div className="flex spread">
+                <h2 className="flex">
+                  <Wallet size={19} /> Your wallet
+                </h2>
+                <button
+                  className="link"
+                  onClick={() => {
+                    reset();
+                    F(initialRole);
+                    M("");
+                  }}
+                  disabled={busy}
+                >
+                  Disconnect / switch account
+                </button>
+              </div>
+              <code className="walletAddress">{s.owner}</code>
               {!v ? (
                 <>
+                  {tabs}
                   {input("Verified pool address", pool, A, "0x…")}
                   <button
                     className="btn"
-                    disabled={busy || !pool}
+                    disabled={busy || !pool.trim()}
                     onClick={() => openPool()}
                   >
                     Load existing pool
                   </button>
+                  <div className="vaultDivider">New vault</div>
                   <button
                     className="btn secondary"
                     disabled={busy}
@@ -483,25 +795,40 @@ export default function Custody() {
                   >
                     Set up as custodian
                   </button>
-                  <p>
-                    Only the custodian needs setup. Choose a dedicated account
-                    with a fresh transparent Zcash address. Do not share it
-                    between pools.
+                  <p className="vaultFine">
+                    Each vault requires a dedicated transparent Zcash address
+                    controlled by the custodian.
                   </p>
                 </>
               ) : (
                 <>
-                  <span>
-                    Pool address {v.live ? "· code verified" : "· predicted"}
-                  </span>
-                  <code>{v.pool}</code>
-                  {row("BNB for gas", fmt(v.bnb))}
-                  {row("USDT balance", fmt(v.balance))}
+                  <AddressLine
+                    key={v.pool}
+                    label={
+                      v.live
+                        ? "Pool address · code verified"
+                        : "Predicted pool address"
+                    }
+                    value={v.pool}
+                  />
+                  <div className="walletBalances">
+                    <span>
+                      <small>Gas balance</small>
+                      <strong>{fmt(v.bnb)} BNB</strong>
+                    </span>
+                    <span>
+                      <small>Wallet balance</small>
+                      <strong>{fmt(v.balance)} USDT</strong>
+                    </span>
+                  </div>
                   {pending ? (
-                    <>
-                      <strong>Pending · {title[pending.action]}</strong>
+                    <div className="stack reviewBox">
+                      <h3>Pending · {title[pending.action]}</h3>
                       {pending.id ? (
-                        <code>{pending.id}</code>
+                        <AddressLine
+                          label="BSC transaction"
+                          value={pending.id}
+                        />
                       ) : (
                         input("Recover the BSC hash from Noir", hash, H)
                       )}
@@ -509,16 +836,25 @@ export default function Custody() {
                         Check settlement
                       </button>
                       <p>
-                        Do not repeat a pending request. Check the transaction
-                        history on BSC first.
+                        Settlement checks the original transaction without
+                        sending it again.
                       </p>
-                    </>
+                    </div>
                   ) : p ? (
                     <div className="stack reviewBox">
-                      <h2>{p.label}</h2>
+                      <div className="flex spread">
+                        <h2>{p.label}</h2>
+                        <ReviewTimer
+                          expires={p.expires}
+                          expired={() => {
+                            P(undefined);
+                            K(false);
+                            M("Review expired. Request fresh terms.");
+                          }}
+                        />
+                      </div>
                       <p>{p.summary}</p>
-                      <span>Destination</span>
-                      <code>{p.to}</code>
+                      <AddressLine label="Destination" value={p.to} />
                       {p.reference &&
                         row(
                           "Reference",
@@ -530,24 +866,29 @@ export default function Custody() {
                       )}
                       {p.data && (
                         <details>
-                          <summary>Exact calldata · 0 BNB value</summary>
+                          <summary>
+                            Exact calldata · 0 BNB value{" "}
+                            <ChevronDown size={15} />
+                          </summary>
                           <code>{p.data}</code>
                         </details>
                       )}
-                      <label>
+                      <label className="vaultCheck">
                         <input
                           type="checkbox"
                           checked={ack}
                           onChange={(e) => K(e.target.checked)}
-                        />{" "}
-                        I checked the accounts, amount and fees.{" "}
-                        {["release", "beginReturn", "close"].includes(
-                          p.input.action,
-                        )
-                          ? "I independently verified the Zcash payment in NoirWallet."
-                          : !p.data
-                            ? "I have never sent this payment."
-                            : "I understand this uses real funds."}
+                        />
+                        <span>
+                          I checked the accounts, amount and fees.{" "}
+                          {["release", "beginReturn", "close"].includes(
+                            p.input.action,
+                          )
+                            ? "I independently verified the Zcash payment in NoirWallet."
+                            : !p.data
+                              ? "I have never sent this payment."
+                              : "I understand this uses real funds."}
+                        </span>
                       </label>
                       <button
                         className="btn"
@@ -556,145 +897,124 @@ export default function Custody() {
                       >
                         Confirm in NoirWallet
                       </button>
-                      <button className="link" onClick={() => P(undefined)}>
+                      <button
+                        className="link"
+                        onClick={() => {
+                          P(undefined);
+                          K(false);
+                        }}
+                      >
                         Cancel review
                       </button>
                     </div>
                   ) : !v.live ? (
                     <>
                       <p>
-                        One-time deployment of the fixed BSC pool. No ZEC or
-                        USDT is sent during deployment. Only invite accounts you
-                        control for this test.
+                        Deploy the pool once on BNB Chain. This transaction uses
+                        BNB for gas and transfers no ZEC or USDT.
                       </p>
                       {action("create")}
                     </>
                   ) : (
                     <>
-                      <div className="poolTabs">
-                        {(["lend", "borrow", "desk"] as const).map((f) => (
-                          <button
-                            key={f}
-                            disabled={busy}
-                            aria-pressed={mode === f}
-                            onClick={() => {
-                              F(f);
-                              if (v.who !== s.owner)
-                                void run((check) =>
-                                  load(s, v.pool, s.owner, check),
-                                );
-                            }}
-                          >
-                            {f === "desk"
-                              ? "Custodian"
-                              : f === "lend"
-                                ? "Supply"
-                                : "Borrow"}
-                          </button>
-                        ))}
-                      </div>
+                      {tabs}
                       {!v.member && (
                         <p>
-                          New activity requires a custodian invitation. Existing
-                          repayment and withdrawal rights remain available.
+                          New activity requires an invitation. Existing loans
+                          can still be repaid and available funds withdrawn.
                         </p>
                       )}
                       {v.paused && (
-                        <p>New lending is paused. Exits remain available.</p>
+                        <p>
+                          New lending is paused. Repayments and withdrawals
+                          remain available.
+                        </p>
                       )}
-                      {mode === "lend" ? (
+                      {supplying ? (
                         <>
                           {row("Your claim", fmt(v.claim) + " USDT")}
-                          {row("Available now", fmt(v.withdraw) + " USDT")}
-                          {v.member && (
-                            <>
-                              {input("Supply USDT", amount, N)}
-                              {action(
-                                "supply",
-                                v.paused || v.lent + v.reserved > 0n,
-                              )}
-                            </>
-                          )}
-                          {v.lent + v.reserved > 0n && (
-                            <p>
-                              New deposits reopen once all reservations and
-                              loans are settled.
-                            </p>
+                          {row(
+                            "Available to withdraw",
+                            fmt(v.withdraw) + " USDT",
                           )}
                           {v.withdraw > 0n && action("redeem")}
-                          <p>
-                            Withdrawals are limited to idle cash. Your share
-                            earns interest only on loans repaid. Borrower
-                            default can lock principal.
-                          </p>
+                          {v.member &&
+                            (v.lent + v.reserved > 0n ? (
+                              <p>
+                                Deposits reopen when all reservations and loans
+                                settle.
+                              </p>
+                            ) : capacity < cent ? (
+                              <p>The vault has reached its deposit limit.</p>
+                            ) : (
+                              <>
+                                {amountInput(true, canSupply)}
+                                {supplyError ? (
+                                  <p role="alert">{supplyError}</p>
+                                ) : (
+                                  canReview && (
+                                    <p>
+                                      {v.allowance
+                                        ? "Step 2 of 2 · Supply the approved amount."
+                                        : "Step 1 of 2 · Approve the exact USDT amount."}
+                                    </p>
+                                  )
+                                )}
+                                {action("supply", !canReview || !!supplyError)}
+                              </>
+                            ))}
                         </>
                       ) : mode === "borrow" ? (
                         admin ? (
                           <p>
-                            The custodian can supply liquidity. Use a different
-                            invited NoirWallet account to borrow.
+                            The custodian can supply USDT. Borrowing requires a
+                            separate invited wallet.
                           </p>
                         ) : (
                           <>
+                            {progress}
                             {position}
                             {v.stage === 0 && (
                               <>
-                                {input("Borrow USDT", draw, setDraw)}
-                                <button
-                                  className="btn"
-                                  disabled={busy || !limit}
-                                  onClick={() => setDraw(fmt(limit))}
-                                >
-                                  Use max · {fmt(limit)} USDT
-                                </button>
-                                {quoted < cent || quoted > limit ? (
-                                  <p role="alert">
-                                    {!limit
-                                      ? "No USDT available. Wait for funding or repayment."
-                                      : "Enter 0.01 to " +
-                                        fmt(limit) +
-                                        " USDT, in cents."}
-                                  </p>
+                                {amountInput(false, limit)}
+                                {drawError ? (
+                                  <p role="alert">{drawError}</p>
                                 ) : (
-                                  <>
-                                    <p>
-                                      Reserve {fmt(quoted)} USDT for 24 hours.
-                                      Review the exact ZEC deposit before
-                                      signing. The quote targets 35% LTV, with a
-                                      40% maximum.
-                                    </p>
-                                    {row("Repay in 7 days", fmt(due) + " USDT")}
-                                    <p>
-                                      Keep {fmt(interest)} USDT for interest,
-                                      plus BNB and ZEC for fees. Send ZEC only
-                                      after settlement.
-                                    </p>
-                                  </>
+                                  canReview && (
+                                    <>
+                                      {row(
+                                        "Repay in 7 days",
+                                        fmt(due) + " USDT",
+                                      )}
+                                      <p>
+                                        The reservation holds USDT for 24 hours.
+                                        The review shows the exact ZEC amount at
+                                        a target 35% LTV.
+                                      </p>
+                                    </>
+                                  )
                                 )}
-                                {action(
-                                  "reserve",
-                                  !v.member ||
-                                    v.paused ||
-                                    quoted < cent ||
-                                    quoted > limit ||
-                                    v.count >= 32n,
-                                )}
+                                {action("reserve", !canReview || !!drawError)}
                               </>
                             )}
                             {[1, 7].includes(v.stage) && (
                               <>
                                 {v.stage === 1 &&
                                   permit("deposit") &&
-                                  action(
-                                    "deposit",
-                                    v.paused ||
-                                      !v.member ||
-                                      v.until <= v.now + 7200n,
-                                  )}
+                                  (v.until <= v.now + 7200n ? (
+                                    <p>
+                                      The deposit window has closed. Existing
+                                      deposits can still be reported.
+                                    </p>
+                                  ) : (
+                                    action("deposit", !canReview)
+                                  ))}
                                 <p>
-                                  Already sent ZEC? Wait for 24 confirmations
-                                  and report the transaction ID. Do not send
-                                  twice. Late deposits require a refund.
+                                  {v.stage === 7
+                                    ? "Cancelled reservations with deposited ZEC qualify for a refund. "
+                                    : ""}
+                                  Report the original Zcash transaction after 24
+                                  confirmations.
                                 </p>
                                 {txInput}
                                 {action("report", !tx)}
@@ -704,8 +1024,8 @@ export default function Custody() {
                             {v.stage === 2 && (
                               <>
                                 <p>
-                                  Awaiting custodian verification and payment to
-                                  this wallet.
+                                  Waiting for the custodian to verify the ZEC
+                                  deposit and release USDT to your wallet.
                                 </p>
                                 {action("cancel")}
                               </>
@@ -714,79 +1034,95 @@ export default function Custody() {
                               (v.stage === 4 && !v.released)) && (
                               <details>
                                 <summary>
-                                  Correct an erroneous deposit ID
+                                  Correct deposit ID <ChevronDown size={16} />
                                 </summary>
-                                {txInput}
-                                {action("correct", !tx)}
+                                <div className="stack">
+                                  {txInput}
+                                  {action("correct", !tx)}
+                                </div>
                               </details>
                             )}
-                            {v.stage === 3 && action("repay")}
+                            {repayment && (
+                              <>
+                                <p>
+                                  {v.balance < due
+                                    ? "Insufficient USDT to repay the full debt."
+                                    : v.allowance === 0n
+                                      ? "Step 1 of 2 · Approve the exact repayment."
+                                      : v.allowance === due
+                                        ? "Step 2 of 2 · Repay the approved amount."
+                                        : "Existing approval differs from repayment. Revoke it to continue."}
+                                </p>
+                                {action(
+                                  "repay",
+                                  v.balance < due ||
+                                    (!!v.allowance && v.allowance !== due),
+                                )}
+                              </>
+                            )}
                             {[4, 5].includes(v.stage) && (
                               <p>
-                                Custodian action required to return your ZEC.
-                                Check NoirWallet before requesting help.
+                                The custodian signs the ZEC return. Final
+                                settlement requires 24 Zcash confirmations.
                               </p>
                             )}
                           </>
                         )
-                      ) : !admin ? (
-                        <p>
-                          Only the verified custodian can approve participants
-                          and release funds.
-                        </p>
                       ) : (
-                        <>
-                          {input("Participant BSC address", user, U, "0x…")}
-                          <div className="flex">
-                            {action("invite", !user)}
-                            {action("remove", !user)}
-                          </div>
-                          <label>
-                            Borrower queue
-                            <select
-                              disabled={busy}
-                              value={v.who}
-                              onChange={(e) => {
-                                const selected = getAddress(e.target.value);
-                                void run((check) =>
-                                  load(s, v.pool, selected, check),
-                                );
-                              }}
-                            >
-                              <option value={s.owner}>
-                                Choose a borrower ({v.list.length})
-                              </option>
-                              {v.list.map((addr) => (
-                                <option key={addr} value={addr}>
-                                  {addr}
+                        managing && (
+                          <>
+                            {input("Participant BSC address", user, U, "0x…")}
+                            <div className="flex vaultAccess">
+                              {action("invite", !user.trim())}
+                              {action("remove", !user.trim())}
+                            </div>
+                            <label>
+                              Borrower queue
+                              <select
+                                disabled={busy}
+                                value={v.who}
+                                onChange={(e) => {
+                                  const selected = getAddress(e.target.value);
+                                  void run(async (check) => {
+                                    await load(s, v.pool, selected, check);
+                                  });
+                                }}
+                              >
+                                <option value={s.owner}>
+                                  Choose a borrower ({v.list.length})
                                 </option>
-                              ))}
-                            </select>
-                          </label>
-                          {position}
-                          {v.stage === 2 &&
-                            action(
-                              "release",
-                              v.paused || v.until <= v.now + 120n,
+                                {v.list.map((addr) => (
+                                  <option key={addr} value={addr}>
+                                    {addr}
+                                  </option>
+                                ))}
+                              </select>
+                            </label>
+                            {progress}
+                            {position}
+                            {v.stage === 2 &&
+                              action(
+                                "release",
+                                v.paused || v.until <= v.now + 120n,
+                              )}
+                            {[1, 2].includes(v.stage) && action("cancel")}
+                            {v.stage === 4 && action("beginReturn")}
+                            {v.stage === 5 && (
+                              <>
+                                {permit("return") && action("return")}
+                                <p>
+                                  Confirm the original return transaction after
+                                  24 Zcash confirmations.
+                                </p>
+                                {txInput}
+                                {action("close", !tx)}
+                              </>
                             )}
-                          {[1, 2].includes(v.stage) && action("cancel")}
-                          {v.stage === 4 && action("beginReturn")}
-                          {v.stage === 5 && (
-                            <>
-                              {permit("return") && action("return")}
-                              <p>
-                                Return once, then verify after 24 confirmations.
-                                Recover the ID from Noir if this browser did not
-                                initiate the return.
-                              </p>
-                              {txInput}
-                              {action("close", !tx)}
-                            </>
-                          )}
-                          {row("Uncollected spread", fmt(v.fees) + " USDT")}
-                          {v.fees > 0n && action("collect")}
-                          {action(v.paused ? "resume" : "pause")}
-                        </>
+                            {row("Uncollected spread", fmt(v.fees) + " USDT")}
+                            {v.fees > 0n && action("collect")}
+                            {action(v.paused ? "resume" : "pause")}
+                          </>
+                        )
                       )}
                       {v.allowance > 0n && (
                         <>
@@ -796,101 +1132,177 @@ export default function Custody() {
                       )}
                     </>
                   )}
-                  <button
-                    className="link"
-                    disabled={busy}
-                    onClick={() =>
-                      run((check) => load(s, v.pool, v.who, check))
-                    }
-                  >
-                    Refresh finalized state
-                  </button>
-                  <button
-                    className="link"
-                    disabled={busy}
-                    onClick={exportJournal}
-                  >
-                    Export private journal
-                  </button>
-                  {!pending && (
+                  <div className="flex vaultTools">
                     <button
                       className="link"
                       disabled={busy}
-                      onClick={() => {
-                        V(undefined);
-                        P(undefined);
-                        A("");
-                        L([]);
-                        M("");
-                      }}
+                      onClick={() =>
+                        run(async (check) => {
+                          await load(s, v.pool, v.who, check);
+                          M("Finalized state refreshed.");
+                        })
+                      }
                     >
-                      Change pool
+                      <RefreshCw size={15} /> Refresh finalized state
                     </button>
-                  )}
+                    <button
+                      className="link"
+                      disabled={busy}
+                      onClick={exportJournal}
+                    >
+                      <Download size={15} /> Export private journal
+                    </button>
+                    {!pending && (
+                      <button
+                        className="link"
+                        disabled={busy}
+                        onClick={() => {
+                          V(undefined);
+                          P(undefined);
+                          A("");
+                          L([]);
+                          U("");
+                          T("");
+                          H("");
+                          M("");
+                          F(initialRole);
+                        }}
+                      >
+                        Change pool
+                      </button>
+                    )}
+                  </div>
                 </>
               )}
-              <button className="link" onClick={reset} disabled={busy}>
-                Disconnect / switch account
-              </button>
             </>
           )}
           <p className="notice" role="status">
-            {busy ? "Checking NoirWallet and chain state…" : msg}
+            {busy ? (
+              <>
+                <LoaderCircle size={17} /> Checking wallet and chain state…
+              </>
+            ) : (
+              msg
+            )}
           </p>
         </section>
-        <aside className="box stack">
-          <h2 className="flex">
-            <Landmark size={20} /> {v?.live ? "Pool balances" : "Loan terms"}
-          </h2>
+        <aside className="stack vaultAside">
           {v?.live && (
-            <>
-              {row("Available", fmt(v.cash - v.reserved) + " USDT")}
+            <section className="box stack">
+              <h2 className="flex">
+                <Landmark size={19} /> Pool balances
+              </h2>
+              {row("Available cash", fmt(v.cash - v.reserved) + " USDT")}
               {row("Reserved", fmt(v.reserved) + " USDT")}
               {row("Lent", fmt(v.lent) + " USDT")}
-              <span>Custodian · verify independently</span>
-              <code>{v.desk}</code>
-              <span>Zcash vault · never send manually</span>
-              <code>{zAddress(v.vault, "return")}</code>
-              <hr />
-            </>
+              <small>Finalized at block {String(v.block)}</small>
+              <AddressLine label="Custodian" value={v.desk} />
+              <AddressLine
+                label="Zcash vault"
+                value={zAddress(v.vault, "return")}
+              />
+            </section>
           )}
-          {row(
-            v?.live && v.stage !== 0 ? "Principal" : "Example loan",
-            fmt(principal) + " USDT",
-          )}
-          {row("Borrower interest · 12% APR", fmt(interest))}
-          {row("Repayment", fmt(due) + " USDT")}
-          {row("Lender share · 8% APR basis", fmt(lenderYield))}
-          {row("Custodian spread", fmt(interest - lenderYield))}
-          <p>
-            Interest is fixed for seven days, even if repaid early. Lenders
-            split the lender share in proportion to pool ownership. Returns
-            depend on actual lending and repayment.
-          </p>
-          <p>
-            Collateral stays with the custodian until repayment. The recipient
-            receives the deposit less the Zcash network fee. Late repayment
-            stays open. This pilot has no automatic liquidation or default
-            insurance.
-          </p>
-          <p>
-            One loan per borrower and up to 32 reservations per pool. ZEC prices
-            are checked before opening and disbursing a loan. Blockchair
-            verifies transparent outputs. The custodian must independently check
-            NoirWallet.
-          </p>
-          <details>
-            <summary>How settlement works</summary>
-            <p>
-              Supply USDT and reserve liquidity on BSC. Send native ZEC once and
-              report its ID. After verification, the custodian releases USDT to
-              that borrower. Repay in USDT. The custodian then signs the ZEC
-              return. The public transaction history and local journal can link
-              your addresses.
+          <section className="box stack vaultTerms">
+            <h2 className="flex">
+              {v?.live ? (
+                "Loan terms"
+              ) : (
+                <>
+                  <Landmark size={19} />
+                  {supplying ? "How lending works" : "How borrowing works"}
+                </>
+              )}
+            </h2>
+            {!v?.live && (
+              <ol className="vaultGuide">
+                {(supplying
+                  ? [
+                      [
+                        "Supply USDT",
+                        "Approve the exact amount, then supply to the pool.",
+                      ],
+                      [
+                        "Earn interest",
+                        "Repaid loans distribute interest in proportion to lender shares.",
+                      ],
+                      ["Withdraw", "Redeem your share of available USDT."],
+                    ]
+                  : [
+                      [
+                        "Reserve USDT",
+                        "Lock in available liquidity for 24 hours.",
+                      ],
+                      [
+                        "Deposit native ZEC",
+                        "The custodian verifies 24 confirmations, then releases USDT.",
+                      ],
+                      [
+                        "Repay and recover ZEC",
+                        "The custodian returns your collateral less the Zcash network fee.",
+                      ],
+                    ]
+                ).map(([title, copy], index) => (
+                  <li key={title}>
+                    <span>{index + 1}</span>
+                    <div>
+                      <h3>{title}</h3>
+                      <p>{copy}</p>
+                    </div>
+                  </li>
+                ))}
+              </ol>
+            )}
+            {principal > 0n && (
+              <details open={!!v?.live}>
+                <summary>
+                  {hasLoan
+                    ? "Loan breakdown"
+                    : supplying
+                      ? "Full utilization example"
+                      : "Example repayment"}
+                  <ChevronDown size={16} />
+                </summary>
+                <div className="stack vaultBreakdown">
+                  {row("Principal", fmt(principal) + " USDT")}
+                  {row("Borrower interest · 12% APR", fmt(interest) + " USDT")}
+                  {row("Repayment", fmt(due) + " USDT")}
+                  {row("Lender share · 8% APR", fmt(lenderYield) + " USDT")}
+                  {row(
+                    "Custodian spread",
+                    fmt(interest - lenderYield) + " USDT",
+                  )}
+                </div>
+              </details>
+            )}
+            <p className="vaultFine">
+              Interest covers all seven days, including early repayment. Lenders
+              earn only on repaid loans. Default can lock lender funds.
             </p>
-          </details>
+          </section>
         </aside>
       </div>
+      <section className="vaultPolicy">
+        <h2>Custody terms</h2>
+        <p>
+          Invitation-only pilot for your own funds. The custodian controls the
+          ZEC and signs returns. The unaudited BSC contract cannot enforce a
+          refund. Transparent addresses and transaction IDs publicly link both
+          chains.
+        </p>
+        <details>
+          <summary>
+            How settlement works <ChevronDown size={16} />
+          </summary>
+          <p>
+            Each borrower can reserve once per pool, with 32 reservations per
+            pool. Prices are checked before reservation, deposit and payout.
+            Blockchair provides Zcash output data and the custodian checks the
+            transfer in NoirWallet. Late repayment remains open. There is no
+            automatic liquidation or default insurance.
+          </p>
+        </details>
+      </section>
     </main>
   );
 }

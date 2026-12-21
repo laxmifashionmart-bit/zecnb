@@ -671,11 +671,21 @@ export default function Lending({ stake = false }: { stake?: boolean }) {
             <span className="badge">BNB Smart Chain</span>
             <span className="note">ZEC / USDT</span>
           </div>
-          <h1>{stake ? "Stake USDT" : "Borrow against ZEC"}</h1>
+          <h1>
+            {!pool?.enabled
+              ? stake
+                ? "Supply calculator"
+                : "Loan calculator"
+              : stake
+                ? "Stake USDT"
+                : "Borrow against ZEC"}
+          </h1>
           <p>
-            {stake
-              ? "Lend USDT to borrowers who pledge native ZEC. Interest depends on loans and repayment."
-              : "Deposit native ZEC and borrow USDT on BNB Smart Chain without selling your ZEC."}
+            {!pool?.enabled
+              ? "Explore a separate variable-rate pool model. Its rates and liquidation rules differ from the mainnet custody vault."
+              : stake
+                ? "Lend USDT to borrowers who pledge native ZEC. Interest depends on loans and repayment."
+                : "Deposit native ZEC and borrow USDT on BNB Smart Chain without selling your ZEC."}
           </p>
         </div>
         {pool && !s && (
@@ -701,19 +711,17 @@ export default function Lending({ stake = false }: { stake?: boolean }) {
             Borrow
           </a>
           <a aria-current={stake ? "page" : undefined} href="/stake">
-            Stake USDT
+            Supply
           </a>
         </div>
-        <a className="link" href="/custody">
-          Native ZEC · Custodial pilot
+        <a
+          className="btn small"
+          href={stake ? "/custody?mode=supply" : "/custody"}
+        >
+          {stake ? "Supply to the mainnet vault" : "Open mainnet vault"}{" "}
+          <ArrowUpRight size={16} />
         </a>
-        <a className="link" href="/bridge">
-          ZECNB Bridge · testnet
-        </a>
-        <a className="link" href="/trial">
-          0.50 USDT mainnet trial
-        </a>
-        <a className="btn small" href="/pool-demo">
+        <a className="btn small secondary" href="/pool-demo">
           Run loan demo <ArrowUpRight size={16} />
         </a>
       </div>
@@ -723,10 +731,8 @@ export default function Lending({ stake = false }: { stake?: boolean }) {
         <div>
           {!pool?.enabled ? (
             <>
-              <strong>Preview only · Live deposits disabled</strong>
-              <p>
-                Use the calculator without a wallet. Do not send ZEC or USDT.
-              </p>
+              <strong>Loan model · Live deposits disabled</strong>
+              <p>No wallet is required for estimates.</p>
             </>
           ) : (
             <>
@@ -772,7 +778,7 @@ export default function Lending({ stake = false }: { stake?: boolean }) {
           )}
           <section className="box stack">
             <div className="flex spread">
-              <h2>How the pool works</h2>
+              <h2>How the model works</h2>
               <Landmark color="var(--gold)" />
             </div>
             <strong>Supply USDT</strong>
@@ -787,7 +793,7 @@ export default function Lending({ stake = false }: { stake?: boolean }) {
               transactions require BNB for gas. Repay in full before requesting
               your ZEC back.
             </p>
-            <strong>Know the risks</strong>
+            <strong>Liquidation and custody</strong>
             <p>
               At 65% LTV, a liquidator can repay the debt and take collateral
               with a 5% bonus. Oracle errors, vault delays and signer collusion
@@ -816,6 +822,17 @@ export default function Lending({ stake = false }: { stake?: boolean }) {
           </section>
         </div>
       </div>
+      <details className="poolOther">
+        <summary>Other loan tools</summary>
+        <div className="flex">
+          <a className="link" href="/trial">
+            Omni Bridge trial
+          </a>
+          <a className="link" href="/bridge">
+            ZECNB Bridge testnet
+          </a>
+        </div>
+      </details>
     </main>
   );
 }

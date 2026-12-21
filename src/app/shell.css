@@ -1,0 +1,256 @@
+.jumpLink {
+  position: absolute;
+  left: 12px;
+  top: -90px;
+  z-index: 99;
+  background: var(--gold);
+  color: var(--ink);
+  padding: 10px 16px;
+  border-radius: 10px;
+}
+.jumpLink:focus {
+  top: 10px;
+  color: var(--ink);
+}
+#content:focus {
+  outline: none;
+}
+.siteHead {
+  z-index: 30;
+  background: #090a0cfa;
+}
+.siteHead .bar {
+  height: 76px;
+}
+.siteHead nav {
+  font-size: 14px;
+  gap: clamp(18px, 2vw, 32px);
+}
+.siteHead nav > a,
+.toolToggle {
+  padding: 12px 0;
+}
+.toolGroup {
+  position: relative;
+}
+.toolToggle {
+  display: inline-flex;
+  align-items: center;
+  font: inherit;
+  gap: 6px;
+}
+.toolToggle[aria-expanded="true"],
+.toolToggle:hover,
+.siteHead [aria-current="page"] {
+  color: var(--gold);
+}
+.toolToggle[aria-expanded="true"] svg {
+  transform: rotate(180deg);
+}
+.toolLinks {
+  position: absolute;
+  top: 100%;
+  right: -28px;
+  display: none;
+  min-width: 216px;
+  box-shadow: 0 18px 50px #0009;
+  border-radius: 15px;
+  padding: 8px;
+  background: #15171b;
+  border: 1px solid #34363c;
+}
+.toolLinks.shown {
+  display: grid;
+}
+.toolLinks a {
+  padding: 11px 14px;
+  display: flex;
+  gap: 13px;
+  align-items: center;
+  border-radius: 8px;
+}
+.toolLinks a:hover,
+.toolLinks a:focus-visible {
+  background: #ffffff09;
+}
+.toolLinks svg {
+  color: var(--muted);
+}
+.siteHead .ghost {
+  color: #e8eaee;
+}
+.siteHead .ghost:hover {
+  color: var(--gold);
+}
+.siteHead .right {
+  gap: 23px;
+}
+.siteHead .launch {
+  border-radius: 9px;
+}
+.siteFoot a {
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+}
+.siteFoot a:hover {
+  color: var(--gold);
+}
+.page .box {
+  border-color: #2b2e35;
+}
+.page details > summary {
+  line-height: 1.5;
+}
+.page h1 {
+  letter-spacing: -0.052em;
+  line-height: 1.15;
+}
+.page h1 + p {
+  max-width: 70ch;
+}
+.page .btn {
+  line-height: 1.32;
+  padding-block: 10px;
+  white-space: normal;
+  text-align: center;
+}
+.page .btn:disabled {
+  transform: none;
+  filter: none;
+}
+.page .btn:disabled:hover:not(.secondary) {
+  background: var(--gold);
+}
+.page .btn svg {
+  flex: none;
+}
+.page .badge {
+  line-height: 1.4;
+}
+.page .stack,
+.page .box {
+  min-width: 0;
+}
+.page input[type="checkbox"],
+.page input[type="radio"] {
+  accent-color: var(--gold);
+}
+.page a.link:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.page :is(input:not([type="range"]), select, textarea):focus-visible {
+  outline-width: 2px;
+  outline-offset: 2px;
+}
+.page .box:focus-within {
+  border-color: #464849;
+}
+.page details[open] > summary {
+  color: var(--white);
+}
+@media (max-width: 1040px) {
+  .siteHead .bar {
+    height: 66px;
+    gap: 12px;
+  }
+  .siteHead .right {
+    margin-left: auto;
+  }
+  .navToggle {
+    order: 3;
+  }
+  .siteHead nav.open {
+    grid-template-columns: 1fr 1fr;
+    align-items: stretch;
+    gap: 6px 10px;
+    max-height: calc(100dvh - 66px);
+    overflow: auto;
+    padding: 16px 4%;
+    box-shadow: 0 20px 40px #0008;
+    background: #111316;
+  }
+  .siteHead nav > a {
+    font-size: 16px;
+    padding: 12px;
+  }
+  .toolGroup {
+    grid-column: 1/-1;
+    border-top: 1px solid var(--edge);
+    padding-top: 8px;
+  }
+  .toolToggle {
+    display: none;
+  }
+  .toolLinks {
+    position: static;
+    display: grid;
+    padding: 0;
+    border: 0;
+    box-shadow: none;
+    background: none;
+    grid-template-columns: 1fr 1fr;
+    gap: 5px;
+  }
+  .toolLinks a {
+    padding: 12px;
+    gap: 8px;
+  }
+  .siteHead nav a:hover,
+  .siteHead nav [aria-current="page"] {
+    background: #ffffff08;
+    border-radius: 8px;
+  }
+  .siteHead .icon {
+    height: 40px;
+    width: 40px;
+  }
+  .siteHead .ghost {
+    min-height: 44px;
+    padding: 0 5px;
+  }
+}
+@media (max-width: 640px) {
+  .siteFoot .row {
+    display: grid;
+    grid-template-columns: 1fr 1fr 1fr;
+    gap: 18px 8px;
+    font-size: 13px;
+  }
+  .page h1 {
+    font-size: clamp(28px, 7.45vw, 36px);
+  }
+  .page input:not([type="checkbox"], [type="radio"], [type="range"]),
+  .page select {
+    font-size: max(16px, 1em);
+  }
+  .page {
+    padding-bottom: 52px;
+  }
+  .page .btn {
+    min-height: 46px;
+  }
+  .siteHead .bar {
+    gap: 12px;
+  }
+  .siteHead .bar img {
+    width: 115px;
+    height: auto;
+  }
+  .toolLinks a {
+    font-size: 13px;
+    padding: 11px 7px;
+  }
+}
+@media (max-width: 365px) {
+  .toolLinks a {
+    padding: 10px 4px;
+  }
+  .toolLinks svg {
+    width: 14px;
+  }
+  .siteHead .ghost {
+    font-size: 13px;
+  }
+}

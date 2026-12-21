@@ -2,6 +2,7 @@
 import { useEffect, useState, useRef } from "react";
 import { formatUnits, toHex } from "viem";
 import { Purchase } from "./buy";
+import "@/app/trade/exchange.css";
 import {
   purchaseIntent,
   checkIndication,
@@ -95,6 +96,10 @@ export function Funding({
     [clock, D] = useState(0);
   const barrier = useRef(false);
   const feedback = useRef<HTMLParagraphElement>(null);
+  const reviewPanel = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (review) reviewPanel.current?.scrollIntoView({ block: "start" });
+  }, [review]);
   useEffect(() => {
     if (note) feedback.current?.scrollIntoView({ block: "nearest" });
   }, [note]);
@@ -117,6 +122,9 @@ export function Funding({
         S(undefined);
         U(undefined);
         T(false);
+        Y(false);
+        K("");
+        X("");
         Q(!!localStorage.getItem(pilotKey));
         N("Funding activity changed in another tab. Reopen the record.");
       }
@@ -426,6 +434,20 @@ export function Funding({
   } catch {
     /* Invalid decimals are rejected in preview. */
   }
+  let issue = "";
+  try {
+    const principal = amount ? zat(amount) : 0n;
+    const fee = cap ? zat(cap) : 0n;
+    const minimum = floor ? parse(floor) : 0n;
+    if (principal + fee > 5000000n)
+      issue = "Maximum is 0.05 ZEC including the fee budget.";
+    else if (floor && plan?.spend && minimum < raw(plan.spend))
+      issue =
+        "Minimum USDT must cover the fixed spend of " + usdt(plan.spend) + ".";
+  } catch {
+    issue =
+      "Enter positive amounts with up to 8 decimals for ZEC and 18 for USDT.";
+  }
   const keyField = (
     <label className="field">
       Local recovery password · at least 12 characters
@@ -438,37 +460,42 @@ export function Funding({
         disabled={busy}
       />
       <small>
-        Use a new password. Never enter your wallet password or recovery phrase.
-        This password stays on this device.
+        A separate password encrypts this order on your device. Wallet
+        credentials are never required here.
       </small>
     </label>
   );
   return (
     <>
-      <div className="banner">Mainnet · Real funds</div>
       <main className="page wrap narrow stack fundZec">
         {back && !locked && (
           <button className="link" disabled={busy} onClick={back}>
             ← Edit trade
           </button>
         )}
-        <h1>
-          {plan && !locked
-            ? "Buy " + plan.symbol + " with ZEC"
-            : "Fund BNB Chain with ZEC"}
-        </h1>
-        <p>
-          Send native ZEC from Noir and receive USDT in your BNB Smart Chain
-          wallet.{" "}
-          {plan && !locked
-            ? "Then review your token purchase separately. Keep BNB for gas. Funding cannot be reversed if the trade is skipped."
-            : "You don’t need BNB to receive USDT."}
-        </p>
-        {!plan && !locked && (
-          <a className="link" href="/trade">
-            Buy a BEP-20 token with price protection →
-          </a>
-        )}
+        <div className="fundIntro">
+          <div className="flex spread">
+            <span className="badge">
+              <i />
+              Mainnet · Real funds
+            </span>
+            <small>Zcash → BNB Smart Chain</small>
+          </div>
+          <h1>
+            {locked
+              ? "Your funding request"
+              : plan
+                ? "Buy " + plan.symbol + " with ZEC"
+                : "Fund BNB Chain with ZEC"}
+          </h1>
+          <p>
+            {locked
+              ? "Track your transfer and retrieve receipts on this device."
+              : plan
+                ? "Convert ZEC to USDT with 1Click. Your purchase requires separate approval and BNB for gas. If the price moves below your minimum, the USDT stays in your wallet."
+                : "Convert native ZEC into USDT with 1Click. Receiving USDT requires no BNB."}
+          </p>
+        </div>
         {plan && !locked && live && !buys && (
           <p role="alert">Mainnet purchases are paused.</p>
         )}
@@ -494,11 +521,13 @@ export function Funding({
                   ? "BSC delivery verified"
                   : "Check your funding request"}
               </h2>
-              <strong>Do not send ZEC again.</strong>
-              <p>
-                Check Noir history if the wallet closed, timed out or rejected
-                the request. A transaction ID alone cannot prove delivery.
-              </p>
+              {!result?.verified && (
+                <p>
+                  Single-use deposit · Sending ZEC again can duplicate the
+                  payment. The provider report and BSC transfer confirm
+                  delivery.
+                </p>
+              )}
               <p>
                 {zec(saved.auth.terms.amount)} → at least{" "}
                 {usdt(saved.ticket.minimum)}
@@ -631,11 +660,7 @@ export function Funding({
                   />
                 )}
               {saved.auth.terms.buy && !result?.verified && (
-                <p>
-                  Verify delivery above before reviewing the purchase. If the
-                  market fails your minimum, keep the USDT. No automatic
-                  purchases.
-                </p>
+                <p>Purchase review unlocks after USDT delivery is verified.</p>
               )}
               <details>
                 <summary>Close this record</summary>
@@ -698,20 +723,6 @@ export function Funding({
               <Wallets w={w} />
               <SourceChoice w={w} disabled={busy || !!review} />
               <SessionChoice w={w} disabled={busy || !!review || !live} />
-              <p className="note">
-                Use{" "}
-                <a
-                  className="link"
-                  href="https://zknoir.com/"
-                  target="_blank"
-                  rel="noreferrer"
-                >
-                  NoirWallet
-                </a>{" "}
-                on Zcash mainnet and your own BSC account on chain 56. No
-                automatic network switch or unshielding. Stop if your wallet
-                flags this site or a request as unsafe.
-              </p>
             </section>
             <section className="box stack">
               <h2>2. Set your terms</h2>
@@ -740,26 +751,40 @@ export function Funding({
                 </>
               )}
               <p>
-                Maximum 0.05 ZEC including the fee budget. Your wallet sets the
-                final network fee. Review it before signing.
+                Maximum 0.05 ZEC including the fee budget. NoirWallet sets the
+                final network fee.
               </p>
-              {(
-                [
-                  ["ZEC to convert", amount, A],
-                  ["Maximum network fee · ZEC", cap, C],
-                  ["Minimum USDT to receive", floor, F],
-                ] as const
-              ).map(([name, value, set]) => (
-                <label key={name} className="field">
-                  {name}
-                  <input
-                    inputMode="decimal"
-                    disabled={busy || !!review}
-                    value={value}
-                    onChange={(e) => set(e.target.value)}
-                  />
-                </label>
-              ))}
+              <div className="fundInputs">
+                {(
+                  [
+                    ["ZEC to convert", amount, A],
+                    ["Maximum network fee · ZEC", cap, C],
+                    ["Minimum USDT to receive", floor, F],
+                  ] as const
+                ).map(([name, value, set]) => (
+                  <label key={name} className="field">
+                    {name}
+                    <input
+                      inputMode="decimal"
+                      placeholder="0.00"
+                      autoComplete="off"
+                      maxLength={115}
+                      disabled={busy || !!review}
+                      value={value}
+                      onChange={(e) => {
+                        set(e.target.value);
+                        Y(false);
+                        N("");
+                      }}
+                    />
+                  </label>
+                ))}
+              </div>
+              {issue && (
+                <p className="warn" role="alert">
+                  {issue}
+                </p>
+              )}
               {overZec && (
                 <p className="warn" role="alert">
                   Insufficient {source} ZEC. Leave room for the network fee.
@@ -779,11 +804,9 @@ export function Funding({
                 </code>
               )}
               <p>
-                1Click processes a public, irreversible conversion with 0.5%
-                quote slippage. Network fees, delays, screening, loss and
-                refunds are possible. ZECNB and 1Click receive both wallet
-                addresses. Transactions may be linked. No guaranteed execution,
-                price or refund time.
+                1Click · 0.5% slippage · Irreversible conversion. ZECNB and
+                1Click receive both addresses. Deposits and payouts are public
+                and can be linked. Execution and refund times vary.
               </p>
               <details>
                 <summary>Mainnet terms and eligibility</summary>
@@ -833,8 +856,8 @@ export function Funding({
               {!review && (
                 <>
                   <p className="note">
-                    Sign a message in the BSC wallet to verify ownership for
-                    quote access. This cannot transfer tokens.
+                    Your BSC signature verifies wallet ownership. It cannot
+                    transfer tokens.
                   </p>
                   <button
                     disabled={
@@ -846,6 +869,7 @@ export function Funding({
                       !consent ||
                       !amount ||
                       !floor ||
+                      !!issue ||
                       overZec ||
                       !!overGas ||
                       !cap ||
@@ -860,14 +884,16 @@ export function Funding({
               )}
             </section>
             {review && p && (
-              <section className="box stack">
+              <section ref={reviewPanel} className="box stack reviewPanel">
                 <h2>
                   {firm
                     ? "4. Review real ZEC payment"
                     : "3. Review signed estimate"}
                 </h2>
-                <p>Expected net · {usdt(p.estimate)}</p>
-                <strong>Provider minimum · {usdt(p.minimum)}</strong>
+                <div className="summary stack">
+                  <p>Expected net · {usdt(p.estimate)}</p>
+                  <strong>Provider minimum · {usdt(p.minimum)}</strong>
+                </div>
                 {plan && p.market && (
                   <>
                     <p>
@@ -907,7 +933,7 @@ export function Funding({
                   {p.refundFee ?? "unreported"}. Provider fees are reflected in
                   output.
                 </small>
-                <p>
+                <p className={expired ? "warn" : "reviewTimer"}>
                   {expired
                     ? "Review expired. Request fresh terms."
                     : `Review within ${Math.max(0, Math.ceil((p.expires - clock) / 1000))} seconds`}{" "}
@@ -935,9 +961,8 @@ export function Funding({
                       {zec(raw(firm.auth.terms.amount) + raw(firm.fee))}
                     </strong>
                     <p>
-                      Check the exact address, amount, {source} funding source
-                      and fee inside Noir. Reject any change. Do not pay
-                      manually or after the deadline.
+                      One payment from {source} ZEC through NoirWallet. The
+                      address, amount and fee must match this review.
                     </p>
                     <label className="fundChoice">
                       <input
@@ -1012,9 +1037,16 @@ export function Funding({
         )}
         {locked === false && feedbackText}
         {busy && <p role="status">Checking your request…</p>}
-        <a className="link" href="/privacy">
-          Privacy and risks
-        </a>
+        <div className="flex spread">
+          <a className="link" href="/privacy">
+            Privacy &amp; terms
+          </a>
+          {!plan && !locked && (
+            <a className="link" href="/trade">
+              Trade tokens →
+            </a>
+          )}
+        </div>
       </main>
     </>
   );

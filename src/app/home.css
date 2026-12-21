@@ -1,0 +1,457 @@
+.home {
+  overflow: clip;
+}
+.introStage {
+  position: relative;
+  isolation: isolate;
+  background: radial-gradient(
+    ellipse 41% 80% at 76% 49%,
+    #7c4a1326,
+    transparent
+  );
+}
+.introStage .waves {
+  bottom: 0;
+  height: 64%;
+  opacity: 0.56;
+  mask-image:
+    linear-gradient(90deg, #0003, #0001 17%, #0008 43%, #000 80%),
+    linear-gradient(0deg, #000 78%, transparent);
+  mask-composite: intersect;
+}
+.front {
+  display: grid;
+  align-items: center;
+  grid-template-columns: 1fr 1fr;
+  gap: 2%;
+  padding-block: clamp(64px, 5.65vw, 94px);
+}
+.headline {
+  position: relative;
+  z-index: 2;
+}
+.headline .chain {
+  gap: 10px;
+  font-size: 14px;
+}
+.headline .chain svg {
+  width: 22px;
+  height: 22px;
+}
+.headline h1 {
+  font-size: clamp(60px, 6.25vw, 94px);
+  letter-spacing: -0.064em;
+  line-height: 1.02;
+  margin: 27px 0 22px;
+  font-weight: 780;
+}
+.headline p {
+  font-size: clamp(17px, 1.33vw, 20px);
+  max-width: 27em;
+  line-height: 1.58;
+  color: #c2c4cb;
+  text-wrap: pretty;
+}
+.headline .actions {
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-top: 32px;
+}
+.headline .actions .btn {
+  padding: 0 24px;
+  min-height: 54px;
+  gap: 12px;
+}
+.headline .actions .secondary {
+  background: #15161a;
+}
+.headline .actions .secondary:hover {
+  background: #22252a;
+}
+.medals {
+  position: relative;
+  display: grid;
+  place-items: center;
+  isolation: isolate;
+  min-width: 0;
+  aspect-ratio: 1.38;
+}
+.medals:before {
+  position: absolute;
+  inset: 2% -14%;
+  background: radial-gradient(ellipse, #d8901c30, transparent 68%);
+  filter: blur(20px);
+  content: "";
+}
+.medals img {
+  position: absolute;
+  width: 98%;
+  height: auto;
+  filter: drop-shadow(3px 21px 22px #0007);
+  animation: drift 9s ease-in-out infinite;
+}
+.medals .orbits {
+  width: 108%;
+  overflow: visible;
+  position: absolute;
+}
+.orbits circle {
+  filter: drop-shadow(0 0 4px #ffa60b);
+}
+@keyframes drift {
+  50% {
+    transform: translateY(-7px) rotate(0.75deg);
+  }
+}
+.results {
+  border-block: 1px solid #282b30;
+  background: #101115;
+}
+.resultsBar {
+  display: grid;
+  grid-template-columns: 0.75fr 1.12fr 1.12fr;
+  align-items: center;
+  padding-block: 28px;
+}
+.runIntro {
+  display: grid;
+  gap: 5px;
+  justify-items: start;
+}
+.runIntro span,
+.runLink b,
+.runLink,
+.duo {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.runIntro .runTitle {
+  font-weight: 750;
+  font-size: 18px;
+  letter-spacing: -0.035em;
+}
+.runTitle svg {
+  color: var(--gold);
+}
+.runIntro span + span {
+  color: var(--muted);
+  font-size: 13px;
+  gap: 4px;
+}
+.runLink {
+  border-left: 1px solid #303237;
+  padding-inline: clamp(16px, 2.85vw, 44px);
+  gap: 20px;
+}
+.runLink:last-child {
+  padding-right: 0;
+}
+.runLink small {
+  display: block;
+  font-size: 13px;
+  color: #b6bac4;
+}
+.runLink b {
+  font: 400 clamp(13px, 1.1vw, 16px) var(--mono);
+  margin-top: 5px;
+  white-space: nowrap;
+  letter-spacing: -0.033em;
+}
+.runLink b svg {
+  color: var(--gold);
+}
+.runLink > svg {
+  margin-left: auto;
+  color: var(--muted);
+}
+.runLink:hover > svg,
+.runIntro:hover span {
+  color: var(--gold);
+}
+.duo .coin {
+  width: 38px;
+  height: 38px;
+  border: 2px solid #101115;
+  border-radius: 50%;
+}
+.duo .coin + .coin {
+  margin-left: -22px;
+}
+.process,
+.learn {
+  padding-block: clamp(56px, 5vw, 85px);
+}
+.home :is(.process, .learn > div) h2 {
+  font-size: clamp(29px, 3vw, 42px);
+  letter-spacing: -0.052em;
+}
+.introLine {
+  display: flex;
+  gap: 15px;
+  justify-content: space-between;
+  align-items: baseline;
+  margin-bottom: 28px;
+}
+.introLine a,
+.process article a {
+  display: inline-flex;
+  gap: 7px;
+  align-items: center;
+  font-size: 14px;
+  font-weight: 700;
+}
+.introLine a {
+  color: #c2c4cb;
+  white-space: nowrap;
+}
+.introLine a:hover,
+.process article a:hover {
+  color: var(--gold);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.process article {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  border-radius: 16px;
+  padding: clamp(20px, 2.05vw, 32px);
+  background: linear-gradient(145deg, #16181c, #101115);
+}
+.process article h3 {
+  margin: 22px 0 10px;
+  font-size: clamp(19px, 1.65vw, 24px);
+}
+.process article span {
+  color: var(--gold);
+  font: 500 13px var(--mono);
+}
+.process article p {
+  margin-bottom: 24px;
+  line-height: 1.65;
+}
+.process article a {
+  margin-top: auto;
+}
+.process article svg {
+  width: 22px;
+  height: 22px;
+}
+.process article a svg {
+  width: 16px;
+}
+.learn {
+  display: grid;
+  grid-template-columns: 1fr min(44%, 488px);
+  align-items: center;
+  gap: 10%;
+  border-top: 1px solid var(--edge);
+}
+.learn > div > p {
+  margin: 16px 0 26px;
+  line-height: 1.6;
+  font-size: 17px;
+}
+.learn summary {
+  font-size: 16px;
+}
+@media (max-width: 1120px) {
+  .headline .actions .btn {
+    font-size: 15px;
+    padding-inline: 18px;
+    gap: 9px;
+  }
+  .runLink {
+    padding-inline: 20px;
+    gap: 12px;
+  }
+  .runLink b {
+    gap: 7px;
+  }
+  .duo .coin {
+    width: 34px;
+    height: 34px;
+  }
+  .learn {
+    gap: 6%;
+  }
+}
+@media (max-width: 960px) {
+  .front {
+    grid-template-columns: 53% 1fr;
+    padding-block: 54px;
+  }
+  .medals img {
+    width: 106%;
+  }
+  .runLink {
+    padding-inline: 16px;
+  }
+  .runLink > svg {
+    display: none;
+  }
+  .resultsBar {
+    grid-template-columns: 0.78fr 1fr 1fr;
+  }
+  .headline .actions .btn {
+    padding-inline: 14px;
+    font-size: 14px;
+    min-height: 50px;
+  }
+  .headline p {
+    font-size: 16px;
+  }
+  .learn {
+    grid-template-columns: 1fr 48%;
+    gap: 4%;
+  }
+  .runIntro .runTitle {
+    font-size: 16px;
+    gap: 7px;
+  }
+}
+@media (max-width: 780px) {
+  .front {
+    grid-template-columns: 1fr;
+    text-align: center;
+    padding: 40px 0 15px;
+    gap: 12px;
+  }
+  .headline .chain,
+  .headline .actions {
+    justify-content: center;
+  }
+  .headline h1 {
+    font-size: clamp(50px, 11.5vw, 72px);
+    margin: 22px auto 18px;
+  }
+  .headline p {
+    max-width: 400px;
+    margin: auto;
+    font-size: 16px;
+  }
+  .headline .actions {
+    margin-top: 24px;
+    gap: 10px;
+  }
+  .medals {
+    width: min(94%, 430px);
+    margin: 12px auto 6px;
+    aspect-ratio: 1.27;
+  }
+  .medals img {
+    width: 98%;
+  }
+  .introStage .waves {
+    top: auto;
+    bottom: 0;
+    height: 39%;
+    opacity: 0.65;
+    mask-image: linear-gradient(
+      0deg,
+      transparent,
+      #000 27%,
+      #000 72%,
+      transparent
+    );
+    background-size: cover;
+  }
+  .resultsBar {
+    grid-template-columns: 1fr;
+    gap: 16px;
+    padding: 20px 0 24px;
+    max-width: 520px;
+  }
+  .runIntro {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding-bottom: 15px;
+    border-bottom: 1px solid var(--edge);
+  }
+  .runLink {
+    border: 0;
+    padding: 0;
+    gap: 15px;
+  }
+  .runLink b {
+    margin-top: 3px;
+    font-size: 14px;
+  }
+  .runLink > svg {
+    display: block;
+  }
+  .home .process,
+  .home .learn {
+    max-width: 540px;
+    padding-block: 40px;
+  }
+  .introLine {
+    margin-bottom: 22px;
+    flex-wrap: wrap;
+  }
+  .process article h3 {
+    margin: 15px 0 8px;
+  }
+  .process article p {
+    margin-bottom: 14px;
+  }
+  .process article .row {
+    gap: 8px;
+  }
+  .home .three {
+    gap: 14px;
+  }
+  .learn {
+    grid-template-columns: 1fr;
+    gap: 26px;
+  }
+  .learn .preview {
+    grid-row: 2;
+  }
+  .learn summary {
+    font-size: 15px;
+  }
+}
+@media (max-width: 425px) {
+  .front {
+    padding-top: 32px;
+  }
+  .headline .chain {
+    font-size: 13px;
+  }
+  .headline .actions .btn {
+    padding-inline: 13px;
+    gap: 6px;
+    font-size: 14px;
+  }
+  .headline .actions svg {
+    width: 17px;
+  }
+  .headline h1 {
+    font-size: 13.6vw;
+  }
+  .headline p {
+    font-size: 15px;
+    max-width: 348px;
+  }
+  .runLink b {
+    font-size: 13px;
+  }
+}
+@media (max-width: 355px) {
+  .headline .actions .btn {
+    font-size: 13px;
+    padding-inline: 11px;
+  }
+  .headline .actions svg {
+    display: none;
+  }
+  .runLink {
+    gap: 8px;
+  }
+  .runLink > svg {
+    display: none;
+  }
+}

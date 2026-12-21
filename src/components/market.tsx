@@ -122,6 +122,7 @@ export function Chart({ item }: { item: Item }) {
           {["minute", "hour", "day"].map((k, i) => (
             <button
               key={k}
+              aria-pressed={period === k}
               onClick={() => P(k)}
               className={"interval " + (period === k ? "active" : "")}
             >
@@ -132,11 +133,13 @@ export function Chart({ item }: { item: Item }) {
       </div>
       <div className="split">
         <strong className="price">{usd(latest?.close)}</strong>
-        <small>
-          {data?.kind === "samples"
-            ? "USD samples · No volume"
-            : "Volume · USD"}
-        </small>
+        {data && (
+          <small>
+            {data.kind === "samples"
+              ? "USD samples · No volume"
+              : "Volume · USD"}
+          </small>
+        )}
       </div>
       {isError && (
         <button
@@ -147,38 +150,40 @@ export function Chart({ item }: { item: Item }) {
           Retry chart
         </button>
       )}
-      <div className="plot" ref={el}>
+      <div className="plot" ref={el} aria-busy={isFetching}>
         {!data && (
           <p className="loader">
             {isPending ? "Loading history…" : "History unavailable"}
           </p>
         )}
       </div>
-      <small>
-        {data && latest
-          ? data.source +
-            " · " +
-            new Date(latest.time * 1000).toUTCString() +
-            " · " +
-            data.gaps +
-            " gaps" +
-            (isError || stale ? " · stale" : "")
-          : ""}{" "}
-        · Indicative only{" "}
-        {data?.kind === "samples" ? (
-          <span>
-            · Contract price samples at available timestamps. Pool candles
-            unavailable.
-          </span>
-        ) : (
-          data && (
-            <code>
-              {" "}
-              · {data.side} · {data.pool}
-            </code>
-          )
-        )}
-      </small>
+      {data && latest && (
+        <small>
+          {data && latest
+            ? data.source +
+              " · " +
+              new Date(latest.time * 1000).toUTCString() +
+              " · " +
+              data.gaps +
+              " gaps" +
+              (isError || stale ? " · stale" : "")
+            : ""}{" "}
+          · Indicative only{" "}
+          {data?.kind === "samples" ? (
+            <span>
+              · Contract price samples at available timestamps. Pool candles
+              unavailable.
+            </span>
+          ) : (
+            data && (
+              <code>
+                {" "}
+                · {data.side} · {data.pool}
+              </code>
+            )
+          )}
+        </small>
+      )}
       <small>
         Charts by{" "}
         <a

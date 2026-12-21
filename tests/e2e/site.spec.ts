@@ -17,6 +17,7 @@ test("hero controls, keyboard, contrast and reduced motion", async ({
   ).toBe("none");
   await p.reload();
   await p.evaluate(() => document.fonts.ready.then(() => true));
+  await p.evaluate(() => window.scrollTo(0, 0));
   if (info.project.name !== "webkit")
     await p.screenshot({
       path: "docs/evidence/" + info.project.name + "-home.png",

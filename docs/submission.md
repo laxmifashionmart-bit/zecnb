@@ -1,55 +1,57 @@
-# Bringing ZEC to BNB Chain
+# ZECNB — Bringing ZEC to BNB Chain
 
-ZECNB lets Zcash holders fund their own BNB Smart Chain wallet with native ZEC from Noir. The new [mainnet funding page](https://zecnb.vercel.app/fund) uses 1Click to deliver USDT on chain 56, checks a user-defined minimum and verifies finalized token transfers. This brings ZEC holders into BSC payments and markets while keeping the spending decision in their hands.
+**Shielded Labs × NoirWallet** · [Live app](https://zecnb.vercel.app) · [Mainnet proof](https://zecnb.vercel.app/proof) · [Source and setup](https://github.com/laxmifashionmart-bit/zecnb) · [Wallet-free demo](https://zecnb.vercel.app/demo)
 
-Run `pnpm exec tsx scripts/zec-quote.ts` for a live signed quote without a wallet. Follow the [reproduction and verification guide](mainnet.md). A funded test and consented transaction hashes are still pending. The [protected buy flow](zec-buys.md) extends verified funding to eligible PancakeSwap markets.
+## Short description
 
-# Phase 2 judge walkthrough
+ZECNB gives Zcash holders two ways to use BNB Chain. They can spend native ZEC on a BEP-20 token with a minimum output, or borrow USDT against native ZEC in a custodial pilot. Our team completed both flows on mainnet.
 
-Open /trade with no wallet. Paste the DOGE contract from the [probe table](phase-2.md). Read the full checksum and eight-decimal precision. Import, enter 25 USDT and compare the available paths. Market results change. Raise the floor above the estimate to see the refusal before funding. Choose USDT to show the no-swap branch.
+## Why we built it
 
-For the decisive test, run `pnpm build` then `pnpm test:browser-fork`. The harness uses a loopback fork and disposable accounts. Follow the two IRIS deployments, empty indexers, production import, exact approvals and router calls, saved evidence, reload and sales. All local balances are synthetic. No native ZEC moved. The last price move demonstrates on-chain protection after a quote.
+A ZEC holder who wants a BNB Chain asset faces a timing problem. The price can move between sending ZEC and receiving the funds for a swap. A holder who only needs temporary spending power faces a different decision. Selling ZEC means giving up exposure to it.
 
-For an offline demo, open /demo#markets, try Unlisted token, Funding only, Price drop, Unavailable market and Sell holding. Export a simulated receipt and load it on /verify. The classic scenarios and the original walkthrough remain available below.
+### Spend ZEC with a price limit
 
-# Draft submission · ZECNB
+[Trade](https://zecnb.vercel.app/trade) lets a user discover or import a BEP-20 contract and choose the minimum number of tokens they will accept. NoirWallet sends native ZEC. 1Click delivers USDT on BNB Smart Chain (BSC). ZECNB checks the delivery, refreshes eligible PancakeSwap routes and enforces the minimum on the swap. If the price falls short, the user keeps the delivered USDT. The original conversion remains settled.
 
-**Fund with ZEC. Trade on BNB Chain.**
+In our mainnet test, **0.01 ZEC delivered 6.764646221631943246 USDT**. We approved exactly 6.70 USDT and received **4.609373555159131046 CAKE** against a 4.60 CAKE minimum. The balance above the spending budget stayed in the wallet.
 
-Zcash holders face a timing problem. A BNB Chain purchase can become unacceptable while ZEC funding settles. ZECNB records the minimum token output the user wants and checks again after USDT arrives. If the market falls short, the wallet keeps the delivered USDT. The terminal shows a public BSC route, an isolated replay of both outcomes, and a locally tested router minimum. Eligible users can fund their own wallets on /fund. A funded run is still needed for settlement evidence.
+### Borrow without selling ZEC
 
-## X draft
+[Borrow](https://zecnb.vercel.app/custody) adds a separate lending flow. Lenders [supply USDT](https://zecnb.vercel.app/custody?mode=supply) to a BSC contract. An invited borrower reserves available liquidity and sends native ZEC to the custodian. The custodian checks the deposit and authorizes a contract payout. Repayment credits lenders and the custodian, who then returns the ZEC.
 
-We’re building ZECNB for Zcash holders trading on BNB Chain. Set a minimum before funding. If the fresh quote falls short, skip the purchase and keep the USDT. Try both outcomes in a wallet-free simulation. [link]
+Our team used **NoirWallet alone** for both sides of this pilot, with separate Zcash and BSC permissions. A 2 USDT pool paid **0.25 USDT** against **0.00109101 ZEC**. The borrower repaid, the custodian returned the original collateral less the Zcash fee, and the lender withdrew. The contract recorded the position as closed.
 
-## 90-second walkthrough
+### Who benefits
 
-| Time | Shot and caption |
-|---|---|
-| 0–10 | Show the interactive landing page and simulation. What happens when the market moves while ZEC is on the way? Set 67 USDT for at least 47 CAKE. |
-| 10–27 | Review the separate network fee, deposit and funding decision. Show the simulation banner and clock. No wallet is sending ZEC. |
-| 27–43 | Show the matching USDT credit check and fresh 47.113 estimate. Explain why the exact allowance requires another quote. |
-| 43–56 | Review the 47 CAKE minimum, simulated purchase and receipt. |
-| 56–72 | Select Market drops. Show 46.99 CAKE against 47.00 and 67 USDT remaining, with zero purchase requests. |
-| 72–90 | Export the simulation, recheck its arithmetic and invite viewers to /demo. Distinguish replay from live proof. |
+ZEC holders can reach eligible BNB Chain markets or access short-term stablecoin liquidity. BNB Chain gains a funding route into its existing USDT and PancakeSwap markets. Lenders can supply the payout asset directly on BSC. Over time, the same token import, price checks and receipts can support additional markets without manual token listings.
 
-The local captioned cut uses browser captures with waits condensed. Before a contest submission, replace the appropriate shots with consented evidence from a dedicated wallet, explicitly labeling every edit that skips settlement time. Never show private wallet screens.
+The mainnet acceptance runs used team funds. The lending pilot caps supply at 2 USDT and requires an invitation. The lender and custodian were the same operator. The operator holds transparent ZEC and manually confirms releases and returns. A default can lock lender capital, and the contract cannot enforce a native Zcash payout. Wider use would require independent review, stronger custody and a tested default process.
 
-## Track evidence
+Both recorded flows used transparent transfers. Addresses and transaction IDs can link the two chains. The results establish native ZEC utility and BNB Chain settlement. They do not establish end-to-end privacy.
 
-[HackQuest](https://www.hackquest.io/hackathons/BNB-Privacy-Hackathon) and [BNB Chain](https://www.bnbchain.org/en/blog/introducing-the-bnb-chain-privacy-hackathon-with-65-000-in-base-prizes) checked 18 December 2026. Submission closes 15 January 2027 at 23:59 UTC, 16 January at 05:29 IST. Recheck before release. Aim for 12 January RC and 14 January package.
+## Evidence checklist
 
-| Criterion | Evidence | Missing |
-|---|---|---|
-| Functionality | Replay, real pool reads and isolated fork trade | Verifiable ZEC funding through final delivery |
-| Practical ZEC adoption | Native asset resolution, Noir connection code and minimum-first workflow | Actual supported wallet transfer |
-| BNB Chain value | Exact-input purchase with a strict floor, retained USDT after refusal | Dedicated public evidence |
-| UX and adoption potential | Mobile and desktop checks, reproducible instructions, receipt verifier | Consented usability study |
+1. In [Proof](https://zecnb.vercel.app/proof), enter an approved transaction ID or open a JSON file containing IDs. Your browser compares the IDs to the [recorded digests](../src/app/proof/records.ts). A match identifies the step. It cannot establish chain finality or the validity of the rest of a file. The registry covers four trade transactions and fifteen loan transactions. Four preparatory funding transactions are outside the loan registry.
+2. Follow the explorer link to [BscScan](https://bscscan.com) or [Blockchair Zcash](https://blockchair.com/zcash). Compare the transaction with the table below. The transaction IDs and account journals are excluded from this public document.
+3. For a separate BSC trade check, open [Verify](https://zecnb.vercel.app/verify), load the supported BSC purchase receipt and request chain verification. Historical RPC access is required.
 
-### Study plan
+| Check | What the reviewer can establish |
+| --- | --- |
+| ZEC conversion | Compare the 0.01 ZEC deposit output, signed 1Click order and success status with the BSC USDT delivery. The provider links the legs. A BSC transfer by itself cannot prove the ZEC source. |
+| BSC purchase | Inspect the exact 6.70 USDT allowance, USDT debit, V3 route through WBNB, 4.60 CAKE minimum and actual CAKE credit. The approval and swap together used 0.00001484375 BNB. |
+| Pool and reservation | Match the deployed runtime to the custody contract artifact. Inspect the exact 2 USDT approval and supply, membership event and 0.25 USDT reservation. |
+| Native collateral | Match the deposit ID, 0.00109101 ZEC output and recipient to the reported loan. Confirm a 0.25 USDT transfer from the pool to the borrower. |
+| Repayment | Check the exact approval and debit of 0.250575342465753424 USDT. The contract charged seven days of simple interest even though the borrower repaid early. |
+| ZEC return | Verify that the return transaction spent the original collateral output. The recorded return address received 0.00107101 ZEC. The return fee was 0.00002 ZEC. The original deposit had its own 0.00002 ZEC fee. |
+| Closure | Match the return ID to the closed position. The lender withdrew 2.000383561643835616 USDT and the custodian collected 0.000191780821917808 USDT. Pool cash, outstanding loans, reserves, unclaimed fees and both USDT allowances were zero at settlement. |
 
-Recruit three ZEC holders with consent, using only simulation. Include a new BSC user, a regular DEX user and someone who normally transacts from a shielded balance. Give each the same budget and floor. Have them identify the minimum, explain what becomes public, run Market drops, state what they own afterward and locate the receipt. Measure correct answers, time, assistance and mistaken refund or privacy expectations. Do not collect addresses. Report anonymized observations only with consent. No participants or results yet.
+The loan paid 0.000383561643835616 USDT in gross lender interest. The lender and custodian received a combined 2.000575342465753424 USDT, including principal. Deployment through withdrawal used 0.0001308461 BNB, excluding preparatory funding. These are small-scale accounting results before network costs.
 
-### Required links
+## Reproduce without funds
 
-GitHub codebase, public app, X introduction and published video pitch are all pending owner approval. Local evidence is in [evidence](evidence). No submission was made.
+1. Select **Market drops** in the [simulation](https://zecnb.vercel.app/demo). Check that 46.99 CAKE falls below the 47 CAKE minimum and all 67 simulated USDT remain. Export the receipt and check it in [Verify](https://zecnb.vercel.app/verify).
+2. Follow the [repository quick start](../README.md#run-locally). Run `pnpm test:any-fork` for token import and price protection, then `pnpm test:custody` for two borrowers sharing a limited pool. These tests use temporary local balances.
+3. The [custody test guide](custody.md#reproduce-isolated-checks) includes a browser test with a local Zcash regtest node. The browser uses a wallet fixture. On-chain evidence above concerns the separate team mainnet runs.
+
+[Integration guide](../README.md#integration-guide) · [Funding flow](mainnet.md) · [Protected purchases](zec-buys.md) · [Custody contract](../contracts/CustodyPool.sol)

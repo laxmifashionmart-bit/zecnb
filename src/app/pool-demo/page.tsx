@@ -135,7 +135,7 @@ export default function Demo() {
       <div>
         <h1>Deposit ZEC. Borrow USDT.</h1>
         <p>
-          Try both sides of a BNB Chain loan. This browser runs the pool
+          Explore a separate loan model. This browser runs the pool
           contract with test USDT, simulated Zcash deposits and a fixed price of
           600 USDT per ZEC.
         </p>
@@ -280,7 +280,7 @@ export default function Demo() {
           </a>
         )}
         <a className="link" href="/stake">
-          Staking calculator
+          Supply calculator
         </a>
       </div>
     </main>

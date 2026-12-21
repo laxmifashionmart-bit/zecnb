@@ -3,7 +3,8 @@ import { useState, useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { formatUnits } from "viem";
 import { z } from "zod";
-import { LockKeyhole, RefreshCw, ArrowRight, ArrowDown } from "lucide-react";
+import { LockKeyhole, RefreshCw, ArrowDown } from "lucide-react";
+import "./exchange.css";
 import { Estimate } from "@/components/route-estimate";
 import { Funding } from "@/components/funding";
 import { buyPlan, type Selection } from "@/domain/buy";
@@ -75,16 +76,13 @@ const ticket = z
   })
   .strict();
 const reasons = {
-  no_route:
-    "No supported route yet. Other venues and bonding curves cannot execute here.",
-  thin_liquidity:
-    "Insufficient liquidity or price impact above the limit. Try a smaller order.",
+  no_route: "No eligible PancakeSwap route.",
+  thin_liquidity: "Insufficient liquidity or price impact above the limit.",
   unsupported_behavior:
-    "Simulation failed. Transfers or sales may be restricted or taxed. Do not fund.",
-  unverified: "Implementation or behavior unverified. Do not fund.",
+    "Simulation failed. Transfers or sales may be restricted or taxed.",
+  unverified: "Unverified implementation or token behavior.",
   temporarily_unavailable: "RPC or simulation unavailable. Check again.",
-  below_minimum:
-    "Below your minimum. Purchase skipped. Keep USDT or check again.",
+  below_minimum: "Below your minimum. Purchase skipped.",
   insufficient_balance:
     "Connect a wallet with enough of the input token to simulate this trade.",
   eligible: "",
@@ -164,38 +162,53 @@ export default function Trade() {
     return <Funding w={w} selection={checkout} back={() => open(undefined)} />;
   return (
     <main className="terminal page stack">
-      <div className="flex spread">
+      <div className="flex spread tradeHeader">
         <div className="flex">
           <h1>Trade</h1>
           <span className="badge">
             <i />
-            {status.data?.zecBuys ? "Mainnet · ZEC buys" : "Read-only"}
+            {status.isPending
+              ? "Checking network"
+              : status.data?.zecBuys
+                ? "Mainnet · ZEC buys"
+                : "Read-only"}
           </span>
           <small>BNB Smart Chain · 56</small>
         </div>
         <Wallets w={w} />
       </div>
-      {status.data?.zecBuys && w.noir && m?.side === "buy" && (
-        <SourceChoice w={w} />
-      )}
       {error && (
         <section className="box stack">
           <p>{error}</p>
           <Selector pick={choose} scope={w.evm?.a} />
         </section>
       )}
+      {!m && !error && (
+        <div className="box stack tradeLoading" aria-busy="true">
+          <small>Loading market…</small>
+          <div aria-hidden="true" />
+        </div>
+      )}
       {m && (
         <>
-          <div className="tabs">
-            <button onClick={() => T(false)} className={!tab ? "active" : ""}>
+          <div className="tabs" role="group" aria-label="Trade workspace">
+            <button
+              aria-pressed={!tab}
+              onClick={() => T(false)}
+              className={!tab ? "active" : ""}
+            >
               Order
             </button>
-            <button onClick={() => T(true)} className={tab ? "active" : ""}>
+            <button
+              aria-pressed={tab}
+              onClick={() => T(true)}
+              className={tab ? "active" : ""}
+            >
               Chart & routes
             </button>
           </div>
           <div className={"workspace " + (tab ? "chartOpen" : "")}>
-            <Watch pick={choose} scope={w.evm?.a} />
+            <Watch selected={m.item.address} pick={choose} scope={w.evm?.a} />
             <Terminal
               key={m.item.address + m.side}
               w={w}
@@ -419,7 +432,7 @@ function Terminal({
       limit = only ? spend : decision(q, floor, BigInt(slip)).min;
       ensure(
         limit <= q && limit === BigInt(s.min),
-        "Below your minimum. Do not fund.",
+        "Below your minimum. Funding blocked.",
       );
       ensure(scope, "Connect BSC to check your balance and gas.");
       if (!only) {
@@ -773,7 +786,7 @@ function Terminal({
           </small>
         </section>
         <section className="box stack">
-          <h3>Contract & risk</h3>
+          <h3>Token details</h3>
           <Contract address={target} />
           {price && (
             <small>
@@ -792,9 +805,8 @@ function Terminal({
             {a?.proxy ? " · Upgradeable proxy detected" : ""}
           </p>
           <small>
-            Check the issuer. Display names can be copied. A simulation cannot
-            guarantee future sales or detect every tax, rebase or upgrade.
-            Native BNB is for gas. WBNB remains wrapped.
+            Simulations cannot guarantee future sales or detect every tax,
+            rebase or upgrade. BNB pays gas. WBNB remains wrapped.
           </small>
           <a className="link" href="/orders">
             Track a transfer or view receipts →
@@ -807,6 +819,7 @@ function Terminal({
             <button
               key={v}
               disabled={only && v === "sell"}
+              aria-pressed={v === side}
               className={v === side ? "chosen" : ""}
               onClick={() => choose(item, v)}
             >
@@ -818,6 +831,7 @@ function Terminal({
             </button>
           ))}
         </div>
+        {mainnet && w.noir && <SourceChoice w={w} />}
         {buy && !existing && (
           <div className="pay">
             {field("cap", "You pay · ZEC")}
@@ -828,7 +842,7 @@ function Terminal({
             )}
             <small>
               {mainnet
-                ? "Exact ZEC · amount plus fee budget up to 0.05 ZEC"
+                ? "0.05 ZEC maximum including fees"
                 : "Deposit ceiling · ZEC network fee extra"}
             </small>
           </div>
@@ -837,13 +851,15 @@ function Terminal({
         {buy && !existing && (
           <div className="through">
             <ArrowDown size={15} />
-            via BSC USDT
+            {only ? "1Click · BNB Chain" : "via BSC USDT"}
           </div>
         )}
         {buy && select}
         <div className="split quoteLine">
           <span>
-            {usd(price?.usd)} · {usd(price?.liquidity)} liquidity
+            {price
+              ? usd(price.usd) + " · " + usd(price.liquidity) + " liquidity"
+              : "Market price"}
           </span>
           <small>
             {price
@@ -862,12 +878,13 @@ function Terminal({
             className="link back"
             onClick={() => {
               H(!existing);
+              M("");
               V(undefined);
               R(undefined);
               A(false);
             }}
           >
-            {existing ? "Use ZEC funding" : "Use existing USDT"}
+            {existing ? "Use ZEC funding" : "Use existing USDT · preview"}
           </button>
         )}
         {wallet && scope && !w.hide && (
@@ -881,17 +898,23 @@ function Terminal({
         )}
         {field(
           "spend",
-          buy ? "Budget · USDT" : "Amount · " + from,
+          buy
+            ? only
+              ? "Minimum USDT to receive"
+              : "Budget · USDT"
+            : "Amount · " + from,
           current
             ? amount(current.net)
             : exactInput
-              ? "Optional fixed spend"
+              ? only
+                ? "Set at review"
+                : "Optional fixed spend"
               : "0.00",
         )}
-        {mainnet && (
+        {mainnet && !only && (
           <small>
-            Leave the budget blank to use the guaranteed USDT minimum. A fixed
-            budget must fit the delivery. Surplus stays in your wallet.
+            Blank uses the guaranteed USDT minimum. Surplus stays in your
+            wallet.
           </small>
         )}
         {buy &&
@@ -901,10 +924,8 @@ function Terminal({
             <details>
               <summary>Compare 1Click routes</summary>
               <p className="note">
-                Separate estimates for this ZEC amount. No wallet addresses are
-                shared. A gas quote spends the full example amount and does not
-                reserve it for a purchase. PancakeSwap needs BNB for approvals
-                and swaps.
+                Each estimate uses the entire ZEC amount. No wallet addresses
+                are shared. BNB pays for approvals and swaps.
               </p>
               <div className="stack">
                 <Estimate action="gas" amount={units(f.cap, 8)} />
@@ -956,14 +977,6 @@ function Terminal({
             </>
           )}
         </div>
-        <p role="status" className="note">
-          {reason ||
-            (wallet
-              ? "Review only. For a mainnet purchase choose Buy with ZEC."
-              : mainnet
-                ? "Continue to review funding and check the route before any payment."
-                : "Dry preview shares refund and destination with 1Click. Transparent funding only.")}
-        </p>
         {s && s.state !== "eligible" && (
           <div className="flex">
             {refresh}
@@ -1054,9 +1067,9 @@ function Terminal({
             <Contract address={target} />
             {!wallet && (
               <span>
-                ZEC → USDT · 1Click · {w.source} source. Check the live deadline
-                at review. Wallet fee and full debit unavailable without a
-                validated deposit. Shielded funding unavailable.
+                ZEC → USDT · 1Click · {mainnet ? w.source : "transparent"}{" "}
+                source. Final fees and total debit depend on the validated
+                deposit address.
               </span>
             )}
             {best && (
@@ -1095,6 +1108,14 @@ function Terminal({
             </small>
           </div>
         </details>
+        <p role="status" className="note formStatus">
+          {reason ||
+            (wallet
+              ? "Preview only · Existing balances cannot be spent here."
+              : mainnet
+                ? "Review the route and fees before sending ZEC."
+                : "Transparent preview · 1Click receives the refund and destination addresses.")}
+        </p>
         <button
           className="btn"
           disabled={
@@ -1116,7 +1137,7 @@ function Terminal({
                 ? "Review exact call"
                 : "Preview funding"}
         </button>
-        {msg && <p>{msg}</p>}
+        {msg && <p role="alert">{msg}</p>}
         {exact && (
           <section className="stack estimate">
             <h3>Review {exact.action}</h3>
@@ -1137,28 +1158,23 @@ function Terminal({
         )}
         <small>
           {mainnet
-            ? "After funding, confirm each BSC step separately. If the price falls below your minimum, keep USDT."
-            : "Nothing submitted. Return to ZEC is unavailable."}{" "}
+            ? only
+              ? "USDT arrives directly in your BSC wallet."
+              : "Each BSC step needs separate approval. Below your minimum, the USDT stays in your wallet."
+            : "No transfer requested."}{" "}
           <a className="link" href="/privacy">
-            Privacy & risks
+            Privacy &amp; terms
           </a>
         </small>
         <a className="link" href="/fund">
-          Fund USDT only or resume an order ↗
-        </a>
-        <a className="link" href="/testnet">
-          Trade with testnet funds ↗
-        </a>
-        <a className="btn secondary" href="/demo">
-          Try demo <ArrowRight size={16} />
+          Fund USDT or resume an order →
         </a>
         <details>
           <summary>Remember this draft</summary>
           <div className="stack space">
             <small>
-              Connect BSC. Choose a unique passphrase of 12+ characters. Never
-              enter wallet credentials. One draft per account. Saving replaces
-              the prior draft.
+              A separate passphrase of 12+ characters encrypts one draft per BSC
+              account. Saving replaces your previous draft.
             </small>
             <input
               type="password"
@@ -1178,6 +1194,10 @@ function Terminal({
             {notice}
           </div>
         </details>
+        <div className="flex spread auxiliaryLinks">
+          <a href="/testnet">Testnet</a>
+          <a href="/demo">Trade simulation</a>
+        </div>
       </section>
     </>
   );

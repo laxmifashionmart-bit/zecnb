@@ -94,9 +94,7 @@ function Holding({
                       args: [spender, 0n],
                     })}
                   </code>
-                  <button className="btn" disabled>
-                    Confirm revoke · signing disabled
-                  </button>
+                  <small>Revocations are managed in your wallet.</small>
                 </>
               )}
             </>
@@ -112,9 +110,7 @@ function Holding({
             Sell to USDT
           </a>
         )}
-        {address === USDT && (
-          <small>Return to ZEC unavailable · keep USDT</small>
-        )}
+        {address === USDT && <small>USDT on BNB Chain</small>}
         {address === WBNB && <small>Wrapped BNB · cannot pay gas</small>}
         {remove && <button onClick={remove}>Remove</button>}
       </div>
@@ -134,8 +130,8 @@ export default function Portfolio() {
   return (
     <main className="page wrap narrow stack">
       <h1>Portfolio</h1>
-      <a className="link" href="/borrow#positions">
-        Monitor collateral, USDT debt and lending shares →
+      <a className="link" href="/custody">
+        View your vault position →
       </a>
       <p>Wallet-scoped balances · BNB Smart Chain · Read-only</p>
       <section className="box stack">

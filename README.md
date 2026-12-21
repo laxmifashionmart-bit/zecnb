@@ -1,128 +1,129 @@
 # ZECNB
 
-Fund with ZEC. Trade on BNB Chain.
+[![Use ZEC on BNB Chain](public/share.jpg)](https://zecnb.vercel.app)
 
-## Independent ZECNB Bridge · test networks
+**Buy a BEP-20 token with native ZEC, or borrow BNB Chain USDT against it.**
 
-[Inspect the recorded run](https://zecnb.vercel.app/bridge) · [Run the full test and set up NoirWallet](docs/bridge.md) · [Local transaction log](public/bridge-regtest.json)
+[Open ZECNB](https://zecnb.vercel.app) · [Check mainnet evidence](https://zecnb.vercel.app/proof) · [Try the simulation](https://zecnb.vercel.app/demo) · [Hackathon submission](docs/submission.md)
 
-A one-use multisignature Zcash vault backs a restricted zZEC receipt for our fixed loan. The isolated Zcash regtest and Anvil flow exercises deposit, mint, borrowing, repayment, burn and a native payout through two operator roles. The browser test uses an emulated NoirWallet provider. An installed extension and public testnet settlement still need field testing. The bridge is unaudited and has no mainnet mode. The existing mainnet offer below remains separate.
+ZECNB connects Zcash and BNB Smart Chain (BSC, chain 56). It solves two different problems for ZEC holders. A buyer can set a minimum token output before committing ZEC and keep the delivered USDT if the trade no longer qualifies. A borrower can keep exposure to ZEC by placing it in transparent custody while a lender supplies USDT on BSC.
 
-## Mainnet evidence · BNB Smart Chain
+## Review in a browser
 
-**Use the [wallet-free demonstration](https://zecnb.vercel.app/pool-demo) while the domain warning is active. Do not connect or sign on a flagged site.** The [Omni tracker](https://zecnb.vercel.app/trial#bridge-status) accepts a deposit or withdrawal transaction ID. An intermediate NEAR record does not prove BSC delivery.
+No extension, funds or sign-in are needed for these checks.
 
-Two accounts in NoirWallet tested the lender side of the [fixed loan contract](https://bscscan.com/address/0xe845741908AadfC4841672C9Efaf2E50D099A037). The following transactions were independently checked on chain 56.
+| Open | What to check |
+| --- | --- |
+| [Trade](https://zecnb.vercel.app/trade) | Search for CAKE or import a BSC token by contract. Compare its identity, routes and minimum output. A quote alone moves no funds. |
+| [Price protection](https://zecnb.vercel.app/demo) | Run **Market drops**. The simulation quotes 46.99 CAKE against a 47 CAKE floor and leaves 67 USDT in the wallet. Export the receipt and load it in [Verify](https://zecnb.vercel.app/verify). |
+| [Borrow](https://zecnb.vercel.app/custody) · [Supply](https://zecnb.vercel.app/custody?mode=supply) | Inspect the native ZEC custody pilot. A fresh pool starts empty. Borrowing depends on funded liquidity and collateral. |
+| [Proof](https://zecnb.vercel.app/proof) | Enter a transaction ID or open JSON to match IDs on your device. Open a match in an explorer to inspect the transaction. Use [Verify](https://zecnb.vercel.app/verify) for simulation receipts or a separate on-chain check of supported BSC trade receipts. |
 
-| Verified lender action | BSC block | Evidence |
+## What ran on mainnet
+
+These are historical results from two team-funded tests. Market quotes and pool liquidity change.
+
+| Flow | Input | Result |
 | --- | --- | --- |
-| Deploy the loan | 140413129 | [Factory transaction](https://bscscan.com/tx/0x0a7dc4f0da8c9f7844fa8d1f7f0589bc29d272d71fd7bec2bcf7e13c50773919) |
-| Approve exactly 0.50 USDT | 140413382 | [Approval](https://bscscan.com/tx/0xe8500c253e6af6865a6e3854c5ae2e7ed21d6b907dc4e71c6436baaa32a652d0) |
-| Supply 0.50 USDT | 140413508 | [Funded offer](https://bscscan.com/tx/0x9afdb2e9df2262285e3d3eb38d86e0ebd0633bda56c707a87c9e5e2b4eadbd0d) |
+| Protected purchase | 0.01 native ZEC | 1Click delivered 6.764646221631943246 USDT. An exact 6.70 USDT approval and PancakeSwap V3 swap returned **4.609373555159131046 CAKE**, above the 4.60 minimum. |
+| Custodial loan | 2 USDT supplied, 0.00109101 native ZEC deposited | The borrower drew **0.25 USDT**, repaid 0.250575342465753424 USDT and received 0.00107101 ZEC after the 0.00002 ZEC return fee. The loan closed and the lender withdrew. |
 
-At finalized BSC block 140416234, the contract held 0.50 USDT and the lender allowance was zero. The borrower’s 0.003 ZEC was indexed on the Zcash to NEAR leg. BSC collateral delivery, loan draw, repayment and native redemption were unverified at that snapshot. The [local replay](docs/evidence/local-loan.json) uses disposable chains. The earlier [mainnet CAKE purchase](https://bscscan.com/tx/0x378c6ea35fbe1a909adb91444fd8b229e44f445d610cc6798dc8f521af811d00) is a separate trading flow.
+The loan used NoirWallet for both networks. The team controlled both loan accounts. One served as lender and custodian. The trade used NoirWallet for Zcash and a separate EVM wallet for BSC. These small tests establish functionality. They provide no evidence of audited safety, third-party deposits or sustainable net yield.
 
-## Demonstrate a ZEC-backed USDT loan
-
-For the separate [small mainnet trial](docs/small-loan.md), use two accounts in NoirWallet on [the production trial page](https://zecnb.vercel.app/trial) or localhost. One supplies 0.50 USDT. The other bridges 0.003 ZEC via Omni and pledges wrapped ZEC. The contract is unaudited and native redemption has not been tested with real funds. Choose **Check route and fees** before spending gas.
-
-Run `pnpm install --frozen-lockfile` and `pnpm dev` with Node 24. Open [the interactive demo](http://localhost:3000/pool-demo). Supply 20 test USDT, post 0.01 simulated ZEC, draw 2 USDT, advance the clock, repay, release collateral and withdraw the stake. Export the receipt to [Verify](http://localhost:3000/verify) to replay the contract locally. No wallet or funds are required.
-
-For the two-chain test, see [native Zcash regtest and the BSC fork](docs/borrow.md#reproduce-without-real-funds). The [recorded local run](docs/evidence/local-loan.json) shows the loan, repayment and collateral return on disposable chains. These hashes are local. No mainnet loan is claimed.
-
-## Noir and lending development branch
-
-[NoirWallet-only testing guide](docs/noir-testing.md) · [Wallet capability matrix](docs/noir-coverage.md) · [Borrowing integration and testing](docs/borrow.md)
-
-Choose **Connect Noir → Check Noir compatibility** for a local check before granting access. Compatible Noir builds can supply both Zcash and BSC accounts. Separate account permissions are required. The original BSC wallet selector remains available. Funding supports a shielded or transparent source. A shielded send still has a public deposit, a transparent refund address and a public payout.
-
-Optional [confidential settlement](https://docs.near-intents.org/integration/distribution-channels/1click-api/authentication) requires a separate 1Click user session. Only sign an empty intent for session authentication. The browser discards the refresh token. A short-lived access token passes through the application server for provider requests and can reveal private 1Click account data. The app never requests history or private balances. Use a dedicated receiving account. Reconnect the same account and renew the session to recover a confidential order. Never proceed through a wallet safety warning.
-
-The [independent ZECNB pool](docs/borrow.md) uses native Zcash multisig custody and lender-supplied BSC USDT. The local two-chain tests exercise deposits, shares, draw, interest, repayment and a Zcash return. Mainnet lending in that pooled market is disabled. The pool has no live deployment or audited operators. The existing public release can differ from this checkout.
-
-## Existing application
-
-Search for a BNB Chain market or paste a BEP-20 contract. Choose a ZEC deposit ceiling or fixed USDT budget and set a minimum in the asset’s own units. The terminal also quotes sales to BSC USDT with a separate USDT floor. Conversion into USDT is separate. If a fresh price fails the floor, the purchase is skipped. There is no automatic trade, guaranteed fill or automatic conversion back to ZEC.
-
-[Fund a BSC wallet with native ZEC](https://zecnb.vercel.app/fund) · [Mainnet test and evidence guide](docs/mainnet.md)
-
-Public mainnet funding routes the selected ZEC source through 1Click to BSC USDT with explicit confirmation in Noir. In [Trade](https://zecnb.vercel.app/trade), select a BEP-20 contract and choose **Review ZEC purchase** to buy with a verified funding delivery. See the [protected purchase guide](docs/zec-buys.md). Mainnet sales, independent wallet-balance trades, returns and shielding are disabled. A wallet-free simulation and isolated EVM tests are available to everyone.
-
-[Test with faucet funds on BSC Testnet](https://zecnb.vercel.app/testnet) · [Steps and safety checks](docs/testnet.md)
-
-The separate testnet page supports user-confirmed chain 97 swaps from tBNB into test USDC, purchases of test CAKE and sales back to test USDC. It cannot move native ZEC.
-
-![ZECNB](docs/evidence/desktop-home.png)
+[Evidence checklist and exact accounting](docs/submission.md#evidence-checklist) · [Build history](BUILD_STATUS.md)
 
 ## Run locally
 
-Use Node 24 LTS and pnpm 11.25.0. The validated checkout uses Linux x64 for Anvil. Start from the directory containing package.json. No API key is required for the replay.
+Use Node.js 24 and pnpm 11.25.0. Linux x64 is the tested environment for the Anvil integration tests. The simulation needs no API key or wallet.
 
-~~~sh
+```sh
+git clone https://github.com/laxmifashionmart-bit/zecnb.git
+cd zecnb
 pnpm install --frozen-lockfile
 pnpm dev
-~~~
+```
 
-After installation the one-command replay is `pnpm dev`, then open [localhost:3000/demo](http://localhost:3000/demo). The local web server must be running. No remote API is needed for the simulation. For a production build run `pnpm build && pnpm start`. On hosts requiring an HTTPS proxy set NODE_USE_ENV_PROXY=1 before startup. The Cloud preview is for its owner only.
+Open [localhost:3000/demo](http://localhost:3000/demo). Choose **Limit met** to simulate a completed purchase or **Market drops** for the refusal. [Market scenarios](http://localhost:3000/demo#markets) also include an unlisted asset and funding without a purchase. The [pool simulation](http://localhost:3000/pool-demo) models a separate lending design. Reproduce the actual custody contract with the fork test below.
 
-1. Choose **Limit met**. Review funding and select **Simulate funding**. Wait or step manually. Approve 67 simulated USDT, review the purchase, then simulate it. The receipt shows the enforced minimum and actual simulated output.
-2. Choose **Market drops**. Repeat the funding review. The refreshed 46.99 CAKE is below 47.00, so the wallet keeps 67.00 USDT and zero purchase requests are made.
-3. Try **Drops after approval**, wallet timeout, unknown status, partial delivery, surplus or expiry. Reload to resume paused. Export a redacted receipt and check it on /verify.
+The local custody interface can request **real mainnet signatures** on loopback. For a no-funds review, leave wallets disconnected and use the simulations and isolated tests.
 
-[Mobile refusal](docs/evidence/mobile-Market-drops.png) · [Terminal](docs/evidence/desktop-trade.png) · [Captioned walkthrough](docs/evidence/walkthrough.mp4)
+## Reproduce the checks
 
-## Trading by contract
+Run commands from the repository root. Stop the development server before the production build. The basic checks below run without a funded wallet.
 
-1. Start at [Trade](http://localhost:3000/trade). Select the receiving token and paste a BSC address. Compare the full checksum with a trusted issuer. Inspect the decimals and proxy warning. Importing only selects and remembers a contract. Try [DOGE on BSC](http://localhost:3000/trade?chain=56&token=0xbA2aE424d960c26247Dd6c32edC70B295c744C43) for a non-18-decimal example.
-2. For wallet-free pricing, enter a fixed USDT budget and minimum. Expand the route comparison. A ZEC-sized preview requires provider credentials, the two wallets and an explicit dry request. Holders can choose **Use existing USDT** or **Sell**. Reviewing a wallet transaction requires an eligible route, sufficient balances, gas and expiry. Review never sends a transaction.
-3. [Portfolio](http://localhost:3000/portfolio) reads imported balances and router allowances. [Verify](http://localhost:3000/verify) checks opt-in public evidence and can save a copy in Orders. Recheck local copies independently. [Market replay](http://localhost:3000/demo#markets) works offline from providers, including an unlisted token, a failed floor and USDT-only funding.
-
-[Phase 2 report and evidence](docs/phase-2.md) · [Probe records](docs/evidence/phase2-markets.jsonl)
-
-## Architecture
-
-| Location | Responsibility |
-|---|---|
-| src/app and src/components | App Router pages, accessible controls, scoped API handlers and chart |
-| src/domain | Decimal parsing, versioned terms and digest, transitions, minimum rule, evidence schemas and position accounting |
-| src/replay and src/storage | Event-driven synthetic orders, per-tab locking, reload recovery, encrypted live drafts |
-| src/adapters | Wallet discovery, provider validation, public market reads, BSC registry checks, transaction planning and chain evidence |
-| tests and scripts | Unit, browser, local EVM and pinned fork checks, doctor, verifier and captioned video |
-| brand-kit and public | Original ZECNB assets and the navigation, favicon and wave assets used by the app |
-
-Trade data comes from BSC RPC. CoinGecko or GeckoTerminal and DEX Screener provide discovery data where reachable. The indicative chart never sets transaction outputs. All human amounts are parsed to integers for decisions. The required minimum is the greatest of the accepted floor, route floor and the freshly quoted quantity reduced by slippage with upward rounding. Fee and gas currencies stay separate. Trade quotes disclose the target and order inputs to the API and RPC. Quote refresh never initiates a wallet action.
-
-## Commands
-
-~~~sh
-pnpm run doctor
+```sh
 pnpm lint
 pnpm typecheck
 pnpm test
 pnpm test:evm
-pnpm test:fork
+pnpm verify:receipt docs/evidence/refusal.json
 pnpm build
 pnpm run scan
-pnpm probe:markets
-pnpm test:any-fork
-pnpm test:browser-fork
 pnpm exec playwright install --with-deps chromium webkit
 pnpm test:e2e
-pnpm verify:receipt docs/evidence/refusal.json
-pnpm audit --prod
-~~~
+```
 
-pnpm 11 reserves the bare doctor command. Use **pnpm run doctor** for this project. The production browser suite starts a server automatically on 3000 or uses TEST_URL. With a running server and network, `node scripts/smoke.mjs` verifies quote and chart rendering. With ffmpeg installed, `node scripts/walkthrough.mjs` reproduces the captioned cut from browser captures. The default fork command skips unless both variables are set. See [verification](docs/verification.md) for a reproducible example.
+The browser suite starts a local production server on port 3000 unless `TEST_URL` is set. The following tests need network access. Anvil executes transactions on a disposable local chain using synthetic balances. Set `BSC_FORK_RPC_URL` if a public node limits requests. A provider with historical state is required for pinned blocks.
 
-## Deployment and rollback
+| Command | Coverage |
+| --- | --- |
+| `pnpm test:custody` | Recompile and compare the lending artifact. Test two lenders, two borrowers, overbooking, repayment, interest, expiry and refund authorization using fixture Zcash IDs. |
+| `pnpm test:any-fork` | Import newly deployed tokens, simulate trades, execute router calls and exercise a price move on a BSC fork. |
+| `pnpm test:browser-fork` | Run the fork through the browser after a production build. Set `CHROMIUM_PATH` if Chromium is outside `/usr/bin/chromium`. |
+| `pnpm test:fork` | Original pinned fork test. Requires both `BSC_FORK_RPC_URL` and `BSC_FORK_BLOCK`. See [verification](docs/verification.md). |
+| `pnpm run doctor` · `pnpm probe:markets` | Inspect upstream availability and market data. |
+| `pnpm exec tsx scripts/zec-quote.ts` | Request a signed 1Click dry quote with disposable addresses. Requires provider availability. No deposit is requested. |
 
-The default Node 24 deployment is read-only on mainnet. The [public funding flow](docs/mainnet.md) has separate setup instructions. Use the Next.js preset in Vercel, or an equivalent Node host with HTTPS, frozen pnpm installation and the build/start commands above. No separate database is needed. The app must have access to its configured RPC and chart domains. Copy .env.example to .env.local for local overrides. Keep server-only production values in the host secret manager. Never commit .env.local or set public credentials.
+For the browser test with real Zcash software and disposable regtest coins, follow [the custody test instructions](docs/custody.md#reproduce-isolated-checks). The test injects a Noir-compatible provider. The [protected buy guide](docs/zec-buys.md) includes a historical CAKE fork and the [Phase 2 report](docs/phase-2.md) documents additional market coverage.
 
-- Pin APP_ORIGIN to the exact HTTPS origin without a trailing slash. A localhost origin matching the Host header works for development. Use exact origins for each preview environment. Do not accept arbitrary forwarded hosts.
-- For read-only deployments keep all ZECNB flags false. The example execution flags are reserved and do not enable a sender. ZECNB_ALLOW_DRY enables only a transparent, signed dry quote when a developer API key and approved inputs are available. Clear the legal and registration conditions first.
-- BSC_RPC_URL and BSC_FALLBACK_RPC_URL default to public endpoints. BSC_FORK_* belong only in the test environment. Optional COINGECKO_PLAN takes demo or pro with a matching server-only key. Without a key the public GeckoTerminal feed is used.
-- For shared limits use UPSTASH_REDIS_REST_URL and UPSTASH_REDIS_REST_TOKEN together. Without Upstash, Vercel production requires the project firewall rule described in [integration notes](docs/integrations.md). A missing or unreachable limiter blocks API requests. Single-instance checks use an in-process limit. Configure edge abuse controls, HTTPS, and log redaction. Disable request-body logging and analytics. The proxy issues nonce-based CSP.
-- Check /api/health for the intended publicFunding and zecBuys settings, /demo offline from upstream services, /trade with a fresh V2 or V3 quote, /markets, /orders, /privacy and /verify. Confirm funding/prepare rejects requests even when override flags are supplied. Check wallet compatibility with a dedicated account before any public announcement.
-- On regression disable public funding and dry previews and restore the previous read-only artifact and its environment. Keep the journal readable. Do not clear user storage or retry operations. No deployment or external account creation is part of this checkout.
+## Integration guide
 
-[Build status](BUILD_STATUS.md) · [Integrations](docs/integrations.md) · [Privacy and safety](docs/privacy-and-safety.md) · [Verification](docs/verification.md) · [Submission draft](docs/submission.md)
+### Wallets
+
+The [Zcash Wallet Adapter](https://github.com/NoirWallet/zcash-wallet-adapter) connects NoirWallet for funding in [wallet.ts](src/adapters/wallet.ts). A compatible NoirWallet installation also exposes an EIP-1193 provider for BSC. Zcash and BSC require separate permissions. The [custody adapter](src/adapters/custody-wallet.ts) uses NoirWallet’s Zcash and EVM interfaces and checks chain, account, pool code and state before transaction review. Wallets sign locally. No seed or signing key is needed on the server.
+
+[NoirWallet capabilities](docs/noir-coverage.md) · [Wallet testing](docs/noir-testing.md)
+
+### Funding and trading
+
+1. [Fund](https://zecnb.vercel.app/fund) converts native ZEC to BSC USDT. [Trade](https://zecnb.vercel.app/trade) binds a purchase to the verified delivery. The [1Click adapter](src/adapters/pilot.ts) checks the signed terms, recipient, limits and provider status. The app checks BSC transfers and balances separately.
+2. The [market engine](src/adapters/engine.ts) identifies tokens by contract and checks supported PancakeSwap V2 and V3 routes. CoinGecko, GeckoTerminal and DEX Screener supply discovery data. Charts never determine execution amounts.
+3. The [purchase adapter](src/adapters/buy.ts) requotes the path and tests the user floor, route minimum, slippage, expiry, impact and gas budget. BSC execution uses BNB for gas. If the purchase stops after delivery, the wallet keeps its USDT. Any outstanding approval requires separate review.
+
+The mainnet purchase path covers eligible routes after verified funding. Existing-balance sales and reverse conversion to native ZEC are separate from the tested flow. [Portfolio](https://zecnb.vercel.app/portfolio) reads balances and allowances. [Orders](https://zecnb.vercel.app/orders) provides recovery tools.
+
+[Funding setup](docs/mainnet.md) · [Protected purchases](docs/zec-buys.md) · [Provider configuration](docs/integrations.md)
+
+### Custodial lending
+
+[CustodyPool.sol](contracts/CustodyPool.sol) manages BSC membership, USDT shares, reservations, debt, repayment and interest. The [loan calculations](src/domain/custody.ts) target 35% loan-to-value. The pilot charges seven days of interest at a 12% annual rate. The lender portion uses 8% annually on repaid principal and the custodian receives the difference. The app and custodian check a 40% maximum against fresh market data. A borrower can reserve at most the available liquidity within the 2 USDT pilot cap. The pool permits one reservation per borrower and 32 over its lifetime.
+
+The custodian controls native ZEC on Zcash throughout the loan. The app checks transparent transaction outputs through [Blockchair](src/adapters/custody-proof.ts). The custodian independently checks the deposit, releases USDT and signs the native return after repayment. BSC cannot enforce a Zcash payout. A custodian can lose or withhold collateral, and a borrower default can lock lender capital. The unaudited, invitation-only pilot is for testing with the operator’s own funds.
+
+Deposits, payouts and BSC records are public and linkable in this flow. An optional shielded funding source in the trading product does not hide BSC activity. Sharing IDs or journals can connect accounts across chains. Keep original wallet journals and recovery data private.
+
+[Custody runbook](docs/custody.md) · [Privacy model](docs/privacy-and-safety.md)
+
+## Deployment
+
+Use the Next.js preset on Vercel or a Node.js 24 host with HTTPS. Run `pnpm build` and `pnpm start` for a self-hosted production server. No application database is required. Start with [.env.example](.env.example) and keep provider secrets in the host’s server-only configuration.
+
+| Setting | Purpose |
+| --- | --- |
+| `APP_ORIGIN` | Exact HTTPS origin with no trailing slash for public funding. Set a separate exact value per environment. |
+| `BSC_RPC_URL`, `BSC_FALLBACK_RPC_URL` | BSC providers for transaction simulation, finalized and historical state. Public defaults may have rate or history limits. |
+| `ONECLICK_API_KEY`, `ZECNB_ENABLE_PUBLIC_FUNDING`, `ZECNB_ENABLE_ZEC_BUYS` | A registered provider key and explicit funding flag enable public funding. The buy flag additionally enables protected purchases. Leave both flags off for simulation. |
+| `COINGECKO_PLAN`, `COINGECKO_API_KEY` | Optional matching demo or pro plan credentials. Public discovery uses GeckoTerminal by default. |
+| `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` | Configure both for a shared limiter. Vercel production without Upstash requires the [project firewall rule](docs/integrations.md). |
+| `NODE_USE_ENV_PROXY` | Set to `1` in environments that require the Node.js HTTPS proxy. Exclude loopback from proxying for local tests. |
+
+Check [API health](https://zecnb.vercel.app/api/health) for `publicFunding` and `zecBuys`. These flags govern the trading product. Custody requests follow a separate [origin policy](src/domain/trial-origin.ts) for the production domain and loopback. A custodian deploys a pool and shares its address with invited participants. The `ZECNB_POOL_*` settings belong to the separate multisignature project.
+
+Keep logs free of request bodies, credentials and recovery data. To pause new purchases, turn off the buy flag and redeploy while keeping status tracking available for existing transfers. A deployment rollback cannot undo a broadcast transaction. Preserve the journal and reconcile existing activity before retrying.
+
+## Other implementations
+
+- [BSC testnet](docs/testnet.md) uses chain 97 test assets.
+- [Fixed loan](docs/small-loan.md) uses Omni-wrapped collateral. Its separate lender-side mainnet test did not establish a full loan cycle.
+- [Multisignature lending](docs/borrow.md) and [independent bridge](docs/bridge.md) have isolated local tests. The recorded [local loan](docs/evidence/local-loan.json) and [bridge log](public/bridge-regtest.json) use test chains.
+- [Earlier verification logs](docs/evidence) and the [captioned simulation](docs/evidence/walkthrough.mp4) document development. The [recording plan](docs/recording.md) covers the two completed mainnet flows.

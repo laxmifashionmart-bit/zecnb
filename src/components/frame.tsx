@@ -1,7 +1,21 @@
 "use client";
-import { usePathname } from "next/navigation";
-import { useState } from "react";
-import { ArrowUpRight, Menu, X, Play, FlaskConical } from "lucide-react";
+import { usePathname, useSearchParams } from "next/navigation";
+import { useState, useEffect, useRef } from "react";
+import {
+  ArrowUpRight,
+  Menu,
+  X,
+  Play,
+  FlaskConical,
+  ChevronDown,
+  Wallet,
+  PieChart,
+  ScrollText,
+  FileCheck2,
+  Calculator,
+  Shield,
+  BookOpen,
+} from "lucide-react";
 import { QueryClientProvider, QueryClient } from "@tanstack/react-query";
 export function Frame({ children }: { children: React.ReactNode }) {
   const [client] = useState(
@@ -12,81 +26,149 @@ export function Frame({ children }: { children: React.ReactNode }) {
         },
       }),
   );
-  const current = usePathname(),
-    home = current === "/",
-    demo = current === "/demo";
-  const [open, set] = useState(false);
-  const links = [
-    ["Fund", "/fund"],
+  const path = usePathname(),
+    supply = useSearchParams().get("mode") === "supply",
+    current = path === "/custody" && supply ? "/custody?mode=supply" : path,
+    demo = path === "/demo";
+  const [open, set] = useState<"mobile" | "more" | null>(null);
+  const trigger = useRef<HTMLButtonElement>(null),
+    more = useRef<HTMLButtonElement>(null),
+    bar = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const outside = (e: Event) => {
+      if (!bar.current?.contains(e.target as Node)) set(null);
+    };
+    const escape = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        (open === "more" ? more : trigger).current?.focus();
+        set(null);
+      }
+    };
+    window.addEventListener("pointerdown", outside);
+    window.addEventListener("focusin", outside);
+    window.addEventListener("keydown", escape);
+    return () => {
+      window.removeEventListener("pointerdown", outside);
+      window.removeEventListener("focusin", outside);
+      window.removeEventListener("keydown", escape);
+    };
+  }, [open]);
+  const primary = [
     ["Trade", "/trade"],
+    ["Borrow", "/custody"],
+    ["Supply", "/custody?mode=supply"],
     ["Markets", "/markets"],
-    ["Portfolio", "/portfolio"],
-    ["Borrow", "/borrow"],
-    ["Stake", "/stake"],
-    ...(home
-      ? [["How it works", "/#how"]]
-      : [
-          ["Orders", "/orders"],
-          ["Verify", "/verify"],
-        ]),
-  ];
+    ["Proof", "/proof"],
+  ] as const;
+  const tools = [
+    ["Fund wallet", "/fund", Wallet],
+    ["Portfolio", "/portfolio", PieChart],
+    ["Orders", "/orders", ScrollText],
+    ["Verify receipt", "/verify", FileCheck2],
+    ["Loan calculator", "/borrow", Calculator],
+    ["How it works", "/#how", BookOpen],
+    ["Privacy", "/privacy", Shield],
+  ] as const;
+  const close = () => set(null);
   return (
     <QueryClientProvider client={client}>
-      <header>
+      <a className="jumpLink" href="#content">
+        Skip to content
+      </a>
+      <header className="siteHead" ref={bar}>
         <div className="bar wrap">
           <a href="/" aria-label="ZECNB home">
-            <img src="/logo.svg" width="148" height="25" alt="ZECNB" />
+            <img src="/logo.svg" width="138" height="24" alt="ZECNB" />
           </a>
-          <nav className={open ? "open" : ""}>
-            {links.map(([name, path]) => (
+          <button
+            ref={trigger}
+            className="mobile icon navToggle"
+            onClick={() => set(open === "mobile" ? null : "mobile")}
+            aria-controls="main-nav"
+            aria-expanded={open === "mobile"}
+            aria-label="Toggle navigation"
+          >
+            {open === "mobile" ? <X /> : <Menu />}
+          </button>
+          <nav
+            id="main-nav"
+            className={open === "mobile" ? "open" : ""}
+            aria-label="Main"
+          >
+            {primary.map(([name, href]) => (
               <a
-                key={path}
-                className={current === path ? "active" : ""}
-                href={path}
-                onClick={() => set(false)}
+                key={href}
+                href={href}
+                aria-current={current === href ? "page" : undefined}
+                onClick={close}
               >
                 {name}
               </a>
             ))}
-            <a className="mobile" href="/privacy">
-              Privacy
-            </a>
+            <div className="toolGroup">
+              <button
+                className="toolToggle"
+                ref={more}
+                aria-controls="tool-links"
+                aria-expanded={open === "more"}
+                onClick={() => set(open === "more" ? null : "more")}
+              >
+                More <ChevronDown size={14} />
+              </button>
+              <div
+                id="tool-links"
+                className={"toolLinks" + (open === "more" ? " shown" : "")}
+              >
+                {tools.map(([name, href, Icon]) => (
+                  <a
+                    key={href}
+                    href={href}
+                    aria-current={current === href ? "page" : undefined}
+                    onClick={close}
+                  >
+                    <Icon size={17} />
+                    {name}
+                  </a>
+                ))}
+              </div>
+            </div>
           </nav>
           <div className="right">
             {!demo && (
               <a href="/demo" className="ghost">
-                <Play size={15} /> Try demo
+                <Play size={14} /> Try demo
               </a>
             )}
             {current !== "/trade" && (
               <a href="/trade" className="btn small launch">
-                Open terminal <ArrowUpRight size={17} />
+                Open app <ArrowUpRight size={17} />
               </a>
             )}
-            <button
-              className="mobile icon"
-              onClick={() => set(!open)}
-              aria-expanded={open}
-              aria-label="Toggle navigation"
-            >
-              {open ? <X /> : <Menu />}
-            </button>
           </div>
         </div>
       </header>
+      <div id="content" tabIndex={-1} />
       {demo && (
         <div className="banner">
           <FlaskConical size={16} /> Simulation · no funds move
         </div>
       )}
       {children}
-      <footer>
+      <footer className="siteFoot">
         <div className="wrap row">
           <img width="120" height="21" alt="ZECNB" src="/logo.svg" />
+          <a href="/proof">Mainnet proof</a>
           <a href="/privacy">Privacy</a>
           <a href="/testnet">Testnet</a>
           <a href="/verify">Verify receipt</a>
           <a href="/orders">Orders</a>
+          <a
+            href="https://github.com/laxmifashionmart-bit/zecnb"
+            rel="noreferrer"
+          >
+            GitHub <ArrowUpRight size={13} />
+          </a>
         </div>
       </footer>
     </QueryClientProvider>
