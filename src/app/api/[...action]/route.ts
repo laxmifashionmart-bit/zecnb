@@ -394,6 +394,9 @@ export async function POST(req: NextRequest, ctx: Context) {
         "Cumulative gas cap exceeded",
         "BNB budget exceeded.",
         "Wait for pending BSC transactions.",
+        "Only an approval can be recovered.",
+        "Wait for the original review to expire and BSC to finalize.",
+        "Nonce or allowance changed. Keep this step pending and check the original transaction.",
         "Verified delivery or available USDT insufficient.",
       ].includes(e.message)
     )

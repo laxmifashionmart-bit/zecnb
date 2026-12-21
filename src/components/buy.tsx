@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { formatUnits, isHash, type Hash } from "viem";
 import { api, Wallets, type WalletState } from "./wallets";
 import { account } from "@/adapters/wallet";
-import { sendBuy } from "@/adapters/submit";
+import { sendBuy, checkNonce, noirTransaction } from "@/adapters/submit";
 import { ensure, raw, seconds } from "@/domain/amount";
 import {
   purchaseIntent,
@@ -55,6 +55,7 @@ export function Purchase({
   const [offer, set] = useState<Offer>(),
     [message, notify] = useState(""),
     [replacement, input] = useState("");
+  const [rejection, confirmRejection] = useState(false);
   const active = useRef(false);
   useEffect(() => {
     set(undefined);
@@ -63,8 +64,17 @@ export function Purchase({
   // Keep the failure visible until the next action or a different order.
   useEffect(() => {
     notify("");
+    confirmRejection(false);
   }, [w.evm, ticket.reference]);
   const connected = w.evm?.a === t.account;
+  const noir = !!w.evm && noirTransaction(w.evm.p);
+  const legacyApproval =
+    pending?.offer.action === "approve" &&
+    !pending.hash &&
+    !pending.startedAt &&
+    !approved &&
+    !receipt &&
+    !state.stopped;
   const units = (v: string | bigint) =>
     amount(v, t.decimals) + " " + plan.symbol;
   const query = { auth, ticket, source };
@@ -87,7 +97,7 @@ export function Purchase({
       set(undefined);
       notify(
         e instanceof Error &&
-          /^(Trade check:|Terms changed|Nonce changed|Nonce unavailable|Below your minimum|Expired review|Gas budget exceeded|Wallet simulation|Review expired|Order changed|Another tab|Account changed|Switch to|Route changed)/.test(
+          /^(Wallet rejected a transaction field|Wallet canceled|Trade check:|Terms changed|Nonce changed|Nonce unavailable|Below your minimum|Expired review|Gas budget exceeded|Wallet simulation|Review expired|Order changed|Another tab|Account changed|Switch to|Route changed)/.test(
             e.message,
           )
           ? e.message
@@ -140,6 +150,7 @@ export function Purchase({
       current = await savePurchase(current, next, password);
       save(current);
     };
+    const startedAt = Date.now();
     const hash = await sendBuy(
       w.evm.p,
       t,
@@ -147,10 +158,41 @@ export function Purchase({
       paid,
       shown,
       () => load(shown.action === "revoke"),
-      () => persist({ ...state, pending: { offer: shown } }),
+      () => persist({ ...state, pending: { offer: shown, startedAt } }),
       () => persist(state),
     );
-    await persist({ ...state, pending: { offer: shown, hash } });
+    await persist({ ...state, pending: { offer: shown, startedAt, hash } });
+  }
+  async function recoverRejectedApproval() {
+    ensure(
+      legacyApproval &&
+        pending &&
+        !replacement.trim() &&
+        rejection &&
+        connected &&
+        noir &&
+        w.evm,
+    );
+    const p = w.evm.p;
+    const prior = pending.offer;
+    await account(p, false, t.account);
+    await checkNonce(p, t, prior.nonce);
+    const check = await api<{ unused: boolean; nonce: number }>("zec-buy", {
+      ...query,
+      action: "check-approval",
+      offer: prior,
+      paid: state.paid,
+    });
+    ensure(check.unused === true && check.nonce === prior.nonce);
+    await account(p, false, t.account);
+    await checkNonce(p, t, prior.nonce);
+    save(
+      await savePurchase(record, { ...state, pending: undefined }, password),
+    );
+    confirmRejection(false);
+    notify(
+      "Rejected approval cleared. No transaction sent. Review the next step.",
+    );
   }
   async function reconcile() {
     ensure(pending);
@@ -289,6 +331,47 @@ export function Purchase({
             Only a matching transaction can advance this order. Check your BSC
             wallet if the prompt closed.
           </small>
+          {legacyApproval && !replacement.trim() && (
+            <section className="stack">
+              <b>Did NoirWallet reject the nonce before opening a prompt?</b>
+              <small>
+                For error 4200 only. If a request was signed, submitted or is
+                still waiting in the wallet, keep this step pending and use its
+                hash above.
+              </small>
+              {!auth.terms.confidential && <Wallets w={w} />}
+              {connected && noir ? (
+                <>
+                  <label>
+                    <input
+                      type="checkbox"
+                      disabled={disabled}
+                      checked={rejection}
+                      onChange={(e) => confirmRejection(e.target.checked)}
+                    />{" "}
+                    NoirWallet rejected the nonce before signing. I checked that
+                    no approval was sent or is pending.
+                  </label>
+                  <button
+                    className="btn secondary"
+                    disabled={!rejection || disabled}
+                    onClick={() => run(recoverRejectedApproval)}
+                  >
+                    Check rejected approval
+                  </button>
+                  <small>
+                    Checks the original nonce and allowance after the review
+                    expires. No transaction will be sent.
+                  </small>
+                </>
+              ) : (
+                <p>
+                  Connect the original NoirWallet BNB Chain account to check the
+                  rejected approval.
+                </p>
+              )}
+            </section>
+          )}
         </section>
       ) : (!receipt && !state.stopped) || approved ? (
         <>
@@ -353,8 +436,9 @@ export function Purchase({
                 </small>
               )}
               <p>
-                Maximum fee {amount(raw(offer.gas) * raw(offer.gasPrice))} BNB ·
-                Review expires{" "}
+                {noir ? "Reviewed fee limit" : "Maximum fee"}{" "}
+                {amount(raw(offer.gas) * raw(offer.gasPrice))} BNB · Review
+                expires{" "}
                 {new Date(Number(offer.deadline) * 1000).toLocaleTimeString()}
               </p>
               <details>
@@ -363,6 +447,8 @@ export function Purchase({
                 <code>{offer.data}</code>
               </details>
               <small>
+                {noir &&
+                  "NoirWallet chooses the nonce and fees. Check its maximum fee against the reviewed limit before signing. "}
                 Reject changes in the wallet, including higher fees or an
                 unlimited allowance. A reverted transaction costs gas.
               </small>

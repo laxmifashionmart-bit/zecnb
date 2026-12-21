@@ -168,6 +168,56 @@ export async function nextBuy(
   return offer;
 }
 
+// Recovery for legacy Noir approvals rejected before a wallet prompt.
+// A nonce read alone cannot establish that an old signed transaction was
+// never broadcast. The client also requires confirmation of the field error.
+export async function checkUnusedApproval(
+  c: RPC,
+  t: Intent,
+  ticket: Ticket,
+  offer: Offer,
+  paid: bigint,
+) {
+  ensure(offer.action === "approve", "Only an approval can be recovered.");
+  const deadline = raw(offer.deadline);
+  validateOffer(t, ticket, offer, paid, deadline - 90n);
+  const [chain, final] = await Promise.all([
+    c.getChainId(),
+    c.getBlock({ blockTag: "finalized" }),
+  ]);
+  ensure(
+    chain === 56 &&
+      fresh(final.timestamp) &&
+      final.number >= raw(offer.block) &&
+      final.timestamp > deadline,
+    "Wait for the original review to expire and BSC to finalize.",
+  );
+  const address = t.account;
+  const allowance = {
+    address: USDT,
+    abi: erc20Abi,
+    functionName: "allowance",
+    args: [address, spender(offer.route)],
+  } as const;
+  const [confirmed, latest, pending, prior, current] = await Promise.all([
+    c.getTransactionCount({ address, blockNumber: final.number }),
+    c.getTransactionCount({ address, blockTag: "latest" }),
+    c.getTransactionCount({ address, blockTag: "pending" }),
+    c.readContract({ ...allowance, blockNumber: final.number }),
+    c.readContract({ ...allowance, blockTag: "latest" }),
+    codeAt(c, USDT, final.number),
+  ]);
+  ensure(
+    confirmed === offer.nonce &&
+      latest === confirmed &&
+      pending === confirmed &&
+      prior === 0n &&
+      current === 0n,
+    "Nonce or allowance changed. Keep this step pending and check the original transaction.",
+  );
+  return { unused: true, nonce: confirmed };
+}
+
 // A replacement must use the original nonce and exact protected calldata.
 export async function reconcileBuy(
   c: RPC,

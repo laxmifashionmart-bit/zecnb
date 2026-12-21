@@ -1,5 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
-import { getAddress, zeroHash } from "viem";
+import { getAddress, toHex, zeroHash } from "viem";
 import { createBase58check } from "@scure/base";
 import { sha256 } from "@noble/hashes/sha2.js";
 import { USDT } from "../../src/domain/registry";
@@ -9,7 +9,7 @@ import { purchaseIntent } from "../../src/domain/buy";
 test("simulated mainnet checkout pins a custom token through funding, approval, price refusal, purchase and reload", async ({
   page,
 }) => checkout(page, false));
-test("Noir-only recovery of a shielded payment carries explicit proof consent into exact approval and swap reviews only", async ({
+test("Noir-only recovery in 2.3.0 preserves proof consent and exact calls after a 4200 rejection", async ({
   page,
 }) => checkout(page, true));
 
@@ -23,6 +23,21 @@ async function checkout(page: Page, shielded: boolean) {
     target = getAddress("0x" + "2".repeat(40));
   const route: Path = { venue: "V2", path: [USDT, target], fees: [] };
   const calls: string[] = [];
+  // Count attempts separately from accepted sends. A field rejection has no
+  // hash and must never advance the nonce or trigger a silent second prompt.
+  const attempts: unknown[] = [];
+  await page.exposeFunction("acceptFields", (params: unknown[]) => {
+    attempts.push(params);
+    if (!shielded) return true;
+    const allowed =
+      Array.isArray(params) &&
+      params.length === 1 &&
+      params[0] !== null &&
+      typeof params[0] === "object" &&
+      Object.keys(params[0]).sort().join(",") === "data,from,to,value";
+    // Simulate the reported rejection once, even on the corrected request.
+    return allowed && attempts.length > 1;
+  });
   // The first review loses its nonce while saving the pending step.
   const initialNonces = ["0x0", "0x1"];
   let reviews = 0;
@@ -70,10 +85,13 @@ async function checkout(page: Page, shielded: boolean) {
     throw Error(method);
   });
   await page.addInitScript({
-    content: `let decline=true;const request=async({method})=>{
+    content: `let decline=true;const request=async({method,params})=>{
+ if(method==="eth_sendTransaction" && !await window.acceptFields(params)){
+   throw Object.assign(new Error('Transaction field "nonce" is not supported. Noir Wallet prepares its own nonce and fees.'),{code:4200});
+ }
  if(method==="personal_sign" && decline){decline=false;throw Object.assign(new Error("User rejected"),{code:4001})}
  return window.testRequest(method)
-};${shielded ? "" : "window.ethereum={request};"}window.noirwallet={isNoirWallet:true,${shielded ? 'version:"2.2.1",ethereum:{request},' : ""}zcash:{request,on(){},removeListener(){}}};`,
+};${shielded ? "" : "window.ethereum={request};"}window.noirwallet={isNoirWallet:true,${shielded ? 'version:"2.3.0",ethereum:{request},' : ""}zcash:{request,on(){},removeListener(){}}};`,
   });
   let previews = 0,
     preparations = 0;
@@ -88,6 +106,25 @@ async function checkout(page: Page, shielded: boolean) {
     block: "111",
   };
   const amount = "5000000000000000000";
+  let reviewedSwapDeadline: bigint | undefined;
+  function expectedSend(tx: ReturnType<typeof approve>, nonce: number) {
+    const core = { from: recipient, to: tx.to, value: "0x0", data: tx.data };
+    return [
+      shielded
+        ? core
+        : {
+            ...core,
+            chainId: "0x38",
+            nonce: toHex(nonce),
+            gas: toHex(120000),
+            gasPrice: toHex(100000000),
+          },
+    ];
+  }
+  const exactApproval = expectedSend(
+    approve(recipient, route, BigInt(amount)),
+    0,
+  );
   await page.route("**/api/**", async (r) => {
     const key = new URL(r.request().url()).pathname.slice(5);
     const send = (json: unknown) => r.fulfill({ json });
@@ -209,6 +246,7 @@ async function checkout(page: Page, shielded: boolean) {
       if (blocked)
         return r.fulfill({ status: 409, json: { reason: "Below minimum" } });
       const deadline = BigInt(Math.floor(Date.now() / 1000) + 90);
+      if (approved && !revoke) reviewedSwapDeadline ??= deadline;
       const tx = revoke
         ? approve(recipient, route, 0n)
         : approved
@@ -360,6 +398,20 @@ async function checkout(page: Page, shielded: boolean) {
   ).toBeVisible();
   expect(calls).not.toContain("eth_sendTransaction");
   await expect(page.getByText(/Pending or unknown/)).toHaveCount(0);
+  expect(attempts).toHaveLength(0);
+  if (shielded) {
+    await click("Review next purchase step");
+    await click("Approve exact USDT in wallet");
+    await expect(
+      page.getByText(/Wallet rejected a transaction field\./),
+    ).toBeVisible({ timeout: 25000 });
+    await expect(page.getByText(/Pending or unknown/)).toHaveCount(0);
+    await expect(
+      page.getByRole("button", { name: "Review next purchase step" }),
+    ).toBeEnabled();
+    expect(attempts).toEqual([exactApproval]);
+    expect(calls).not.toContain("eth_sendTransaction");
+  }
   await click("Review next purchase step");
   await click("Approve exact USDT in wallet");
   await expect(page.getByText(/Pending or unknown/)).toBeVisible({
@@ -368,6 +420,10 @@ async function checkout(page: Page, shielded: boolean) {
   await expect(
     page.getByRole("link", { name: /0x1111111111111111/ }),
   ).toBeVisible({ timeout: 25000 });
+  const expectedApprovals = shielded
+    ? [exactApproval, exactApproval]
+    : [exactApproval];
+  expect(attempts).toEqual(expectedApprovals);
   await click("Verify finalized transaction");
   await expect(page.getByText(/Exact allowance granted/)).toBeVisible({
     timeout: 25000,
@@ -395,6 +451,15 @@ async function checkout(page: Page, shielded: boolean) {
   await expect(page.getByText("2 IRIS received")).toBeVisible({
     timeout: 20000,
   });
+  expect(reviewedSwapDeadline).toBeDefined();
+  const exactSwap = swap(
+    recipient,
+    route,
+    BigInt(amount),
+    BigInt(market.min),
+    reviewedSwapDeadline!,
+  );
+  expect(attempts).toEqual([...expectedApprovals, expectedSend(exactSwap, 1)]);
   expect(calls.filter((x) => x === "eth_sendTransaction")).toHaveLength(2);
   expect(calls.filter((x) => x === "zcash_sendTransaction")).toHaveLength(1);
   expect(

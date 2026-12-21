@@ -14,7 +14,8 @@ import {
   type Offer,
 } from "../../src/domain/buy";
 import { sendBuy } from "../../src/adapters/submit";
-import { nextBuy } from "../../src/adapters/buy";
+import * as asset from "../../src/adapters/asset";
+import { nextBuy, checkUnusedApproval } from "../../src/adapters/buy";
 import { type RPC } from "../../src/adapters/bsc";
 
 const user = getAddress("0x" + "1".repeat(40));
@@ -379,4 +380,178 @@ describe("wallet refresh and the reviewed spend", () => {
       expect(rejected).toHaveBeenCalledTimes(first === "0x1" ? 1 : 0);
     },
   );
+});
+
+describe("NoirWallet transaction compatibility", () => {
+  it.each(["approve", "swap"] as const)(
+    "preserves %s calldata and bounded simulation while Noir manages nonce and fees",
+    async (action) => {
+      const offer = make(action);
+      const calls: Array<{ method: string; params?: unknown[] }> = [];
+      const provider = {
+        request: async (r: { method: string; params?: unknown[] }) => {
+          calls.push(r);
+          switch (r.method) {
+            case "eth_accounts":
+              return [user];
+            case "eth_chainId":
+              return "0x38";
+            case "eth_getTransactionCount":
+              return 1;
+            case "eth_call":
+              return "0x01";
+            case "eth_sendTransaction":
+              return "0x" + "d".repeat(64);
+            default:
+              throw new Error("Unexpected wallet method");
+          }
+        },
+      };
+      vi.stubGlobal("window", {
+        noirwallet: {
+          version: "2.3.0",
+          isNoirWallet: true,
+          ethereum: provider,
+        },
+      });
+      try {
+        await sendBuy(
+          provider,
+          order,
+          ticket,
+          0n,
+          offer,
+          async () => offer,
+          vi.fn(),
+          vi.fn(),
+        );
+        const tx = { from: user, to: offer.to, data: offer.data, value: "0x0" };
+        expect(
+          calls.filter((r) => r.method === "eth_getTransactionCount"),
+        ).toHaveLength(2);
+        expect(calls.find((r) => r.method === "eth_call")?.params).toEqual([
+          { ...tx, gas: "0x186a0", gasPrice: "0xa" },
+          "latest",
+        ]);
+        expect(calls.filter((r) => r.method === "eth_sendTransaction")).toEqual(
+          [{ method: "eth_sendTransaction", params: [tx] }],
+        );
+      } finally {
+        vi.unstubAllGlobals();
+      }
+    },
+  );
+  it.each([
+    {
+      code: 4200,
+      message:
+        'Transaction field "nonce" is not supported. Noir Wallet prepares its own nonce and fees.',
+      noir: true,
+      clear: true,
+    },
+    {
+      code: 4200,
+      message: 'Transaction field "gasPrice" is not supported.',
+      noir: true,
+      clear: true,
+    },
+    { code: 4200, message: "Unsupported request", noir: true, clear: false },
+    {
+      code: 4200,
+      message: 'Transaction field "nonce" is not supported.',
+      noir: false,
+      clear: false,
+    },
+    { code: 4001, message: "Canceled", noir: true, clear: true },
+    { code: 4900, message: "Wallet disconnected", noir: true, clear: false },
+  ])(
+    "never retries and releases only a definite rejection %j",
+    async ({ code, message, noir, clear }) => {
+      const reject = vi.fn(),
+        reserve = vi.fn();
+      const submit = vi.fn().mockRejectedValue({ code, message });
+      const provider = {
+        request: async ({ method }: { method: string }) => {
+          if (method === "eth_accounts") return [user];
+          if (method === "eth_chainId") return "0x38";
+          if (method === "eth_getTransactionCount") return 1;
+          if (method === "eth_call") return "0x01";
+          return submit();
+        },
+      };
+      vi.stubGlobal("window", {
+        noirwallet: {
+          isNoirWallet: true,
+          ethereum: noir ? provider : { ...provider },
+        },
+      });
+      try {
+        const shown = make("approve");
+        await expect(
+          sendBuy(
+            provider,
+            order,
+            ticket,
+            0n,
+            shown,
+            async () => shown,
+            reserve,
+            reject,
+          ),
+        ).rejects.toBeDefined();
+        expect(submit).toHaveBeenCalledTimes(1);
+        expect(reserve).toHaveBeenCalledTimes(1);
+        expect(reject).toHaveBeenCalledTimes(clear ? 1 : 0);
+      } finally {
+        vi.unstubAllGlobals();
+      }
+    },
+  );
+  it("requires an expired exact approval with unchanged chain state before releasing a legacy prompt", async () => {
+    const spy = vi.spyOn(asset, "codeAt").mockResolvedValue(zeroHash);
+    const expired = { ...make("approve"), deadline: String(now - 200n) };
+    const timestamp = BigInt(Math.floor(Date.now() / 1000));
+    const rpc = {
+      getChainId: async () => 56,
+      getBlock: async () => ({ number: 120n, timestamp }),
+      getTransactionCount: async () => 1,
+      readContract: async () => 0n,
+    };
+    try {
+      const run = (patch: object = {}, offer = expired) =>
+        checkUnusedApproval(
+          { ...rpc, ...patch } as unknown as RPC,
+          order,
+          ticket,
+          offer,
+          0n,
+        );
+      await expect(run()).resolves.toEqual({ unused: true, nonce: 1 });
+      await expect(run({}, make("approve"))).rejects.toThrow();
+      await expect(run({}, make("swap"))).rejects.toThrow();
+      await expect(
+        run({}, { ...expired, data: approve(user, path, maxUint256).data }),
+      ).rejects.toThrow();
+      for (const edit of [
+        { getChainId: async () => 1 },
+        { getBlock: async () => ({ number: 110n, timestamp }) },
+        {
+          getBlock: async () => ({ number: 120n, timestamp: timestamp - 60n }),
+        },
+        ...["pending", "latest", undefined].map((tag) => ({
+          getTransactionCount: async ({ blockTag }: { blockTag?: string }) =>
+            blockTag === tag ? 2 : 1,
+        })),
+        ...["latest", undefined].map((tag) => ({
+          readContract: async ({ blockTag }: { blockTag?: string }) =>
+            blockTag === tag ? order.spend : 0n,
+        })),
+      ])
+        await expect(run(edit)).rejects.toThrow();
+      spy.mockRejectedValueOnce(new Error("Wrong token"));
+      await expect(run()).rejects.toThrow("Wrong token");
+    } finally {
+      spy.mockRestore();
+    }
+  });
 });

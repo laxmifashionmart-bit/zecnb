@@ -146,7 +146,12 @@ export const purchaseState = z
       )
       .max(12),
     pending: z
-      .object({ offer: offerSchema, hash: hash.optional() })
+      .object({
+        offer: offerSchema,
+        hash: hash.optional(),
+        // Older records predate explicit handling of Noir's nonce rejection.
+        startedAt: z.number().int().positive().safe().optional(),
+      })
       .strict()
       .optional(),
     approved: routeSchema.optional(),

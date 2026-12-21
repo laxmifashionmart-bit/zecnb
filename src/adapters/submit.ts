@@ -3,11 +3,17 @@ import { ensure, raw, seconds } from "../domain/amount";
 import type { Intent } from "../domain/market";
 import type { Ticket } from "../domain/pilot";
 import { revalidate, validateOffer, type Offer } from "../domain/buy";
-import { account, type Provider } from "./wallet";
+import { account, noirEvm, type Provider } from "./wallet";
+
+// Only the explicitly selected Noir EVM provider manages transaction fields.
+// Never infer wallet identity from the label or the Zcash payment source.
+export function noirTransaction(p: Provider) {
+  return typeof window !== "undefined" && noirEvm()?.provider === p;
+}
 
 // Some injected wallets return a numeric count rather than the RPC hex quantity.
 // Never coerce an empty response, missing value or unsafe number to a nonce.
-async function checkNonce(p: Provider, t: Intent, expected: number) {
+export async function checkNonce(p: Provider, t: Intent, expected: number) {
   const pending = await p.request({
     method: "eth_getTransactionCount",
     params: [t.account, "pending"],
@@ -44,11 +50,14 @@ export async function sendBuy(
   await account(p, false, t.account);
   const next = await refresh();
   const tx = revalidate(t, ticket, shown, next, paid);
-  const params = {
+  const transfer = {
     from: t.account,
     to: tx.to,
     data: tx.data,
     value: "0x0",
+  };
+  const params = {
+    ...transfer,
     gas: toHex(raw(shown.gas)),
     gasPrice: toHex(raw(shown.gasPrice)),
   };
@@ -73,14 +82,42 @@ export async function sendBuy(
     await rejected();
     throw e;
   }
+  // Noir prepares its own nonce and fees. Preserve both nonce checks,
+  // the fee-bounded eth_call and the exact reviewed approval/swap bytes.
+  const noir = noirTransaction(p);
   let hash: unknown;
   try {
     hash = await p.request({
       method: "eth_sendTransaction",
-      params: [{ ...params, chainId: "0x38", nonce: toHex(shown.nonce) }],
+      params: [
+        noir
+          ? transfer
+          : { ...params, chainId: "0x38", nonce: toHex(shown.nonce) },
+      ],
     });
   } catch (error) {
-    if ((error as { code?: number })?.code === 4001) await rejected();
+    const rejection = error as { code?: number; message?: unknown } | null;
+    // Only explicit pre-broadcast failures can release the local reservation.
+    // Unknown failures keep it locked. Never issue a second wallet request.
+    if (
+      noir &&
+      rejection?.code === 4200 &&
+      typeof rejection.message === "string" &&
+      /^Transaction field "(nonce|gas|gasPrice|chainId)" is not supported\./.test(
+        rejection.message,
+      )
+    ) {
+      await rejected();
+      throw Error(
+        "Wallet rejected a transaction field. No retry was sent. Check NoirWallet activity before reviewing again.",
+      );
+    }
+    if (rejection?.code === 4001) {
+      await rejected();
+      throw Error(
+        "Wallet canceled the request. Review the step again when ready.",
+      );
+    }
     throw error;
   }
   ensure(

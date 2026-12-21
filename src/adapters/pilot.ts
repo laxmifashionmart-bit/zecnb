@@ -1,4 +1,10 @@
-import { preflight, buying, nextBuy, reconcileBuy } from "./buy";
+import {
+  preflight,
+  buying,
+  nextBuy,
+  reconcileBuy,
+  checkUnusedApproval,
+} from "./buy";
 import { purchaseIntent, routeSchema, offerSchema } from "../domain/buy";
 import { hash } from "../domain/evidence";
 import type { Hash } from "viem";
@@ -462,6 +468,11 @@ const tradePayload = z.discriminatedUnion("action", [
     revoke: routeSchema.optional(),
   }),
   order.extend({
+    action: z.literal("check-approval"),
+    offer: offerSchema,
+    paid: z.string().regex(/^(0|[1-9][0-9]{0,77})$/),
+  }),
+  order.extend({
     action: z.literal("receipt"),
     offer: offerSchema,
     hash,
@@ -483,6 +494,11 @@ export async function trade(rawData: unknown, session?: string) {
       )),
   );
   const t = purchaseIntent(auth.terms, ticket.minimum);
+  if (data.action === "check-approval") {
+    return read((c) =>
+      checkUnusedApproval(c, t, ticket, data.offer, raw(data.paid, true)),
+    );
+  }
   if (data.action === "receipt") {
     return read((c) =>
       reconcileBuy(
