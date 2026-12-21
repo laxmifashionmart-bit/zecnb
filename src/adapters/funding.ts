@@ -8,6 +8,7 @@ import { ensure, raw } from "../domain/amount";
 import { USDT, CAKE } from "../domain/registry";
 import { transparent } from "../domain/zcash";
 import { hash } from "../domain/evidence";
+import type { shieldedFunding } from "./funding-proof";
 const root = "https://1click.chaindefuser.com/v0/";
 const schema = z.object({
   blockchain: z.string(),
@@ -217,7 +218,12 @@ export function correlate(
   recipient: Address,
   expected: string,
   boundSignature?: string,
+  independentSource?: ReturnType<typeof shieldedFunding>,
 ) {
+  // Only the authenticated status handler can supply a server-checked
+  // Zcash receipt. Never substitute it for a conflicting provider hash.
+  if (independentSource)
+    ensure(boundSignature && independentSource.source === source);
   const detail = z
     .object({
       status: z.literal("SUCCESS"),
@@ -234,9 +240,9 @@ export function correlate(
       }),
       swapDetails: z.object({
         amountOut: z.literal(expected),
-        originChainTxHashes: z
-          .array(z.object({ hash: z.literal(source) }))
-          .length(1),
+        originChainTxHashes: independentSource
+          ? z.tuple([])
+          : z.array(z.object({ hash: z.literal(source) })).length(1),
         destinationChainTxHashes: z.array(z.object({ hash })).min(1).max(8),
       }),
     })

@@ -24,12 +24,18 @@ Eligible users control both the Zcash and BSC accounts. Public funding needs no 
 
 ZECNB requests a one-hour cutoff. 1Click can return a Zcash deadline exactly 72 hours later. The app accepts this extension only when the signed inactivity timestamp matches it, shows both times and keeps the earlier cutoff and 30-second review. On status reads the provider may omit the original support reference and optional request metadata. The app requires the original verified quote signature, deposit, terms, timestamp, deadlines and amounts. A status lookup has its own request ID.
 
+### When 1Click omits a shielded transaction ID
+
+If 1Click reports success with an empty list of source IDs, keep the original order. Open the saved record on [Fund](https://zecnb.vercel.app/fund?source=shielded). Check the deposit transaction ID in NoirWallet. After 24 Zcash confirmations, select **Check shielded inputs**, then **Check provider and BSC**. This permits ZECNB to ask Blockchair for that transaction during this session, including subsequent purchase reviews. Reloading clears this permission. If the lookup fails, recheck the same deposit later.
+
+The server verifies the original signed quote, exact deposited amount and zero refund. It checks the Zcash ID, time, zero transparent inputs, single matching output, script, amount and shielded value change including the fee. An output already swept by the provider remains verifiable. A conflicting provider ID, multiple IDs or a transparent order cannot use this path. Purchase reviews still require finalized BSC delivery, sufficient available USDT, the binding minimum and an unexpired order.
+
 ## Verifiable evidence
 
 After successful verification select **Export linked transaction evidence**. The export links public accounts and transfers. Review it before sharing. Keep recovery data, provider responses and wallet signatures private.
 
 - Check the source txid, amount in zatoshis (8 decimals), deposit output and confirmations against Noir and an independent Zcash explorer or node.
-- The provider links the source hash to the signed order and destination hashes. This link relies on 1Click. The app separately checks finalized BSC receipts, token identity and balance changes. A provider success report alone is insufficient.
+- The provider links the signed order to destination hashes. If 1Click omits the source ID, the export identifies the separate Zcash check and includes its block height, confirmations and fee. The app separately checks finalized BSC receipts, token identity and balance changes. A provider success report alone is insufficient.
 - Inspect each transaction on [BscScan](https://bscscan.com). Check chain 56, successful execution, block, recipient and Transfer events for [USDT](https://bscscan.com/token/0x55d398326f99059ff775485246999027b3197955). Sum the verified delivery in base units (18 decimals) and compare with the exported minimum. Document the actual costs and time to settlement. This evidence is separate from the trading receipt verifier.
 
 The [mainnet evidence page](https://zecnb.vercel.app/proof) matches recorded transaction IDs locally and links to public explorers. A match alone cannot establish the 1Click order or verify its signature. For the swap, use the separate BSC purchase receipt in [Verify](https://zecnb.vercel.app/verify).

@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect, type Page } from "@playwright/test";
 import { getAddress, zeroHash } from "viem";
 import { createBase58check } from "@scure/base";
 import { sha256 } from "@noble/hashes/sha2.js";
@@ -8,7 +8,12 @@ import { purchaseIntent } from "../../src/domain/buy";
 
 test("simulated mainnet checkout pins a custom token through funding, approval, price refusal, purchase and reload", async ({
   page,
-}) => {
+}) => checkout(page, false));
+test("Noir-only recovery of a shielded payment carries explicit proof consent into exact approval and swap reviews only", async ({
+  page,
+}) => checkout(page, true));
+
+async function checkout(page: Page, shielded: boolean) {
   test.setTimeout(150000);
   const t = (n: number) =>
     createBase58check(sha256).encode(
@@ -21,6 +26,15 @@ test("simulated mainnet checkout pins a custom token through funding, approval, 
   // The first review loses its nonce while saving the pending step.
   const initialNonces = ["0x0", "0x1"];
   let reviews = 0;
+  const shieldedProof = {
+    height: 3700000,
+    confirmations: 24,
+    feeZat: 1000,
+    withinFeeCap: true,
+  };
+  let requested = false,
+    statusVerified = false;
+  const source = "a".repeat(64);
   await page.exposeFunction("testRequest", (method: string) => {
     calls.push(method);
     if (method === "eth_chainId") return "0x38";
@@ -45,21 +59,21 @@ test("simulated mainnet checkout pins a custom token through funding, approval, 
       return { transparent: t(2), shielded: "synthetic" };
     if (method === "zcash_getBalance")
       return {
-        transparent: "0.01648855",
+        transparent: shielded ? "0" : "0.01648855",
         available: "0.00000000",
-        shielded: "0",
+        shielded: shielded ? "0.01648855" : "0",
         total: "0.01648855",
       };
     if (method === "zcash_getMaxTransfer")
       return { maxAmount: "0.01647855", fee: "0.00001" };
-    if (method === "zcash_sendTransaction") return "a".repeat(64);
+    if (method === "zcash_sendTransaction") return source;
     throw Error(method);
   });
   await page.addInitScript({
     content: `let decline=true;const request=async({method})=>{
  if(method==="personal_sign" && decline){decline=false;throw Object.assign(new Error("User rejected"),{code:4001})}
  return window.testRequest(method)
-};window.ethereum={request};window.noirwallet={isNoirWallet:true,zcash:{request,on(){},removeListener(){}}};`,
+};${shielded ? "" : "window.ethereum={request};"}window.noirwallet={isNoirWallet:true,${shielded ? 'version:"2.2.1",ethereum:{request},' : ""}zcash:{request,on(){},removeListener(){}}};`,
   });
   let previews = 0,
     preparations = 0;
@@ -98,8 +112,40 @@ test("simulated mainnet checkout pins a custom token through funding, approval, 
       return send({ bnb: "6181450000000000", usdt: "0", block: "1" });
     if (key === "discover") return send([]);
     if (key === "price") return send(null);
+    if (key === "custody-proof") {
+      expect(shielded).toBe(true);
+      expect(requested).toBe(false);
+      expect(r.request().postDataJSON()).toEqual({ id: source });
+      requested = true;
+      return send({
+        txid: source,
+        height: shieldedProof.height,
+        confirmations: shieldedProof.confirmations,
+        time: Math.floor(Date.now() / 1000),
+        fee: shieldedProof.feeZat,
+        transparentInputs: 0,
+        inputScripts: [],
+        shieldedNet: -1001000,
+        outputs: [
+          {
+            amount: 1000000,
+            address: t(3),
+            script: "76a914" + "03".repeat(20) + "88ac",
+            spent: true,
+          },
+        ],
+      });
+    }
     if (!["pilot", "zec-buy"].includes(key)) return r.abort();
-    const { auth, ticket, action, hash, offer } = r.request().postDataJSON();
+    const body = r.request().postDataJSON();
+    const { auth, ticket, action, hash, offer, revoke } = body;
+    expect(!!auth.terms.shielded).toBe(shielded);
+    if (shielded && action === "review" && !revoke) {
+      expect(statusVerified).toBe(true);
+      expect(body.checkShielded).toBe(true);
+    } else if (shielded && action === "status" && requested) {
+      expect(body.checkShielded).toBe(true);
+    } else expect(body).not.toHaveProperty("checkShielded");
     expect(auth.terms.buy.target).toBe(target);
     const order = purchaseIntent(auth.terms, amount);
     const pricing = {
@@ -137,30 +183,42 @@ test("simulated mainnet checkout pins a custom token through funding, approval, 
       });
     if (action === "recheck")
       return send({ unused: true, signature: ticket.signature, market });
-    if (action === "status")
+    if (action === "status") {
+      expect(body.source).toBe(source);
+      if (shielded && !requested)
+        return send({
+          status: "SUCCESS",
+          verified: false,
+          issue: "check-shielded",
+        });
+      statusVerified = true;
       return send({
         status: "SUCCESS",
         verified: true,
+        ...(shielded ? { shieldedProof } : {}),
         delivered: amount,
         available: amount,
-        source: "a".repeat(64),
+        source,
         recipient,
         minimum: amount,
         destination: ["0x" + "3".repeat(64)],
         blocks: ["101"],
       });
+    }
     if (action === "review") {
       if (blocked)
         return r.fulfill({ status: 409, json: { reason: "Below minimum" } });
       const deadline = BigInt(Math.floor(Date.now() / 1000) + 90);
-      const tx = approved
-        ? swap(recipient, route, order.spend, BigInt(market.min), deadline)
-        : approve(recipient, route, order.spend);
+      const tx = revoke
+        ? approve(recipient, route, 0n)
+        : approved
+          ? swap(recipient, route, order.spend, BigInt(market.min), deadline)
+          : approve(recipient, route, order.spend);
       return send({
-        action: approved ? "swap" : "approve",
+        action: revoke ? "revoke" : approved ? "swap" : "approve",
         order: bindMarket(order).id,
         route,
-        quote: ++reviews % 2 === 0 ? "1999900" : market.quote,
+        quote: !revoke && ++reviews % 2 === 0 ? "1999900" : market.quote,
         min: market.min,
         deadline: String(deadline),
         gas: "120000",
@@ -211,19 +269,32 @@ test("simulated mainnet checkout pins a custom token through funding, approval, 
     page.getByRole("button", { name, exact: typeof name === "string" }).click();
   const fill = (name: string | RegExp, v: string) =>
     page.getByLabel(name).fill(v);
-  await page.goto("/trade?chain=56&token=" + target);
+  await page.goto(
+    "/trade?chain=56&token=" + target + (shielded ? "&source=shielded" : ""),
+  );
   await click("Connect Noir");
   await click("Connect Noir mainnet");
   await expect(page.getByText("Noir connected")).toBeVisible();
   await expect(page.getByText(/Available 0.00000000/)).toHaveCount(0);
-  await click("Connect BSC");
-  await click("Browser wallet");
+  if (!shielded) {
+    await click("Connect BSC");
+    await click("Browser wallet");
+  } else {
+    await expect(
+      page.getByRole("button", { name: "Shielded", exact: true }),
+    ).toHaveAttribute("aria-pressed", "true");
+    expect(calls).toContain("eth_requestAccounts");
+  }
   await fill("You pay · ZEC", "0.04");
   await fill("Your minimum · IRIS", "1");
   await fill("Gas limit · BNB", "0.01");
   await click("Set expiry in 2 hours");
   const review = page.getByRole("button", { name: "Review ZEC purchase" });
-  await expect(page.getByText(/Insufficient transparent ZEC/)).toBeVisible();
+  await expect(
+    page.getByText(
+      shielded ? /Insufficient shielded ZEC/ : /Insufficient transparent ZEC/,
+    ),
+  ).toBeVisible();
   await expect(
     page.getByText(/Insufficient BNB for this gas limit/),
   ).toBeVisible();
@@ -264,8 +335,22 @@ test("simulated mainnet checkout pins a custom token through funding, approval, 
   await fill(/Local recovery password/, pass);
   await click("Open local record");
   await click("Check provider and BSC");
+  if (shielded) {
+    await expect(page.getByText(/Delivery unverified/)).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "Review next purchase step" }),
+    ).toHaveCount(0);
+    expect(requested).toBe(false);
+    await click("Check shielded inputs");
+    await expect(page.getByText(/Shielded inputs verified/)).toBeVisible();
+    expect(statusVerified).toBe(false);
+    await click("Check provider and BSC");
+  }
+  await expect(
+    page.getByRole("heading", { name: "BSC delivery verified" }),
+  ).toBeVisible();
   await click("Connect BSC");
-  await click("Browser wallet");
+  await click(shielded ? "NoirWallet · BNB Chain" : "Browser wallet");
   await click("Review next purchase step");
   expect(calls).not.toContain("eth_sendTransaction");
   await expect(page.getByText(/Estimates may move up to 5 bps/)).toBeVisible();
@@ -287,6 +372,12 @@ test("simulated mainnet checkout pins a custom token through funding, approval, 
   await expect(page.getByText(/Exact allowance granted/)).toBeVisible({
     timeout: 25000,
   });
+  if (shielded) {
+    await click("Review allowance revocation");
+    await expect(
+      page.getByRole("button", { name: "Revoke USDT allowance in wallet" }),
+    ).toBeVisible();
+  }
   blocked = true;
   await click("Review next purchase step");
   await expect(page.getByText(/Below minimum/)).toBeVisible();
@@ -309,4 +400,4 @@ test("simulated mainnet checkout pins a custom token through funding, approval, 
   expect(
     await page.evaluate(() => document.body.scrollWidth <= innerWidth),
   ).toBe(true);
-});
+}

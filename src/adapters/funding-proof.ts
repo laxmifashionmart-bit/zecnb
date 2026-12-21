@@ -7,7 +7,9 @@ import { verifyShieldedDeposit } from "./zcash-receipt";
 // Funding deposits are routinely swept by 1Click. Check their original
 // transaction output, not whether that output is still spendable.
 export function shieldedFunding(
-  record: Saved,
+  record: Pick<Saved, "ticket" | "source"> & {
+    auth: Pick<Saved["auth"], "terms">;
+  },
   receipt: NativeReceipt,
   now = Date.now(),
 ) {

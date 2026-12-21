@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { readFile } from "node:fs/promises";
 import { createBase58check } from "@scure/base";
 import { sha256 } from "@noble/hashes/sha2.js";
 
@@ -88,6 +89,8 @@ for (const shielded of [false, true])
       });
       const actions: string[] = [],
         lookups: unknown[] = [];
+      const statusChecks: unknown[] = [];
+      const evidence = { height: 3700000, confirmations: 24, feeZat: 1000 };
       await page.route("**/api/**", async (r) => {
         const path = new URL(r.request().url()).pathname;
         if (path === "/api/health")
@@ -99,12 +102,13 @@ for (const shielded of [false, true])
           return r.fulfill({
             json: {
               txid: source,
-              height: 3700000,
-              confirmations: 24,
+              height: evidence.height,
+              confirmations: evidence.confirmations,
               time: Math.floor(Date.now() / 1000),
-              fee: 1000,
-              transparentInputs: 0,
-              inputScripts: [],
+              fee: evidence.feeZat,
+              // A mixed source does not prove the selected shielded pool.
+              transparentInputs: lookups.length === 1 ? 1 : 0,
+              inputScripts: lookups.length === 1 ? ["00"] : [],
               shieldedNet: -101000,
               outputs: [
                 {
@@ -118,7 +122,10 @@ for (const shielded of [false, true])
           });
         }
         if (path !== "/api/pilot") return r.abort();
-        const { action, auth, ticket } = r.request().postDataJSON();
+        const body = r.request().postDataJSON();
+        const { action, auth, ticket } = body;
+        if (action !== "status" || !shielded)
+          expect(body).not.toHaveProperty("checkShielded");
         expect(Object.keys(auth).sort()).toEqual(["signature", "terms"]);
         expect(auth.terms.recipient).toBe(evm);
         expect(auth.terms.refund).toBe(refund);
@@ -149,6 +156,32 @@ for (const shielded of [false, true])
           return r.fulfill({
             json: { unused: true, signature: ticket.signature },
           });
+        if (shielded && action === "status") {
+          expect(body.source).toBe(source);
+          statusChecks.push(body.checkShielded);
+          if (body.checkShielded !== true)
+            return r.fulfill({
+              json: {
+                status: "SUCCESS",
+                verified: false,
+                issue: "check-shielded",
+              },
+            });
+          return r.fulfill({
+            json: {
+              status: "SUCCESS",
+              verified: true,
+              recipient: evm,
+              source,
+              minimum: ticket.minimum,
+              delivered: ticket.minimum,
+              available: ticket.minimum,
+              destination: ["0x" + "3".repeat(64)],
+              blocks: ["125"],
+              shieldedProof: { ...evidence, withinFeeCap: true },
+            },
+          });
+        }
         return r.fulfill({ json: { status: "PROCESSING", verified: false } });
       });
       const click = async (name: string | RegExp) =>
@@ -234,19 +267,67 @@ for (const shielded of [false, true])
       });
       expect(log).not.toContain("zcash_shieldFunds");
       expect(lookups).toEqual([]);
+      await click("Check provider and BSC");
+      await expect(page.getByText(/Delivery unverified/)).toBeVisible();
+      expect(lookups).toEqual([]);
+      expect(actions).toEqual(["preview", "prepare", "recheck", "status"]);
       if (shielded) {
+        const downloadButton = page.getByRole("button", {
+          name: "Export linked transaction evidence",
+        });
+        await expect(downloadButton).toHaveCount(0);
+        await click("Check shielded inputs");
+        await expect(
+          page.getByText(/Shielded inputs unverified/),
+        ).toBeVisible();
+        await click("Check provider and BSC");
+        await expect.poll(() => statusChecks.length).toBe(2);
+        expect(statusChecks).toEqual([undefined, undefined]);
+        await expect(downloadButton).toHaveCount(0);
         await click("Check shielded inputs");
         await expect(page.getByText(/Shielded inputs verified/)).toBeVisible();
-        expect(lookups).toEqual([{ id: source }]);
+        expect(lookups).toEqual([{ id: source }, { id: source }]);
+        await click("Check provider and BSC");
+        await expect(
+          page.getByRole("heading", { name: "BSC delivery verified" }),
+        ).toBeVisible();
+        expect(statusChecks).toEqual([undefined, undefined, true]);
+        const download = page.waitForEvent("download");
+        await downloadButton.click();
+        const file = await download;
+        expect(file.suggestedFilename()).toBe("zecnb-mainnet-evidence.json");
+        const text = await readFile(await file.path(), "utf8");
+        const exported = JSON.parse(text);
+        expect(exported).toMatchObject({
+          zecTxid: source,
+          recipient: evm,
+          shieldedProof: evidence,
+        });
+        for (const privateValue of [
+          password,
+          refund,
+          "A".repeat(88),
+          "0x" + "1".repeat(130),
+        ])
+          expect(text).not.toContain(privateValue);
+        expect(text).not.toMatch(
+          /"(auth|refund|signature|available|session|accessToken)"\s*:/,
+        );
+        // Local recovery restores the transfer, never the explorer permission.
+        await page.reload();
+        await page.getByLabel(/Local recovery password/).fill(password);
+        await click("Open local record");
+        await click("Check provider and BSC");
+        await expect(page.getByText(/Delivery unverified/)).toBeVisible();
+        expect(statusChecks).toEqual([undefined, undefined, true, undefined]);
+        expect(lookups).toHaveLength(2);
+        await expect(downloadButton).toHaveCount(0);
       } else
         await expect(
           page.getByRole("button", { name: "Check shielded inputs" }),
         ).toHaveCount(0);
-      await click("Check provider and BSC");
-      await expect(page.getByText(/Delivery unverified/)).toBeVisible();
       expect(payments).toHaveLength(1);
       expect(log).not.toContain("eth_sendTransaction");
-      expect(actions).toEqual(["preview", "prepare", "recheck", "status"]);
     },
   );
 

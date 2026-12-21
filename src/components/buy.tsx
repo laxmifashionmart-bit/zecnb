@@ -28,6 +28,7 @@ const labels = {
 };
 type Props = {
   record: Saved;
+  checkShielded: boolean;
   password: string;
   w: WalletState;
   save: (r: Saved) => void;
@@ -37,6 +38,7 @@ type Props = {
 };
 export function Purchase({
   record,
+  checkShielded,
   password,
   w,
   save,
@@ -111,6 +113,7 @@ export function Purchase({
         {
           ...query,
           action: "review",
+          ...(!revoke && checkShielded ? { checkShielded: true } : {}),
           paid: state.paid,
           revoke: revoke ? approved : undefined,
         },

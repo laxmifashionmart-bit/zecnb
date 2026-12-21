@@ -118,6 +118,15 @@ function observers(activity: Activity, shielded: boolean): Row[] {
         ? "ZECNB sees refund and recipient addresses. RPCs receive the token, amount, limit and connected BSC account. Market services see searches and contracts."
         : "ZECNB receives the amount, refund address and recipient. BSC RPCs see balance and delivery checks for the account.",
     ],
+    ...(shielded
+      ? [
+          [
+            Search,
+            "Blockchair",
+            "If you choose Check shielded inputs, ZECNB sends your Zcash transaction ID to Blockchair. When 1Click omits that ID, ZECNB can repeat the lookup for delivery and purchase reviews until you reload.",
+          ] as const,
+        ]
+      : []),
     [
       Wallet,
       "Your wallet",

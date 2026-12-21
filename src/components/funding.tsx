@@ -63,45 +63,37 @@ const actionErrors = {
     "Evidence unavailable. Check your wallet and try tracking later. Never resend.",
   unlock: "Could not open this browser’s receipt. Check the local password.",
 };
-function InputCheck({ record }: { record: Saved }) {
-  const [proof, show] = useState<ReturnType<typeof shieldedFunding>>();
-  const [message, setMessage] = useState("");
-  const [busy, B] = useState(false);
-  async function check() {
-    if (busy) return;
-    B(true);
-    show(undefined);
-    setMessage("");
-    try {
-      const receipt = await api<NativeReceipt>("custody-proof", {
-        id: record.source,
-      });
-      show(shieldedFunding(record, receipt));
-    } catch (e) {
-      setMessage(
-        e instanceof Error && e.message === "Wait for 24 Zcash confirmations."
-          ? e.message
-          : "Shielded inputs unverified. A mixed transaction, missing index data or a mismatched output cannot establish shielded funding.",
-      );
-    } finally {
-      B(false);
-    }
-  }
+type InputProof = ReturnType<typeof shieldedFunding>;
+function InputCheck({
+  proof,
+  message,
+  disabled,
+  checking,
+  check,
+}: {
+  proof?: InputProof;
+  message: string;
+  disabled: boolean;
+  checking: boolean;
+  check: () => void;
+}) {
   return (
     <div className="stack summary">
       <b>Shielded input check</b>
       <small>
-        Optional · Sends the Zcash transaction ID to Blockchair via ZECNB. This
-        checks the source pool and exact public deposit after 24 confirmations.
-        It cannot identify the sender.
+        Optional · ZECNB sends this transaction ID to Blockchair to check the
+        source pool and exact public deposit after 24 confirmations. The check
+        cannot identify the sender. If 1Click omits the ID, ZECNB may repeat
+        this lookup during delivery checks and purchase reviews for this
+        transfer until you reload or close the record.
       </small>
       <button
         className="btn secondary small"
         type="button"
-        disabled={busy}
+        disabled={disabled}
         onClick={check}
       >
-        {busy ? "Checking Zcash…" : "Check shielded inputs"}
+        {checking ? "Checking Zcash…" : "Check shielded inputs"}
       </button>
       {message && <p role="status">{message}</p>}
       {proof && (
@@ -153,6 +145,23 @@ export function Funding({
     [txid, X] = useState(""),
     [result, U] = useState<Result>(),
     [clock, D] = useState(0);
+  // An explorer lookup is opt-in for one exact ticket and Zcash ID. Never
+  // persist the permission in the encrypted order or share it across tabs.
+  const [checked, setChecked] = useState<{
+      ticket: string;
+      proof: InputProof;
+    }>(),
+    [checking, setChecking] = useState(false),
+    [checkMessage, setCheckMessage] = useState("");
+  const session = useRef(0);
+  const candidate =
+    saved?.source ?? (txid ? sourceId.safeParse(txid.trim()).data : undefined);
+  const inputProof =
+    saved?.auth.terms.shielded &&
+    checked?.ticket === saved.ticket.signature &&
+    checked.proof.source === candidate
+      ? checked.proof
+      : undefined;
   const barrier = useRef(false);
   // Async quote and payment checks can outlive a wallet or screen change.
   // Invalidate the entire in-flight action even if an account switches back.
@@ -198,6 +207,9 @@ export function Funding({
     }
     const sync = (e: StorageEvent) => {
       if (!e.key || e.key === pilotKey) {
+        session.current++;
+        setChecked(undefined);
+        setCheckMessage("");
         R(undefined);
         S(undefined);
         U(undefined);
@@ -486,8 +498,34 @@ export function Funding({
       },
     );
   }
+  async function checkInputs() {
+    ensure(saved?.auth.terms.shielded && candidate);
+    const current = session.current;
+    setChecking(true);
+    setCheckMessage("");
+    setChecked(undefined);
+    try {
+      const receipt = await api<NativeReceipt>("custody-proof", {
+        id: candidate,
+      });
+      const proof = shieldedFunding({ ...saved, source: candidate }, receipt);
+      if (current !== session.current) return;
+      setChecked({ ticket: saved.ticket.signature, proof });
+    } catch (e) {
+      if (current !== session.current) return;
+      if (result?.shieldedProof) U(undefined);
+      setCheckMessage(
+        e instanceof Error && e.message === "Wait for 24 Zcash confirmations."
+          ? e.message
+          : "Shielded inputs unverified. A mixed transaction, missing index data or a mismatched output cannot establish shielded funding.",
+      );
+    } finally {
+      setChecking(false);
+    }
+  }
   async function track() {
     ensure(saved);
+    const current = session.current;
     let record = saved;
     if (!record.source && txid) {
       record = { ...saved, source: sourceId.parse(txid.trim()) };
@@ -499,6 +537,7 @@ export function Funding({
       );
       await account(evm.p, false, record.auth.terms.recipient);
     }
+    if (current !== session.current) return;
     const check = await api<Result>(
       "pilot",
       {
@@ -506,13 +545,21 @@ export function Funding({
         auth: record.auth,
         ticket: record.ticket,
         source: record.source,
+        ...(inputProof ? { checkShielded: true } : {}),
       },
       undefined,
       w.access(record.auth.terms),
     );
+    if (current !== session.current) return;
     if (check.verified) {
       ensure(
         check.source === record.source &&
+          (!check.shieldedProof ||
+            (inputProof &&
+              check.shieldedProof.height === inputProof.height &&
+              check.shieldedProof.feeZat === inputProof.feeZat &&
+              Number.isSafeInteger(check.shieldedProof.confirmations) &&
+              check.shieldedProof.confirmations >= 24)) &&
           check.recipient === record.auth.terms.recipient &&
           check.destination?.length &&
           check.delivered &&
@@ -520,6 +567,7 @@ export function Funding({
       );
       if (!saved.source) {
         await updateSource(record, password);
+        if (current !== session.current) return;
         S(record);
       }
     }
@@ -661,9 +709,6 @@ export function Funding({
                   ? "Confidential settlement requested"
                   : "Public settlement"}
               </p>
-              {saved.auth.terms.shielded && saved.source && (
-                <InputCheck record={saved} key={saved.source} />
-              )}
               <details>
                 <summary>Private tracking details</summary>
                 <p>1Click reference · {saved.ticket.reference}</p>
@@ -691,11 +736,22 @@ export function Funding({
                     onChange={(e) => {
                       X(e.target.value);
                       U(undefined);
+                      setChecked(undefined);
+                      setCheckMessage("");
                     }}
                     placeholder="64 hexadecimal characters"
                     disabled={busy}
                   />
                 </label>
+              )}
+              {saved.auth.terms.shielded && candidate && (
+                <InputCheck
+                  proof={inputProof}
+                  message={checkMessage}
+                  disabled={busy || trading}
+                  checking={checking}
+                  check={() => run("status", checkInputs)}
+                />
               )}
               <button
                 className="btn"
@@ -713,11 +769,22 @@ export function Funding({
                         {usdt(result.delivered)} received on chain 56
                       </strong>
                       <p>Balance when checked · {usdt(result.available)}</p>
-                      <p>
-                        The provider’s Zcash ID, USDT contract, finalized BSC
-                        transfers and balance changes match. This delivery check
-                        alone cannot establish the funding source.
-                      </p>
+                      {result.shieldedProof ? (
+                        <p>
+                          1Click omitted the Zcash transaction ID. ZECNB checked
+                          Blockchair for shielded inputs and matched the deposit
+                          at block {result.shieldedProof.height} with{" "}
+                          {result.shieldedProof.confirmations} confirmations.
+                          The USDT contract, finalized BSC transfers and balance
+                          changes match the provider’s delivery.
+                        </p>
+                      ) : (
+                        <p>
+                          The provider’s Zcash ID, USDT contract, finalized BSC
+                          transfers and balance changes match. This delivery
+                          check alone cannot establish the funding source.
+                        </p>
+                      )}
                       {result.destination?.map((hash, i) => (
                         <a
                           key={hash}
@@ -735,8 +802,19 @@ export function Funding({
                           download(
                             {
                               app: "ZECNB",
-                              scope:
-                                "Provider-linked native ZEC and independently verified BSC delivery. Recheck hashes separately.",
+                              scope: result.shieldedProof
+                                ? "ZECNB verified shielded ZEC inputs and the exact deposit using Blockchair. 1Click omitted the Zcash ID. BSC delivery verified separately."
+                                : "Provider-linked native ZEC and independently verified BSC delivery. Recheck hashes separately.",
+                              ...(result.shieldedProof
+                                ? {
+                                    shieldedProof: {
+                                      height: result.shieldedProof.height,
+                                      confirmations:
+                                        result.shieldedProof.confirmations,
+                                      feeZat: result.shieldedProof.feeZat,
+                                    },
+                                  }
+                                : {}),
                               zecTxid: result.source,
                               zecZatoshis: saved.auth.terms.amount,
                               chain: 56,
@@ -760,6 +838,20 @@ export function Funding({
                         balance, refund details and provider signature.
                       </small>
                     </>
+                  ) : result.issue === "check-shielded" ? (
+                    <p role="status">
+                      Delivery unverified. 1Click omitted the Zcash transaction
+                      ID.{" "}
+                      {inputProof
+                        ? "The deposit matches. Select Check provider and BSC again."
+                        : "Use the original transaction ID from NoirWallet. Select Check shielded inputs, then Check provider and BSC."}
+                    </p>
+                  ) : result.issue === "shielded-unverified" ? (
+                    <p role="status">
+                      Delivery unverified. Wait for 24 Zcash confirmations,
+                      confirm the original ID in NoirWallet and retry Check
+                      provider and BSC for this request. Never resend ZEC.
+                    </p>
                   ) : (
                     <p>
                       Delivery unverified. Wait for confirmations. For a failed,
@@ -776,6 +868,9 @@ export function Funding({
                 (result?.verified || saved.purchase) && (
                   <Purchase
                     record={saved}
+                    checkShielded={
+                      !!(inputProof && result?.verified && result.shieldedProof)
+                    }
                     password={password}
                     save={S}
                     w={w}

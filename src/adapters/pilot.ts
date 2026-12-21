@@ -19,6 +19,8 @@ import {
 import { read, fresh } from "./bsc";
 import { codeAt } from "./asset";
 import { delivery } from "./settlement";
+import { custodyProof } from "./custody-proof";
+import { shieldedFunding } from "./funding-proof";
 import { USDT } from "../domain/registry";
 import { ensure, raw } from "../domain/amount";
 import {
@@ -68,6 +70,7 @@ export const payload = z.discriminatedUnion("action", [
       auth: historyAuth,
       ticket: ticketSchema,
       source: sourceId.optional(),
+      checkShielded: z.literal(true).optional(),
     })
     .strict(),
 ]);
@@ -324,9 +327,9 @@ export async function pilot(data: z.infer<typeof payload>, session?: string) {
   const current = session
     ? await api(path, undefined, session)
     : await api(path);
-  const status = bindStatus(current, t, ticket, assets);
-  const details = current.swapDetails;
   if (data.action === "recheck") {
+    const status = bindStatus(current, t, ticket, assets);
+    const details = current.swapDetails;
     checkTicket(t, ticket);
     ensure(
       status === "PENDING_DEPOSIT" &&
@@ -342,28 +345,72 @@ export async function pilot(data: z.infer<typeof payload>, session?: string) {
       : undefined;
     return { unused: true, signature: ticket.signature, market };
   }
-  const result: Result = { status, verified: false };
-  if (!data.source || status !== "SUCCESS") return result;
+  return verifyDelivery(
+    current,
+    t,
+    ticket,
+    assets,
+    data.source,
+    data.checkShielded,
+  );
+}
+
+// Read-only settlement verification. The HTTP handler authenticates the
+// wallet first. Only server-fetched provider and chain data are used here.
+export async function verifyDelivery(
+  current: Awaited<ReturnType<typeof api>>,
+  t: PilotTerms,
+  ticket: Ticket,
+  assets: Assets,
+  source?: string,
+  checkShielded = false,
+): Promise<Result> {
+  const status = bindStatus(current, t, ticket, assets);
+  const result = { status, verified: false };
+  if (!source || status !== "SUCCESS") return result;
+  const details = current.swapDetails;
   const origin = details?.originChainTxHashes;
   ensure(
-    Array.isArray(origin) &&
-      origin.length === 1 &&
-      sourceId.parse(origin[0].hash) === data.source,
-  );
-  ensure(
-    details.amountIn === t.amount &&
+    details?.amountIn === t.amount &&
       (!details.depositedAmount || details.depositedAmount === t.amount) &&
       raw(details.amountOut) >= raw(ticket.minimum),
+    "Provider amounts do not match the funded order.",
   );
+  let independentSource: ReturnType<typeof shieldedFunding> | undefined;
+  if (t.shielded && Array.isArray(origin) && origin.length === 0) {
+    // 1Click can settle a shielded deposit without indexing its txid.
+    // Require exact, unrefunded funding plus an independent Zcash lookup.
+    ensure(
+      details.depositedAmount === t.amount && details.refundedAmount === "0",
+      "Provider amounts do not match the funded order.",
+    );
+    if (!checkShielded) return { ...result, issue: "check-shielded" };
+    try {
+      independentSource = shieldedFunding(
+        { auth: { terms: t }, ticket, source },
+        await custodyProof({ id: source }),
+      );
+    } catch {
+      return { ...result, issue: "shielded-unverified" };
+    }
+  } else {
+    ensure(
+      Array.isArray(origin) &&
+        origin.length === 1 &&
+        origin[0]?.hash === source,
+      "Check the original Zcash ID. The provider record does not match.",
+    );
+  }
   // The status request has its own correlation ID. Keep the original
   // support reference, after bindStatus checked the exact signed quote.
   const proof = correlate(
     current,
-    origin[0].hash,
+    source,
     ticket.reference,
     t.recipient,
     details.amountOut,
     ticket.signature,
+    independentSource,
   );
   const confirmed = await read(async (c) => {
     const verified = await delivery(
@@ -371,7 +418,7 @@ export async function pilot(data: z.infer<typeof payload>, session?: string) {
       {
         recipient: t.recipient,
         reference: ticket.reference,
-        source: origin[0].hash,
+        source,
         firstBlock: raw(ticket.block),
         spend: raw(ticket.minimum),
       },
@@ -396,7 +443,8 @@ export async function pilot(data: z.infer<typeof payload>, session?: string) {
     status,
     verified: true,
     recipient: t.recipient,
-    source: data.source,
+    source,
+    ...(independentSource && { shieldedProof: independentSource }),
     destination: proof.destination,
     minimum: ticket.minimum,
   };
@@ -409,6 +457,7 @@ const order = z
 const tradePayload = z.discriminatedUnion("action", [
   order.extend({
     action: z.literal("review"),
+    checkShielded: z.literal(true).optional(),
     paid: z.string().regex(/^(0|[1-9][0-9]{0,77})$/),
     revoke: routeSchema.optional(),
   }),
@@ -450,9 +499,19 @@ export async function trade(rawData: unknown, session?: string) {
   const result: Result = data.revoke
     ? { verified: false, status: "REVOKE" }
     : ((await pilot(
-        { action: "status", auth, ticket, source },
+        {
+          action: "status",
+          auth,
+          ticket,
+          source,
+          checkShielded: data.checkShielded,
+        },
         session,
       )) as Result);
+  ensure(
+    !result.issue,
+    "Recheck shielded inputs and delivery on the original record.",
+  );
   return read((c) =>
     nextBuy(c, t, ticket, result, raw(data.paid, true), data.revoke),
   );

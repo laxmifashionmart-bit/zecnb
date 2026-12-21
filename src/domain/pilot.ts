@@ -175,6 +175,13 @@ export type Pricing = {
 export type Result = {
   status: string;
   verified: boolean;
+  issue?: "check-shielded" | "shielded-unverified";
+  shieldedProof?: {
+    height: number;
+    confirmations: number;
+    feeZat: number;
+    withinFeeCap: boolean;
+  };
   source?: string;
   destination?: string[];
   delivered?: string;

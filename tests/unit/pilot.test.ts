@@ -15,6 +15,7 @@ import {
   pilotEnabled,
   payload,
   bindStatus,
+  trade,
 } from "../../src/adapters/pilot";
 import {
   pilotTerms,
@@ -24,12 +25,14 @@ import {
   checkTicket,
   sourceId,
 } from "../../src/domain/pilot";
-import { USDT } from "../../src/domain/registry";
+import { USDT, CAKE } from "../../src/domain/registry";
 
 const mocks = vi.hoisted(() => ({
   manager: "",
   api: vi.fn(),
   deliver: vi.fn(),
+  lookup: vi.fn(),
+  nextBuy: vi.fn(),
 }));
 vi.mock("@defuse-protocol/one-click-sdk-typescript", async (load) => {
   const actual =
@@ -44,6 +47,13 @@ vi.mock("../../src/adapters/funding", async (load) => ({
   ...(await load<typeof import("../../src/adapters/funding")>()),
   api: mocks.api,
   catalog: async () => assets,
+}));
+vi.mock("../../src/adapters/custody-proof", () => ({
+  custodyProof: mocks.lookup,
+}));
+vi.mock("../../src/adapters/buy", async (load) => ({
+  ...(await load<typeof import("../../src/adapters/buy")>()),
+  nextBuy: mocks.nextBuy,
 }));
 vi.mock("../../src/adapters/settlement", () => ({ delivery: mocks.deliver }));
 vi.mock("../../src/adapters/asset", () => ({ codeAt: vi.fn() }));
@@ -482,4 +492,196 @@ it("binds the selected source and settlement mode and rejects public substitutio
     /session required/,
   );
   expect(mocks.api).not.toHaveBeenCalled();
+});
+
+describe("1Click success with no indexed source hash", () => {
+  async function funded(shielded = true) {
+    await auth();
+    vi.stubEnv("ZECNB_ENABLE_ZEC_BUYS", "true");
+    const terms = pilotTerms.parse({
+      ...t,
+      ...(shielded ? { shielded: true } : {}),
+      buy: {
+        target: CAKE,
+        decimals: 18,
+        symbol: "CAKE",
+        code: dest,
+        implementation: dest,
+        spend: "2900000",
+        floor: "1000000",
+        slip: 50,
+        gasCap: "100000000000000",
+        expiry: String(Math.floor(t.issued / 1000) + 7200),
+      },
+    });
+    const verified = {
+      terms,
+      signature: await owner.signMessage({
+        message: pilotMessage(terms, origin),
+      }),
+    };
+    const firm = signed(false, {}, {}, terms);
+    const ticket = {
+      binding: "1200000",
+      deposit: address(2),
+      reference: firm.correlationId!,
+      signature: firm.signature,
+      minimum: t.floor,
+      estimate: "3150000",
+      block: "42",
+      expires: Date.parse(firm.timestamp) + 30000,
+      deadline: t.issued + 3600000,
+    };
+    const current = {
+      status: "SUCCESS",
+      quoteResponse: firm,
+      swapDetails: {
+        amountIn: t.amount,
+        depositedAmount: t.amount,
+        refundedAmount: "0",
+        amountOut: "3150000",
+        originChainTxHashes: [],
+        destinationChainTxHashes: [{ hash: dest }],
+      },
+    };
+    const receipt = {
+      txid: source,
+      height: 1500,
+      confirmations: 24,
+      time: Math.floor(t.issued / 1000),
+      fee: 3000,
+      inputScripts: [],
+      transparentInputs: 0,
+      shieldedNet: -1003000,
+      outputs: [
+        {
+          address: ticket.deposit,
+          amount: 1000000,
+          script: "76a914" + "02".repeat(20) + "88ac",
+          spent: true,
+        },
+      ],
+    };
+    mocks.api.mockResolvedValue(current);
+    mocks.lookup.mockResolvedValue(receipt);
+    mocks.deliver.mockResolvedValue({
+      delivered: 3150000n,
+      wallet: { usdt: 3200000n },
+    });
+    const request = {
+      action: "status" as const,
+      source,
+      auth: verified,
+      ticket,
+      checkShielded: true as const,
+    };
+    return { current, receipt, request };
+  }
+  it("requires opt-in, matches the swept shielded deposit and independently verifies BSC delivery", async () => {
+    const { request } = await funded();
+    expect(
+      payload.safeParse({ ...request, shieldedProof: { height: 1 } }).success,
+    ).toBe(false);
+    await expect(
+      pilot({ ...request, source: undefined }),
+    ).resolves.toMatchObject({ verified: false });
+    await expect(
+      pilot({ ...request, checkShielded: undefined }),
+    ).resolves.toEqual({
+      status: "SUCCESS",
+      verified: false,
+      issue: "check-shielded",
+    });
+    expect(mocks.lookup).not.toHaveBeenCalled();
+    expect(mocks.deliver).not.toHaveBeenCalled();
+    mocks.deliver.mockRejectedValueOnce(Error("not finalized"));
+    await expect(pilot(request)).resolves.toEqual({
+      status: "SUCCESS",
+      verified: false,
+    });
+    await expect(pilot(payload.parse(request))).resolves.toMatchObject({
+      status: "SUCCESS",
+      verified: true,
+      delivered: "3150000",
+      source,
+      destination: [dest],
+      shieldedProof: {
+        height: 1500,
+        confirmations: 24,
+        feeZat: 3000,
+        withinFeeCap: true,
+      },
+    });
+    expect(mocks.lookup).toHaveBeenCalledWith({ id: source });
+    expect(mocks.deliver).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ source, recipient: t.recipient }),
+      expect.objectContaining({ source, destination: [dest] }),
+      expect.any(Set),
+      true,
+    );
+  });
+  it("rejects unconfirmed, inconsistent or missing independent evidence", async () => {
+    const { request, receipt } = await funded();
+    for (const edit of [
+      { txid: "c".repeat(64) },
+      { confirmations: 23 },
+      { inputScripts: ["ab"], transparentInputs: 1 },
+      { outputs: [{ ...receipt.outputs[0], address: address(5) }] },
+      { outputs: [{ ...receipt.outputs[0], amount: 1 }], shieldedNet: -3001 },
+      { time: receipt.time - 600 },
+    ]) {
+      mocks.lookup.mockResolvedValueOnce({ ...receipt, ...edit });
+      await expect(pilot(request)).resolves.toMatchObject({
+        verified: false,
+        issue: "shielded-unverified",
+      });
+    }
+    mocks.lookup.mockRejectedValueOnce(Error("offline"));
+    await expect(pilot(request)).resolves.toMatchObject({
+      verified: false,
+      issue: "shielded-unverified",
+    });
+    expect(mocks.deliver).not.toHaveBeenCalled();
+  });
+  it("never overrides a conflicting or malformed origin, refund, changed terms or non-shielded transfer", async () => {
+    const { request, current } = await funded();
+    for (const edit of [
+      { originChainTxHashes: [{ hash: "a".repeat(64) }] },
+      { originChainTxHashes: [{ hash: source }, { hash: source }] },
+      { originChainTxHashes: undefined },
+      { originChainTxHashes: null },
+      { refundedAmount: "1" },
+      { depositedAmount: undefined },
+      { depositedAmount: "2" },
+      { amountIn: "2" },
+      { amountOut: "2" },
+    ]) {
+      mocks.api.mockResolvedValueOnce({
+        ...current,
+        swapDetails: { ...current.swapDetails, ...edit },
+      });
+      await expect(pilot(request)).rejects.toThrow();
+    }
+    await expect(
+      pilot({ ...request, ticket: { ...request.ticket, deposit: address(8) } }),
+    ).rejects.toThrow();
+    await expect(pilot((await funded(false)).request)).rejects.toThrow();
+    expect(mocks.lookup).not.toHaveBeenCalled();
+    expect(mocks.deliver).not.toHaveBeenCalled();
+  });
+  it("rechecks the native proof on purchase review and never trusts previous success", async () => {
+    const { request } = await funded();
+    const review = { ...request, action: "review", paid: "0" };
+    await expect(
+      trade({ ...review, checkShielded: undefined }),
+    ).rejects.toThrow(/Recheck shielded/);
+    expect(mocks.lookup).not.toHaveBeenCalled();
+    mocks.nextBuy.mockResolvedValueOnce({ action: "approve" });
+    await expect(trade(review)).resolves.toEqual({ action: "approve" });
+    mocks.lookup.mockRejectedValueOnce(Error("offline"));
+    await expect(trade(review)).rejects.toThrow(/Recheck shielded/);
+    expect(mocks.lookup).toHaveBeenCalledTimes(2);
+    expect(mocks.nextBuy).toHaveBeenCalledTimes(1);
+  });
 });
