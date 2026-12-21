@@ -384,7 +384,7 @@ describe("wallet refresh and the reviewed spend", () => {
 
 describe("NoirWallet transaction compatibility", () => {
   it.each(["approve", "swap"] as const)(
-    "preserves %s calldata and bounded simulation while Noir manages nonce and fees",
+    "uses matching minimal %s simulation and send calls while Noir manages nonce and fees",
     async (action) => {
       const offer = make(action);
       const calls: Array<{ method: string; params?: unknown[] }> = [];
@@ -430,7 +430,7 @@ describe("NoirWallet transaction compatibility", () => {
           calls.filter((r) => r.method === "eth_getTransactionCount"),
         ).toHaveLength(2);
         expect(calls.find((r) => r.method === "eth_call")?.params).toEqual([
-          { ...tx, gas: "0x186a0", gasPrice: "0xa" },
+          tx,
           "latest",
         ]);
         expect(calls.filter((r) => r.method === "eth_sendTransaction")).toEqual(
@@ -554,4 +554,93 @@ describe("NoirWallet transaction compatibility", () => {
       spy.mockRestore();
     }
   });
+});
+
+describe("purchase RPC diagnostics", () => {
+  it.each([
+    "eth_accounts",
+    "eth_chainId",
+    "eth_getTransactionCount",
+    "eth_call",
+    "eth_sendTransaction",
+  ])(
+    "identifies %s without leaking request data or issuing a second wallet request",
+    async (method) => {
+      const seen: string[] = [];
+      const provider = {
+        request: async (r: { method: string }) => {
+          seen.push(r.method);
+          if (r.method === method)
+            throw {
+              data: {
+                originalError: {
+                  code: "-32000",
+                  message:
+                    "execution reverted 0x" +
+                    "d".repeat(128) +
+                    " secret payload",
+                },
+              },
+            };
+          if (r.method === "eth_accounts") return [user];
+          if (r.method === "eth_chainId") return "0x38";
+          if (r.method === "eth_getTransactionCount") return 1;
+          if (r.method === "eth_call") return "0x01";
+          throw Error("Unexpected wallet call");
+        },
+      };
+      const reserve = vi.fn(),
+        release = vi.fn(),
+        shown = make("approve");
+      const failure = await sendBuy(
+        provider,
+        order,
+        ticket,
+        0n,
+        shown,
+        async () => shown,
+        reserve,
+        release,
+      ).catch((e: Error) => e);
+      expect(failure).toBeInstanceOf(Error);
+      const message = (failure as Error).message;
+      expect(message).toContain(method);
+      expect(message).toContain("-32000");
+      expect(message).toContain("reverted");
+      expect(message).not.toMatch(/0x|secret payload/);
+      const send = method === "eth_sendTransaction";
+      expect(message).toMatch(send ? /Submission unknown/ : /did not submit/);
+      expect(seen.filter((m) => m === "eth_sendTransaction")).toHaveLength(
+        send ? 1 : 0,
+      );
+      expect(reserve).toHaveBeenCalledTimes(send ? 1 : 0);
+      expect(release).not.toHaveBeenCalled();
+    },
+  );
+  it.each(["garbage", "0x00", null, "", "0xXYZ"])(
+    "refuses malformed or unsuccessful approval simulation %s",
+    async (result) => {
+      const request = async ({ method }: { method: string }) => {
+        if (method === "eth_accounts") return [user];
+        if (method === "eth_chainId") return "0x38";
+        if (method === "eth_getTransactionCount") return 1;
+        if (method === "eth_call") return result;
+        throw Error("Unexpected send");
+      };
+      const reserve = vi.fn();
+      await expect(
+        sendBuy(
+          { request },
+          order,
+          ticket,
+          0n,
+          make("approve"),
+          async () => make("approve"),
+          reserve,
+          vi.fn(),
+        ),
+      ).rejects.toThrow("eth_call");
+      expect(reserve).not.toHaveBeenCalled();
+    },
+  );
 });

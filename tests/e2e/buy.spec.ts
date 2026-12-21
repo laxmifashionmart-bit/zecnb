@@ -9,7 +9,7 @@ import { purchaseIntent } from "../../src/domain/buy";
 test("simulated mainnet checkout pins a custom token through funding, approval, price refusal, purchase and reload", async ({
   page,
 }) => checkout(page, false));
-test("Noir-only recovery in 2.3.0 preserves proof consent and exact calls after a 4200 rejection", async ({
+test("Noir-only recovery in 2.3.0 preserves proof consent and exact calls after eth_call and 4200 rejections", async ({
   page,
 }) => checkout(page, true));
 
@@ -25,21 +25,40 @@ async function checkout(page: Page, shielded: boolean) {
   const calls: string[] = [];
   // Count attempts separately from accepted sends. A field rejection has no
   // hash and must never advance the nonce or trigger a silent second prompt.
-  const attempts: unknown[] = [];
+  const attempts: unknown[] = [],
+    simulations: unknown[] = [];
+  function noirFields(tx: unknown) {
+    return (
+      tx !== null &&
+      typeof tx === "object" &&
+      Object.keys(tx).sort().join(",") === "data,from,to,value" &&
+      "value" in tx &&
+      tx.value === "0x0"
+    );
+  }
+  await page.exposeFunction("checkSimulation", (params: unknown[]) => {
+    simulations.push(params);
+    if (!shielded) return "ok";
+    if (
+      !Array.isArray(params) ||
+      params.length !== 2 ||
+      params[1] !== "latest" ||
+      !noirFields(params[0])
+    )
+      return "invalid";
+    return simulations.length === 1 ? "fail" : "ok";
+  });
   await page.exposeFunction("acceptFields", (params: unknown[]) => {
     attempts.push(params);
     if (!shielded) return true;
     const allowed =
-      Array.isArray(params) &&
-      params.length === 1 &&
-      params[0] !== null &&
-      typeof params[0] === "object" &&
-      Object.keys(params[0]).sort().join(",") === "data,from,to,value";
+      Array.isArray(params) && params.length === 1 && noirFields(params[0]);
     // Simulate the reported rejection once, even on the corrected request.
     return allowed && attempts.length > 1;
   });
-  // The first review loses its nonce while saving the pending step.
-  const initialNonces = ["0x0", "0x1"];
+  // The failed simulation consumes only the pre-simulation nonce read.
+  // The next wallet review loses its nonce while saving the pending step.
+  const initialNonces = shielded ? ["0x0", "0x0", "0x1"] : ["0x0", "0x1"];
   let reviews = 0;
   const shieldedProof = {
     height: 3700000,
@@ -86,6 +105,11 @@ async function checkout(page: Page, shielded: boolean) {
   });
   await page.addInitScript({
     content: `let decline=true;const request=async({method,params})=>{
+ if(method==="eth_call"){
+   const result=await window.checkSimulation(params);
+   if(result==="invalid") throw {code:-32602,message:"Unexpected Noir simulation parameters"};
+   if(result==="fail") throw {code:-32000,message:"RPC simulation unavailable"};
+ }
  if(method==="eth_sendTransaction" && !await window.acceptFields(params)){
    throw Object.assign(new Error('Transaction field "nonce" is not supported. Noir Wallet prepares its own nonce and fees.'),{code:4200});
  }
@@ -107,24 +131,21 @@ async function checkout(page: Page, shielded: boolean) {
   };
   const amount = "5000000000000000000";
   let reviewedSwapDeadline: bigint | undefined;
-  function expectedSend(tx: ReturnType<typeof approve>, nonce: number) {
+  function expectedCall(tx: ReturnType<typeof approve>) {
     const core = { from: recipient, to: tx.to, value: "0x0", data: tx.data };
+    return shielded
+      ? core
+      : { ...core, gas: toHex(120000), gasPrice: toHex(100000000) };
+  }
+  function expectedSend(tx: ReturnType<typeof approve>, nonce: number) {
+    const call = expectedCall(tx);
     return [
-      shielded
-        ? core
-        : {
-            ...core,
-            chainId: "0x38",
-            nonce: toHex(nonce),
-            gas: toHex(120000),
-            gasPrice: toHex(100000000),
-          },
+      shielded ? call : { ...call, chainId: "0x38", nonce: toHex(nonce) },
     ];
   }
-  const exactApproval = expectedSend(
-    approve(recipient, route, BigInt(amount)),
-    0,
-  );
+  const approval = approve(recipient, route, BigInt(amount));
+  const exactApproval = expectedSend(approval, 0);
+  const approvalSimulation = [expectedCall(approval), "latest"];
   await page.route("**/api/**", async (r) => {
     const key = new URL(r.request().url()).pathname.slice(5);
     const send = (json: unknown) => r.fulfill({ json });
@@ -393,6 +414,20 @@ async function checkout(page: Page, shielded: boolean) {
   expect(calls).not.toContain("eth_sendTransaction");
   await expect(page.getByText(/Estimates may move up to 5 bps/)).toBeVisible();
   await click("Approve exact USDT in wallet");
+  if (shielded) {
+    const alert = page.getByRole("alert").filter({ hasText: /eth_call/ });
+    await expect(alert).toBeVisible();
+    await expect(alert).toContainText(/-32000/);
+    await expect(page.getByText(/Pending or unknown/)).toHaveCount(0);
+    await expect(
+      page.getByRole("button", { name: "Review next purchase step" }),
+    ).toBeEnabled();
+    expect(simulations).toEqual([approvalSimulation]);
+    expect(attempts).toHaveLength(0);
+    expect(calls).not.toContain("eth_sendTransaction");
+    await click("Review next purchase step");
+    await click("Approve exact USDT in wallet");
+  }
   await expect(
     page.getByText(/Nonce changed. Wallet reports 1, BSC review expected 0/),
   ).toBeVisible();
@@ -459,6 +494,10 @@ async function checkout(page: Page, shielded: boolean) {
     BigInt(market.min),
     reviewedSwapDeadline!,
   );
+  expect(simulations).toEqual([
+    ...Array.from({ length: shielded ? 4 : 2 }, () => approvalSimulation),
+    [expectedCall(exactSwap), "latest"],
+  ]);
   expect(attempts).toEqual([...expectedApprovals, expectedSend(exactSwap, 1)]);
   expect(calls.filter((x) => x === "eth_sendTransaction")).toHaveLength(2);
   expect(calls.filter((x) => x === "zcash_sendTransaction")).toHaveLength(1);

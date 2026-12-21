@@ -2,8 +2,13 @@
 import { useEffect, useRef, useState } from "react";
 import { formatUnits, isHash, type Hash } from "viem";
 import { api, Wallets, type WalletState } from "./wallets";
-import { account } from "@/adapters/wallet";
-import { sendBuy, checkNonce, noirTransaction } from "@/adapters/submit";
+import {
+  sendBuy,
+  checkNonce,
+  noirTransaction,
+  purchaseAccount,
+  PurchaseFailure,
+} from "@/adapters/submit";
 import { ensure, raw, seconds } from "@/domain/amount";
 import {
   purchaseIntent,
@@ -84,7 +89,10 @@ export function Purchase({
     onBusy(true);
     notify("");
     try {
-      ensure(navigator.locks && source && steps.length < 12);
+      if (!navigator.locks || !source || steps.length >= 12)
+        throw new PurchaseFailure(
+          "Order lock unavailable. Reopen the original funding record and check its transaction history.",
+        );
       await navigator.locks.request(
         pilotKey,
         { ifAvailable: true },
@@ -96,14 +104,15 @@ export function Purchase({
     } catch (e) {
       set(undefined);
       notify(
-        e instanceof Error &&
-          /^(Wallet rejected a transaction field|Wallet canceled|Trade check:|Terms changed|Nonce changed|Nonce unavailable|Below your minimum|Expired review|Gas budget exceeded|Wallet simulation|Review expired|Order changed|Another tab|Account changed|Switch to|Route changed)/.test(
-            e.message,
-          )
+        e instanceof PurchaseFailure ||
+          (e instanceof Error &&
+            /^(Wallet disconnected|Wrong order|Wallet rejected a transaction field|Wallet canceled|Trade check:|Terms changed|Nonce changed|Nonce unavailable|Below your minimum|Expired review|Gas budget exceeded|Wallet simulation|Review expired|Order changed|Another tab|Account changed|Switch to|Route changed)/.test(
+              e.message,
+            ))
           ? e.message
           : pending
             ? "Transaction pending or unverified. Check wallet history and finality. Do not resend."
-            : "Review unavailable or canceled. Check wallet history before continuing. Unspent USDT stays in your wallet.",
+            : "Purchase check unavailable. Verify the original order and check wallet activity before continuing.",
       );
     } finally {
       active.current = false;
@@ -116,8 +125,8 @@ export function Purchase({
         w.evm &&
         (!revoke ? enabled && !state.stopped && !receipt : approved),
     );
-    await account(w.evm.p, false, t.account);
-    const next = offerSchema.parse(
+    await purchaseAccount(w.evm.p, t);
+    const parsed = offerSchema.safeParse(
       await api(
         "zec-buy",
         {
@@ -131,7 +140,15 @@ export function Purchase({
         revoke ? undefined : w.access(auth.terms),
       ),
     );
-    ensure((next.action === "revoke") === revoke);
+    if (!parsed.success)
+      throw new PurchaseFailure(
+        "Purchase review · Invalid server response. No transaction sent.",
+      );
+    const next = parsed.data;
+    ensure(
+      (next.action === "revoke") === revoke,
+      "Terms changed. Review the required wallet action.",
+    );
     validateOffer(t, ticket, next, paid);
     if (approved)
       ensure(
@@ -139,7 +156,7 @@ export function Purchase({
           (revoke || next.action === "swap"),
         "Route changed. Revoke the prior allowance before a new approval.",
       );
-    await account(w.evm.p, false, t.account);
+    await purchaseAccount(w.evm.p, t);
     return next;
   }
   async function submit(shown: Offer) {
@@ -147,7 +164,19 @@ export function Purchase({
     set(undefined);
     let current = record;
     const persist = async (next: PurchaseState) => {
-      current = await savePurchase(current, next, password);
+      try {
+        current = await savePurchase(current, next, password);
+      } catch (error) {
+        if (next.pending?.hash)
+          throw new PurchaseFailure(
+            "Local order · Could not save the transaction hash. Recover it from wallet history. Do not resend.",
+          );
+        if (error instanceof Error && error.message.startsWith("Order changed"))
+          throw error;
+        throw new PurchaseFailure(
+          "Local order · Could not save the approval or swap step. Check browser storage and reopen the record before continuing.",
+        );
+      }
       save(current);
     };
     const startedAt = Date.now();
@@ -175,7 +204,7 @@ export function Purchase({
     );
     const p = w.evm.p;
     const prior = pending.offer;
-    await account(p, false, t.account);
+    await purchaseAccount(p, t);
     await checkNonce(p, t, prior.nonce);
     const check = await api<{ unused: boolean; nonce: number }>("zec-buy", {
       ...query,
@@ -184,7 +213,7 @@ export function Purchase({
       paid: state.paid,
     });
     ensure(check.unused === true && check.nonce === prior.nonce);
-    await account(p, false, t.account);
+    await purchaseAccount(p, t);
     await checkNonce(p, t, prior.nonce);
     save(
       await savePurchase(record, { ...state, pending: undefined }, password),
