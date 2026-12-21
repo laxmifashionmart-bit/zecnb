@@ -1,3 +1,4 @@
+import { historical } from "./archive";
 import { type Hash, erc20Abi, getAddress } from "viem";
 import { ensure, raw } from "../domain/amount";
 import { assertCall, swap, approve, spender } from "../domain/market";
@@ -36,8 +37,8 @@ export async function verify(c: RPC, p: Proof | Evidence) {
     gas === raw(p.gasWei) &&
       (r.status === "success") === (p.status === "completed"),
   );
-  const state = async (blockNumber: bigint) => {
-    const { asset } = await metadata(c, p.target, blockNumber, owner);
+  const state = async (reader: RPC, blockNumber: bigint) => {
+    const { asset } = await metadata(reader, p.target, blockNumber, owner);
     ensure(
       asset.decimals === p.decimals &&
         asset.code === p.code &&
@@ -45,7 +46,7 @@ export async function verify(c: RPC, p: Proof | Evidence) {
     );
     const cfg = { abi: erc20Abi, blockNumber };
     const bal = (address: typeof owner) =>
-      c.readContract({
+      reader.readContract({
         ...cfg,
         address,
         functionName: "balanceOf",
@@ -54,21 +55,23 @@ export async function verify(c: RPC, p: Proof | Evidence) {
     const [a, b, allowance] = await Promise.all([
       bal(input),
       bal(out),
-      c.readContract({
+      reader.readContract({
         ...cfg,
         address: input,
         functionName: "allowance",
         args: [owner, spender(p)],
       }),
-      deployment(c, blockNumber, p.venue),
-      ...p.path.map((a) => codeAt(c, a, blockNumber)),
+      deployment(reader, blockNumber, p.venue),
+      ...p.path.map((a) => codeAt(reader, a, blockNumber)),
     ]);
     return { a, b, allowance };
   };
-  const [pre, post] = await Promise.all([
-    state(r.blockNumber - 1n),
-    state(r.blockNumber),
-  ]);
+  const [pre, post] = await historical(c, block, (reader) =>
+    Promise.all([
+      state(reader, r.blockNumber - 1n),
+      state(reader, r.blockNumber),
+    ]),
+  );
   ensure(pre.allowance === amount, "No exact approval before swap");
   let fees = gas;
   if (p.approval) {

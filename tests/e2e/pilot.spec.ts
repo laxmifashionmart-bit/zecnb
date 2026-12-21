@@ -167,6 +167,14 @@ for (const shielded of [false, true])
                 issue: "check-shielded",
               },
             });
+          if (statusChecks.length === 3)
+            return r.fulfill({
+              json: {
+                status: "SUCCESS",
+                verified: false,
+                issue: "bsc-history",
+              },
+            });
           return r.fulfill({
             json: {
               status: "SUCCESS",
@@ -289,9 +297,16 @@ for (const shielded of [false, true])
         expect(lookups).toEqual([{ id: source }, { id: source }]);
         await click("Check provider and BSC");
         await expect(
+          page.getByText(
+            /Historical BSC balances are unavailable.*Do not resend ZEC/,
+          ),
+        ).toBeVisible();
+        await expect(downloadButton).toHaveCount(0);
+        await click("Check provider and BSC");
+        await expect(
           page.getByRole("heading", { name: "BSC delivery verified" }),
         ).toBeVisible();
-        expect(statusChecks).toEqual([undefined, undefined, true]);
+        expect(statusChecks).toEqual([undefined, undefined, true, true]);
         const download = page.waitForEvent("download");
         await downloadButton.click();
         const file = await download;
@@ -319,7 +334,13 @@ for (const shielded of [false, true])
         await click("Open local record");
         await click("Check provider and BSC");
         await expect(page.getByText(/Delivery unverified/)).toBeVisible();
-        expect(statusChecks).toEqual([undefined, undefined, true, undefined]);
+        expect(statusChecks).toEqual([
+          undefined,
+          undefined,
+          true,
+          true,
+          undefined,
+        ]);
         expect(lookups).toHaveLength(2);
         await expect(downloadButton).toHaveCount(0);
       } else

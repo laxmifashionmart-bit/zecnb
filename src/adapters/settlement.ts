@@ -1,3 +1,4 @@
+import { historical } from "./archive";
 import {
   decodeEventLog,
   decodeFunctionData,
@@ -101,7 +102,7 @@ export async function delivery(
   );
   let delivered = 0n;
   for (const h of proof.destination) {
-    const { r } = await canonical(c, h);
+    const { r, block } = await canonical(c, h);
     ensure(
       r.status === "success" && r.blockNumber >= expected.firstBlock,
       "Old or failed delivery",
@@ -110,19 +111,21 @@ export async function delivery(
     ensure(f.count === 1 && f.outgoing === 0n, "Ambiguous credit");
     if (confirmDelta) {
       const { codeAt } = await import("./asset");
-      const usdt = (blockNumber: bigint) =>
-        c.readContract({
-          address: USDT,
-          abi: erc20Abi,
-          functionName: "balanceOf",
-          args: [proof.recipient],
-          blockNumber,
-        });
-      const [pre, post] = await Promise.all([
-        usdt(r.blockNumber - 1n),
-        usdt(r.blockNumber),
-        codeAt(c, USDT, r.blockNumber),
-      ]);
+      const [pre, post] = await historical(c, block, async (reader) => {
+        const usdt = (blockNumber: bigint) =>
+          reader.readContract({
+            address: USDT,
+            abi: erc20Abi,
+            functionName: "balanceOf",
+            args: [proof.recipient],
+            blockNumber,
+          });
+        return Promise.all([
+          usdt(r.blockNumber - 1n),
+          usdt(r.blockNumber),
+          codeAt(reader, USDT, r.blockNumber),
+        ]);
+      });
       ensure(post - pre === f.incoming, "Ambiguous delivery balance change");
     }
     delivered += f.incoming;
@@ -171,10 +174,12 @@ export async function verifyPublic(c: RPC, e: Evidence) {
       credits.incoming === raw(e.received) &&
       credits.incoming >= min,
   );
-  const [pre, post] = await Promise.all([
-    balance(c, owner, r.blockNumber - 1n),
-    balance(c, owner, r.blockNumber),
-  ]);
+  const [pre, post] = await historical(c, block, (reader) =>
+    Promise.all([
+      balance(reader, owner, r.blockNumber - 1n),
+      balance(reader, owner, r.blockNumber),
+    ]),
+  );
   ensure(
     pre.usdt - post.usdt === spend && post.cake - pre.cake === credits.incoming,
     "Disputed block balance changes",

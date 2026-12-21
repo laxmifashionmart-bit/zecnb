@@ -172,10 +172,12 @@ export type Pricing = {
   refundFee: string | null;
   withdrawFee: string | null;
 };
+export const bscHistoryNotice =
+  "Historical BSC balances are unavailable. Retry Check provider and BSC on this same record. Do not resend ZEC.";
 export type Result = {
   status: string;
   verified: boolean;
-  issue?: "check-shielded" | "shielded-unverified";
+  issue?: "check-shielded" | "shielded-unverified" | "bsc-history";
   shieldedProof?: {
     height: number;
     confirmations: number;

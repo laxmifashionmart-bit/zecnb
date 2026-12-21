@@ -118,6 +118,7 @@ Use the Next.js preset on Vercel or a Node.js 24 host with HTTPS. Run `pnpm buil
 | --- | --- |
 | `APP_ORIGIN` | Exact HTTPS origin with no trailing slash for public funding. Set a separate exact value per environment. |
 | `BSC_RPC_URL`, `BSC_FALLBACK_RPC_URL` | BSC providers for transaction simulation, finalized and historical state. Public defaults may have rate or history limits. |
+| `BSC_ARCHIVE_RPC_URL` | Optional server-only BSC archive for historical delivery and purchase checks. Set this to replace the public archive fallbacks. |
 | `ONECLICK_API_KEY`, `ZECNB_ENABLE_PUBLIC_FUNDING`, `ZECNB_ENABLE_ZEC_BUYS` | A registered provider key and explicit funding flag enable public funding. The buy flag additionally enables protected purchases. Leave both flags off for simulation. |
 | `COINGECKO_PLAN`, `COINGECKO_API_KEY` | Optional matching demo or pro plan credentials. Public discovery uses GeckoTerminal by default. |
 | `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` | Configure both for a shared limiter. Vercel production without Upstash requires the [project firewall rule](docs/integrations.md). |

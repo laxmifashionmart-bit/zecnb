@@ -19,12 +19,13 @@ import {
 import { ensure, seconds, unit } from "../domain/amount";
 export const client = (
   url = process.env.BSC_RPC_URL || "https://bsc-rpc.publicnode.com",
+  timeout = 9000,
 ) =>
   createPublicClient({
     chain: bsc,
     transport: http(url, {
       retryCount: 0,
-      timeout: 9000,
+      timeout,
       batch: { wait: 10, batchSize: 30 },
     }),
   });

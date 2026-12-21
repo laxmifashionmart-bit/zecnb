@@ -23,6 +23,7 @@ import type { NativeReceipt } from "@/domain/custody";
 import { ensure, parse, raw, zat } from "@/domain/amount";
 import { USDT } from "@/domain/registry";
 import {
+  bscHistoryNotice,
   pilotTerms,
   authSchema,
   ticketSchema,
@@ -838,6 +839,8 @@ export function Funding({
                         balance, refund details and provider signature.
                       </small>
                     </>
+                  ) : result.issue === "bsc-history" ? (
+                    <p role="status">Delivery unverified. {bscHistoryNotice}</p>
                   ) : result.issue === "check-shielded" ? (
                     <p role="status">
                       Delivery unverified. 1Click omitted the Zcash transaction

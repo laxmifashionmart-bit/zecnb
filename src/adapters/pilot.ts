@@ -25,11 +25,13 @@ import {
 import { read, fresh } from "./bsc";
 import { codeAt } from "./asset";
 import { delivery } from "./settlement";
+import { HistoryUnavailable } from "./archive";
 import { custodyProof } from "./custody-proof";
 import { shieldedFunding } from "./funding-proof";
 import { USDT } from "../domain/registry";
 import { ensure, raw } from "../domain/amount";
 import {
+  bscHistoryNotice,
   pilotMessage,
   authSchema,
   historyAuth,
@@ -442,7 +444,11 @@ export async function verifyDelivery(
       delivered: String(verified.delivered),
       available: String(verified.wallet.usdt),
     };
-  }).catch(() => null);
+  }).catch((error: unknown) =>
+    error instanceof HistoryUnavailable ? error : null,
+  );
+  if (confirmed instanceof HistoryUnavailable)
+    return { ...result, issue: "bsc-history" };
   if (!confirmed) return result;
   return {
     ...confirmed,
@@ -524,6 +530,7 @@ export async function trade(rawData: unknown, session?: string) {
         },
         session,
       )) as Result);
+  ensure(result.issue !== "bsc-history", bscHistoryNotice);
   ensure(
     !result.issue,
     "Recheck shielded inputs and delivery on the original record.",

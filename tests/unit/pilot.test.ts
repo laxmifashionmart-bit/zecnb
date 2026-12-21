@@ -1,4 +1,5 @@
 import { describe, it, vi, expect, afterEach } from "vitest";
+import { HistoryUnavailable } from "../../src/adapters/archive";
 import { generateKeyPairSync, sign } from "node:crypto";
 import { base58, createBase58check } from "@scure/base";
 import { sha256 } from "@noble/hashes/sha2.js";
@@ -669,6 +670,33 @@ describe("1Click success with no indexed source hash", () => {
     await expect(pilot((await funded(false)).request)).rejects.toThrow();
     expect(mocks.lookup).not.toHaveBeenCalled();
     expect(mocks.deliver).not.toHaveBeenCalled();
+  });
+  it("distinguishes unavailable BSC history from disputed delivery and blocks purchase until a fresh check", async () => {
+    const { request } = await funded();
+    const unavailable = new HistoryUnavailable();
+    mocks.deliver
+      .mockRejectedValueOnce(unavailable)
+      .mockRejectedValueOnce(unavailable)
+      .mockRejectedValueOnce(Error("Ambiguous delivery balance change"));
+    await expect(pilot(request)).resolves.toEqual({
+      status: "SUCCESS",
+      verified: false,
+      issue: "bsc-history",
+    });
+    await expect(
+      trade({ ...request, action: "review", paid: "0" }),
+    ).rejects.toThrow(
+      /Historical BSC balances are unavailable.*same record.*Do not resend ZEC/,
+    );
+    expect(mocks.nextBuy).not.toHaveBeenCalled();
+    await expect(pilot(request)).resolves.toEqual({
+      status: "SUCCESS",
+      verified: false,
+    });
+    await expect(pilot(request)).resolves.toMatchObject({
+      verified: true,
+      source,
+    });
   });
   it("rechecks the native proof on purchase review and never trusts previous success", async () => {
     const { request } = await funded();

@@ -13,6 +13,7 @@ import { markets, candles, frame } from "@/adapters/markets";
 import { settlementBalance, read, fresh } from "@/adapters/bsc";
 import { verify } from "@/adapters/verify";
 import { receipts } from "@/domain/proof";
+import { bscHistoryNotice } from "@/domain/pilot";
 import { metadata } from "@/adapters/asset";
 import { market, prepare } from "@/adapters/engine";
 import { discover, info, history } from "@/adapters/discovery";
@@ -376,6 +377,7 @@ export async function POST(req: NextRequest, ctx: Context) {
         "Provider minimum below your USDT floor.",
         "Provider amounts do not match the funded order.",
         "Check the original Zcash ID. The provider record does not match.",
+        bscHistoryNotice,
         "Recheck shielded inputs and delivery on the original record.",
         "Expired quote",
         "Quote expired. Restart the review.",
