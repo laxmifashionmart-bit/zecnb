@@ -58,7 +58,7 @@ test("proof rejects malformed IDs and compares a file without uploading it", asy
   await page.getByLabel("Zcash or BSC transaction ID").fill("not-a-hash");
   await page.getByRole("button", { name: "Match ID" }).click();
   await expect(page.getByText(/64-digit hexadecimal/)).toBeVisible();
-  await page.locator("input[type=file]").setInputFiles({
+  await page.getByLabel("Open evidence JSON, up to 64 KB").setInputFiles({
     name: "ids.json",
     mimeType: "application/json",
     buffer: Buffer.from(JSON.stringify({ tx: "a".repeat(64) })),

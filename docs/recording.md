@@ -4,6 +4,10 @@
 
 Use the production interface for navigation and the team’s completed runs for evidence. No additional payment or wallet signature is needed to record the walkthrough.
 
+## Privacy segment
+
+For the existing evidence, keep the transparent labels in the script. You can show the [privacy dashboard](https://zecnb.vercel.app/privacy) alongside the product introduction. After a new shielded mainnet run, use its own verified results, amounts and source labels. Show **Check shielded inputs**, the borrower’s received amount in NoirWallet and the **Closed** V2 position. Keep the return address, wallet history, file, passwords and QR codes off camera. Explain that the vault, amounts, timing and BSC activity are public and linkable. See the [shielded test guide](shielded.md).
+
 ## Before recording
 
 - Prepare a clean browser profile at 1920 × 1080. Close unrelated tabs and hide notifications, bookmarks, wallet popups and local file paths. Use a readable zoom level and a steady cursor.

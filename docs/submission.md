@@ -22,6 +22,12 @@ In our mainnet test, **0.01 ZEC delivered 6.764646221631943246 USDT**. We approv
 
 Our team used **NoirWallet alone** for both sides of this pilot, with separate Zcash and BSC permissions. A 2 USDT pool paid **0.25 USDT** against **0.00109101 ZEC**. The borrower repaid, the custodian returned the original collateral less the Zcash fee, and the lender withdrew. The contract recorded the position as closed.
 
+### Privacy controls
+
+[Compare visibility](https://zecnb.vercel.app/privacy) across Zcash, the custodian, 1Click and BNB Chain. The [shielded trade](https://zecnb.vercel.app/trade?source=shielded) can check for zero transparent inputs and the exact deposit. A separate [V2 loan](https://zecnb.vercel.app/custody?privacy=shielded) uses a shielded return address and records commitments on BSC. Borrowers verify receipt in NoirWallet. Users can [export individual references](https://zecnb.vercel.app/proof#disclose) locally without sharing their wallet journal.
+
+The vault, amounts, timing and BSC transactions remain visible. The custodian controls the loan collateral and can link both chains. The [V2 tests](shielded.md) include an isolated Orchard round trip and a separate browser test with wallet fixtures. Shielded mainnet testing is still pending.
+
 ### Who benefits
 
 ZEC holders can reach eligible BNB Chain markets or access short-term stablecoin liquidity. BNB Chain gains a funding route into its existing USDT and PancakeSwap markets. Lenders can supply the payout asset directly on BSC. Over time, the same token import, price checks and receipts can support additional markets without manual token listings.

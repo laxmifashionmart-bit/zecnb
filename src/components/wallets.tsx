@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { Eye, EyeOff, Wallet } from "lucide-react";
+import { Eye, EyeOff, Wallet, ShieldCheck } from "lucide-react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { type Address } from "viem";
 import {
@@ -31,6 +31,8 @@ export async function api<T>(
           method: "POST",
           signal,
           cache: "no-store",
+          redirect: "error",
+          referrerPolicy: "no-referrer",
           headers: {
             "Content-Type": "application/json",
             ...(session && (name === "pilot" || name === "zec-buy")
@@ -68,9 +70,21 @@ export function useWallet() {
   const [walletNotice, setWalletNotice] = useState("");
   const [confidential, chooseConfidential] = useState(false);
   const [session, login] = useState<Awaited<ReturnType<typeof startSession>>>();
-  const [source, setSource] = useState<"transparent" | "shielded">(
-    "transparent",
-  );
+  const [preferred, setSource] = useState<"transparent" | "shielded">();
+  // A new link may opt into a shielded review. It may never downgrade one.
+  useEffect(() => {
+    const pick = () => {
+      if (new URLSearchParams(location.search).get("source") === "shielded")
+        setSource("shielded");
+    };
+    pick();
+    window.addEventListener("popstate", pick);
+    return () => window.removeEventListener("popstate", pick);
+  }, []);
+  const source = preferred ?? "transparent";
+  function preferShielded() {
+    setSource((old) => old ?? "shielded");
+  }
   const [evm, B] = useState<{ a: Address; p: Provider }>(),
     [noir, N] = useState<Noir>(),
     [hide, H] = useState(false);
@@ -93,6 +107,7 @@ export function useWallet() {
         "Wallet connection changed. Reconnect and verify both accounts before continuing.",
       );
       B(undefined);
+      login(undefined);
       query.removeQueries({ queryKey: ["balance"] });
     };
     const names = ["accountsChanged", "chainChanged", "disconnect"];
@@ -134,6 +149,7 @@ export function useWallet() {
     authorized: !!session && session.evm === evm,
     source,
     setSource,
+    preferShielded,
     evm,
     noir,
     hide,
@@ -172,14 +188,16 @@ export function Wallets({ w }: { w: WalletState }) {
       if (!choice) {
         const zec = await connectNoir(() => {
           w.N(undefined);
+          w.B((current) =>
+            current?.p === noirEvm()?.provider ? undefined : current,
+          );
+          w.login(undefined);
           w.setWalletNotice(
             "Noir account or connection changed. Reconnect and verify both accounts before continuing.",
           );
         });
         w.N(zec);
-        w.setSource(
-          Number(zec.balance.shielded) > 0 ? "shielded" : "transparent",
-        );
+        if (Number(zec.balance.shielded) > 0) w.preferShielded();
         if (!evm && !zcashOnly) choice = noirEvm();
       }
       if (choice) {
@@ -199,7 +217,9 @@ export function Wallets({ w }: { w: WalletState }) {
         E("BNB Smart Chain required.");
       } else if (
         e instanceof Error &&
-        /^(Update Noir|Noir is still syncing)/.test(e.message)
+        /^(Update Noir|Noir is still syncing|Noir account balance)/.test(
+          e.message,
+        )
       )
         E(e.message);
       else
@@ -348,6 +368,7 @@ export function Wallets({ w }: { w: WalletState }) {
                 disabled={busy}
                 onClick={() => {
                   if (w.evm?.p === noirEvm()?.provider) w.B(undefined);
+                  w.login(undefined);
                   void noir
                     .disconnect()
                     .catch(() => E("Check site permissions in Noir."));
@@ -392,6 +413,7 @@ export function Wallets({ w }: { w: WalletState }) {
                 className="btn"
                 onClick={() => {
                   w.B(undefined);
+                  w.login(undefined);
                   dlg.current?.close();
                 }}
               >
@@ -448,15 +470,43 @@ export function SourceChoice({
   w: WalletState;
   disabled?: boolean;
 }) {
+  const [refreshing, pending] = useState(false);
+  const [error, note] = useState("");
+  const { noir } = w;
+  const shielded = w.source === "shielded";
+  async function refresh() {
+    if (!noir || disabled || refreshing) return;
+    pending(true);
+    note("");
+    try {
+      const balance = await noir.current();
+      w.N((old) => (old === noir ? { ...old, balance } : old));
+    } catch {
+      note("Noir balance unavailable. Reconnect if the account changed.");
+    } finally {
+      pending(false);
+    }
+  }
   return (
-    <div className="stack">
-      <div className="flex">
-        <strong>ZEC source</strong>
+    <div className="stack sourcePanel">
+      <div className="flex spread">
+        <b>ZEC source</b>
+        {noir && (
+          <button
+            className="link"
+            onClick={refresh}
+            disabled={disabled || refreshing}
+          >
+            {refreshing ? "Refreshing…" : "Refresh ZEC"}
+          </button>
+        )}
+      </div>
+      <div className="switch" role="group" aria-label="ZEC funding source">
         {(["transparent", "shielded"] as const).map((mode) => (
           <button
             type="button"
-            className={"btn small " + (w.source === mode ? "" : "secondary")}
-            disabled={disabled}
+            className={w.source === mode ? "chosen" : ""}
+            disabled={disabled || refreshing}
             key={mode}
             aria-pressed={w.source === mode}
             onClick={() => w.setSource(mode)}
@@ -465,27 +515,71 @@ export function SourceChoice({
           </button>
         ))}
       </div>
-      <p className="note">
-        {w.source === "shielded"
-          ? "Shielded source · The deposit and BSC activity are public. 1Click sees the refund and receiving addresses."
-          : "Transparent ZEC and BSC activity are public."}
-      </p>
+      {error && <p role="alert">{error}</p>}
+      {shielded ? (
+        <>
+          <div className="shieldSummary">
+            <ShieldCheck size={18} aria-hidden />
+            <span>
+              {noir && !w.hide
+                ? noir.balance.shielded + " ZEC shielded"
+                : "Shielded inputs requested"}
+            </span>
+          </div>
+          {!noir ? (
+            <small>
+              NoirWallet connects Zcash and BNB Chain. Funding requires shielded
+              ZEC plus the Zcash fee.
+            </small>
+          ) : !noir.supportsShielded ? (
+            <p role="alert">
+              Shielded funding needs a confirmed NoirWallet version of 1.0.27 or
+              later and a shielded address.
+            </p>
+          ) : Number(noir.balance.shielded) === 0 && !w.hide ? (
+            <small>
+              No shielded funds. Shielding is a separate transaction in
+              NoirWallet. Refresh ZEC after it settles.
+            </small>
+          ) : null}
+          <small>
+            Shielded ZEC hides the input address. The 1Click deposit amount,
+            public refund address and BSC activity can be linked.
+          </small>
+          <details>
+            <summary>What can be verified?</summary>
+            <p className="note">
+              NoirWallet builds and signs the transaction. ZECNB checks the
+              selected account, source balance and estimated fee. It never
+              switches funding pools. A wallet request alone cannot prove the
+              inputs used or Incognito mode.
+            </p>
+            <p className="note">
+              1Click and ZECNB receive your transparent refund address and BSC
+              recipient. Separate BSC accounts can still be linked by timing,
+              amounts and gas transfers.
+            </p>
+          </details>
+        </>
+      ) : (
+        <small>Transparent ZEC and BSC activity are public.</small>
+      )}
     </div>
   );
 }
 export function SessionChoice({
   w,
   disabled,
-  restore = false,
+  restore,
 }: {
   w: WalletState;
   disabled?: boolean;
-  restore?: boolean;
+  restore?: Address;
 }) {
   const [busy, B] = useState(false),
     [note, N] = useState("");
   async function authorize() {
-    if (!w.evm || busy) return;
+    if (!w.evm || busy || disabled || (restore && restore !== w.evm.a)) return;
     B(true);
     N("");
     try {
@@ -525,10 +619,20 @@ export function SessionChoice({
             balances and history. We never request those records or save the
             token.
           </p>
+          {restore && restore !== w.evm?.a && (
+            <p className="note">
+              Confidential tracking needs the original BSC recipient.
+            </p>
+          )}
           <button
             type="button"
             className="btn secondary small"
-            disabled={busy || !w.evm || disabled}
+            disabled={
+              busy ||
+              !w.evm ||
+              disabled ||
+              (!!restore && restore !== w.evm.a && !w.authorized)
+            }
             onClick={w.authorized ? () => w.login(undefined) : authorize}
           >
             {w.authorized

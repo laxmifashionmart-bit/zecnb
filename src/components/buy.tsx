@@ -56,7 +56,7 @@ export function Purchase({
   const active = useRef(false);
   useEffect(() => {
     set(undefined);
-  }, [w.evm, record]);
+  }, [w.evm, record, enabled]);
   // Saving or releasing a pending transaction updates the local record.
   // Keep the failure visible until the next action or a different order.
   useEffect(() => {
@@ -366,7 +366,9 @@ export function Purchase({
               <button
                 className="btn"
                 disabled={
-                  disabled || raw(offer.deadline) <= seconds(Date.now())
+                  disabled ||
+                  (offer.action !== "revoke" && !enabled) ||
+                  raw(offer.deadline) <= seconds(Date.now())
                 }
                 onClick={() => run(() => submit(offer))}
               >

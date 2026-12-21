@@ -267,7 +267,7 @@ export default function Home() {
         <div className="introLine">
           <h2>How it works</h2>
           <a href="/privacy">
-            Privacy guide <ArrowUpRight size={16} />
+            Privacy dashboard <ArrowUpRight size={16} />
           </a>
         </div>
         <div className="three">
@@ -312,7 +312,7 @@ export default function Home() {
             ],
             [
               "Which transfers are private?",
-              "Trading supports shielded ZEC inputs. Deposit addresses, BNB Chain transactions and the loan’s deposit and return IDs are public. Both completed examples used transparent ZEC.",
+              "Trading and V2 loans support shielded ZEC inputs. V2 uses shielded returns and keeps raw Zcash IDs off BNB Chain. Deposit addresses, amounts and BSC activity remain public. Both recorded runs used transparent ZEC.",
             ],
           ].map(([q, a]) => (
             <details key={q}>

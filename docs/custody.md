@@ -1,4 +1,6 @@
-# Native ZEC custody pilot
+# Native ZEC custody pilot · V1
+
+For new loans with shielded inputs and returns, use the separate [V2 guide](shielded.md). Existing V1 balances and loans remain in the original contract.
 
 [Borrow](https://zecnb.vercel.app/custody) · [Supply](https://zecnb.vercel.app/custody?mode=supply) · [Mainnet evidence](https://zecnb.vercel.app/proof#loan)
 

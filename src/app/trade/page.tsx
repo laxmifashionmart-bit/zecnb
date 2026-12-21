@@ -156,7 +156,16 @@ export default function Trade() {
     M({ item, side });
     T(false);
     E("");
-    window.history.pushState(null, "", link(item.address, side === "sell"));
+    const source =
+      w.source === "shielded" &&
+      new URLSearchParams(location.search).get("source") === "shielded"
+        ? "&source=shielded"
+        : "";
+    window.history.pushState(
+      null,
+      "",
+      link(item.address, side === "sell") + source,
+    );
   }
   if (checkout)
     return <Funding w={w} selection={checkout} back={() => open(undefined)} />;
@@ -458,6 +467,10 @@ function Terminal({
         "Enter ZEC below 0.05 to leave room for the fee.",
       );
     if (!wallet && !mainnet) {
+      ensure(
+        w.source === "transparent" && !w.confidential,
+        "Private funding is unavailable in public preview mode.",
+      );
       ensure(w.noir && f.cap, "Connect Noir and set a ZEC ceiling.");
       ensure(
         health.data?.funding,
@@ -474,6 +487,8 @@ function Terminal({
     !!scope &&
     !!w.noir &&
     !mainnet &&
+    w.source === "transparent" &&
+    !w.confidential &&
     !!health.data?.funding &&
     !!units(f.cap, 8) &&
     slip >= 0 &&
@@ -501,7 +516,14 @@ function Terminal({
     }
   }
   async function previewFunding() {
-    if (!w.evm || !w.noir || (!canSize && reason)) return;
+    if (
+      !w.evm ||
+      !w.noir ||
+      w.source !== "transparent" ||
+      w.confidential ||
+      (!canSize && reason)
+    )
+      return;
     P(true);
     M("");
     A(false);
@@ -607,6 +629,8 @@ function Terminal({
               target,
               side,
               existing,
+              shielded: !wallet && w.source === "shielded",
+              confidential: !wallet && w.confidential,
               f,
               decimals: a?.decimals,
               code: a?.code,
@@ -638,6 +662,10 @@ function Terminal({
         }
         F(ticket.parse(old.f));
         H(old.existing === true);
+        // A draft can request privacy again, never erase a stronger selection.
+        // Authorization and the signed review are always separate.
+        if (old.shielded === true) w.setSource("shielded");
+        if (old.confidential === true) w.chooseConfidential(true);
         V(undefined);
         R(undefined);
         N("Draft restored. Review fresh prices.");
@@ -831,7 +859,9 @@ function Terminal({
             </button>
           ))}
         </div>
-        {mainnet && w.noir && <SourceChoice w={w} />}
+        {buy && !wallet && (mainnet || w.source === "shielded") && (
+          <SourceChoice w={w} />
+        )}
         {buy && !existing && (
           <div className="pay">
             {field("cap", "You pay · ZEC")}
@@ -1166,7 +1196,10 @@ function Terminal({
             Privacy &amp; terms
           </a>
         </small>
-        <a className="link" href="/fund">
+        <a
+          className="link"
+          href={w.source === "shielded" ? "/fund?source=shielded" : "/fund"}
+        >
           Fund USDT or resume an order →
         </a>
         <details>

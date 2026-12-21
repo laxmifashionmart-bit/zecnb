@@ -1,5 +1,6 @@
 import { ArrowRight, CheckCircle2 } from "lucide-react";
 import { Coin } from "@/components/frame";
+import { Disclose } from "./disclose";
 import { Matcher } from "./matcher";
 import s from "./proof.module.css";
 
@@ -58,6 +59,9 @@ export default function Proof() {
           Two runs on Zcash and BNB Smart Chain using the team’s own funds. Both
           used transparent Zcash transfers.
         </p>
+        <a href="#disclose">
+          Share selected transactions <ArrowRight size={16} aria-hidden />
+        </a>
       </div>
       <div className={s.runs}>
         {runs.map((run) => (
@@ -96,6 +100,7 @@ export default function Proof() {
         ))}
       </div>
       <Matcher />
+      <Disclose />
     </main>
   );
 }

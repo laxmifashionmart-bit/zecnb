@@ -18,6 +18,8 @@ import {
   api,
 } from "@/components/wallets";
 import { account } from "@/adapters/wallet";
+import { shieldedFunding } from "@/adapters/funding-proof";
+import type { NativeReceipt } from "@/domain/custody";
 import { ensure, parse, raw, zat } from "@/domain/amount";
 import { USDT } from "@/domain/registry";
 import {
@@ -61,6 +63,63 @@ const actionErrors = {
     "Evidence unavailable. Check your wallet and try tracking later. Never resend.",
   unlock: "Could not open this browser’s receipt. Check the local password.",
 };
+function InputCheck({ record }: { record: Saved }) {
+  const [proof, show] = useState<ReturnType<typeof shieldedFunding>>();
+  const [message, setMessage] = useState("");
+  const [busy, B] = useState(false);
+  async function check() {
+    if (busy) return;
+    B(true);
+    show(undefined);
+    setMessage("");
+    try {
+      const receipt = await api<NativeReceipt>("custody-proof", {
+        id: record.source,
+      });
+      show(shieldedFunding(record, receipt));
+    } catch (e) {
+      setMessage(
+        e instanceof Error && e.message === "Wait for 24 Zcash confirmations."
+          ? e.message
+          : "Shielded inputs unverified. A mixed transaction, missing index data or a mismatched output cannot establish shielded funding.",
+      );
+    } finally {
+      B(false);
+    }
+  }
+  return (
+    <div className="stack summary">
+      <b>Shielded input check</b>
+      <small>
+        Optional · Sends the Zcash transaction ID to Blockchair via ZECNB. This
+        checks the source pool and exact public deposit after 24 confirmations.
+        It cannot identify the sender.
+      </small>
+      <button
+        className="btn secondary small"
+        type="button"
+        disabled={busy}
+        onClick={check}
+      >
+        {busy ? "Checking Zcash…" : "Check shielded inputs"}
+      </button>
+      {message && <p role="status">{message}</p>}
+      {proof && (
+        <>
+          <strong>Shielded inputs verified · Block {proof.height}</strong>
+          <small>
+            {proof.confirmations} confirmations · No transparent inputs · Single
+            matching deposit · Network fee {zec(BigInt(proof.feeZat))}
+          </small>
+          {!proof.withinFeeCap && (
+            <p role="alert">Network fee exceeded the reviewed fee limit.</p>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+
 export function Funding({
   w,
   selection,
@@ -95,6 +154,9 @@ export function Funding({
     [result, U] = useState<Result>(),
     [clock, D] = useState(0);
   const barrier = useRef(false);
+  // Async quote and payment checks can outlive a wallet or screen change.
+  // Invalidate the entire in-flight action even if an account switches back.
+  const activeReview = useRef(false);
   const feedback = useRef<HTMLParagraphElement>(null);
   const reviewPanel = useRef<HTMLElement>(null);
   useEffect(() => {
@@ -104,6 +166,24 @@ export function Funding({
     if (note) feedback.current?.scrollIntoView({ block: "nearest" });
   }, [note]);
   const { evm, noir, source } = w;
+  const privateReady = !w.confidential || w.authorized;
+  const supported = source !== "shielded" || !!noir?.supportsShielded;
+  const trackingReady =
+    !saved?.auth.terms.confidential ||
+    (w.authorized && evm?.a === saved.auth.terms.recipient);
+  function matches(auth: Auth) {
+    const t = auth.terms;
+    ensure(
+      activeReview.current &&
+        !!t.confidential === w.confidential &&
+        !!t.shielded === (source === "shielded") &&
+        supported &&
+        evm?.a === t.recipient &&
+        noir?.refund === t.refund,
+      "Wallet changed. Review the funding options again.",
+    );
+    w.access(t);
+  }
   useEffect(() => {
     api<{ publicFunding?: boolean; zecBuys?: boolean }>("health")
       .then((h) => {
@@ -140,7 +220,10 @@ export function Funding({
     R(undefined);
     T(false);
     Y(false);
-  }, [evm, noir, source, w.confidential]);
+    return () => {
+      activeReview.current = false;
+    };
+  }, [evm, noir, source, w.confidential, privateReady]);
   function reset() {
     T(false);
     R(undefined);
@@ -152,6 +235,7 @@ export function Funding({
   ) {
     if (barrier.current) return;
     barrier.current = true;
+    activeReview.current = true;
     B(true);
     N("");
     try {
@@ -177,7 +261,15 @@ export function Funding({
     }
   }
   async function preview() {
-    ensure(live && evm && noir && consent && !localStorage.getItem(pilotKey));
+    ensure(
+      live &&
+        evm &&
+        noir &&
+        consent &&
+        supported &&
+        privateReady &&
+        !localStorage.getItem(pilotKey),
+    );
     const recipient = await account(evm.p, false, evm.a);
     const principal = zat(amount),
       feeCap = zat(cap);
@@ -207,6 +299,10 @@ export function Funding({
       parse(balance[source], 8, true) > principal,
       "Insufficient " + source + " ZEC for this amount plus fees.",
     );
+    ensure(
+      activeReview.current,
+      "Wallet changed. Review the funding options again.",
+    );
     w.access(terms);
     const signature = await evm.p.request({
       method: "personal_sign",
@@ -217,14 +313,16 @@ export function Funding({
   }
   async function quote(auth: Auth) {
     const { terms } = auth;
-    ensure(live && evm && noir && consent && !localStorage.getItem(pilotKey));
     ensure(
-      !!terms.confidential === w.confidential &&
-        !!terms.shielded === (source === "shielded") &&
-        noir.refund === terms.refund &&
-        evm.a === terms.recipient,
-      "Wallet changed.",
+      live &&
+        evm &&
+        noir &&
+        consent &&
+        supported &&
+        privateReady &&
+        !localStorage.getItem(pilotKey),
     );
+    matches(auth);
     await account(evm.p, false, terms.recipient);
     const latest = await noir.current();
     ensure(
@@ -240,6 +338,7 @@ export function Funding({
     ensure(
       raw(pricing.minimum) >= raw(terms.floor) && pricing.expires > Date.now(),
     );
+    matches(auth);
     inspect(auth, pricing);
     T(false);
     R({ auth, pricing, dry });
@@ -247,12 +346,9 @@ export function Funding({
   async function fee(auth: Auth, deposit: string) {
     ensure(noir && evm && noir.refund === auth.terms.refund, "Wallet changed.");
     await account(evm.p, false, auth.terms.recipient);
-    ensure(
-      !!auth.terms.shielded === (source === "shielded"),
-      "Funding source changed.",
-    );
+    matches(auth);
     const cost = await noir.fee(deposit, "standard", source);
-    const balance = await noir.current();
+    const balance = cost.balance;
     checkCost(
       auth.terms,
       cost.fee,
@@ -270,6 +366,7 @@ export function Funding({
         noir,
     );
     const { auth, dry } = review;
+    matches(auth);
     await account(evm.p, false, auth.terms.recipient);
     await noir.current();
     const response = await api<{ ticket: Saved["ticket"]; pricing: Pricing }>(
@@ -289,6 +386,7 @@ export function Funding({
     if (plan)
       ensure(ticket.binding && ticket.binding === response.pricing.market?.min);
     const price = await fee(auth, ticket.deposit);
+    matches(auth);
     checkTicket(auth.terms, ticket);
     R({
       auth,
@@ -310,6 +408,7 @@ export function Funding({
     );
     const record = review.firm,
       { auth, ticket } = record;
+    matches(auth);
     await navigator.locks.request(
       pilotKey,
       { ifAvailable: true },
@@ -354,6 +453,9 @@ export function Funding({
             raw(ticket.binding),
           );
         }
+        matches(auth);
+        await account(evm.p, false, auth.terms.recipient);
+        checkTicket(auth.terms, ticket);
         await markAttempt(record, password);
         Q(true);
         S(record);
@@ -365,13 +467,15 @@ export function Funding({
           raw(auth.terms.amount),
           () => {
             checkTicket(auth.terms, ticket);
+            matches(auth);
             ensure(
               localStorage.getItem(pilotKey) &&
                 localStorage.getItem(used(ticket.deposit)),
               "Saved request missing. Check activity.",
             );
           },
-          source,
+          auth.terms.shielded ? "shielded" : "transparent",
+          raw(record.fee),
         );
         const sent = { ...record, source: sourceId.parse(hash) };
         S(sent);
@@ -387,6 +491,13 @@ export function Funding({
     let record = saved;
     if (!record.source && txid) {
       record = { ...saved, source: sourceId.parse(txid.trim()) };
+    }
+    if (record.auth.terms.confidential) {
+      ensure(
+        evm && trackingReady,
+        "Trade check: Authorize the original BSC wallet for confidential tracking.",
+      );
+      await account(evm.p, false, record.auth.terms.recipient);
     }
     const check = await api<Result>(
       "pilot",
@@ -536,8 +647,22 @@ export function Funding({
               {saved.auth.terms.confidential && (
                 <>
                   <Wallets w={w} />
-                  <SessionChoice w={w} restore />
+                  <SessionChoice
+                    w={w}
+                    restore={saved.auth.terms.recipient}
+                    disabled={busy || trading}
+                  />
                 </>
+              )}
+              <p className="note">
+                Requested source ·{" "}
+                {saved.auth.terms.shielded ? "Shielded" : "Transparent"} ZEC ·{" "}
+                {saved.auth.terms.confidential
+                  ? "Confidential settlement requested"
+                  : "Public settlement"}
+              </p>
+              {saved.auth.terms.shielded && saved.source && (
+                <InputCheck record={saved} key={saved.source} />
               )}
               <details>
                 <summary>Private tracking details</summary>
@@ -574,7 +699,7 @@ export function Funding({
               )}
               <button
                 className="btn"
-                disabled={!live || busy || trading}
+                disabled={!live || busy || trading || !trackingReady}
                 onClick={() => run("status", track)}
               >
                 Check provider and BSC
@@ -589,9 +714,9 @@ export function Funding({
                       </strong>
                       <p>Balance when checked · {usdt(result.available)}</p>
                       <p>
-                        Source txid matched the provider report. Verified the
-                        USDT contract, finalized BSC transfers and balance
-                        changes. This does not prove shielded origin.
+                        The provider’s Zcash ID, USDT contract, finalized BSC
+                        transfers and balance changes match. This delivery check
+                        alone cannot establish the funding source.
                       </p>
                       {result.destination?.map((hash, i) => (
                         <a
@@ -655,7 +780,9 @@ export function Funding({
                     save={S}
                     w={w}
                     disabled={busy || trading}
-                    enabled={!!live && buys && !!result?.verified}
+                    enabled={
+                      !!live && buys && !!result?.verified && trackingReady
+                    }
                     onBusy={processing}
                   />
                 )}
@@ -861,7 +988,8 @@ export function Funding({
                   </p>
                   <button
                     disabled={
-                      (w.confidential && !w.authorized) ||
+                      !privateReady ||
+                      !supported ||
                       !live ||
                       (plan !== undefined && !buys) ||
                       !evm ||
@@ -961,8 +1089,11 @@ export function Funding({
                       {zec(raw(firm.auth.terms.amount) + raw(firm.fee))}
                     </strong>
                     <p>
-                      One payment from {source} ZEC through NoirWallet. The
-                      address, amount and fee must match this review.
+                      One payment from {source} ZEC ·{" "}
+                      {w.confidential ? "Confidential" : "Public"} 1Click
+                      settlement. The fee is an estimate. NoirWallet sets the
+                      final fee. Confirm the source, amount, address and fee in
+                      NoirWallet.
                     </p>
                     <label className="fundChoice">
                       <input
@@ -981,6 +1112,8 @@ export function Funding({
                         busy ||
                         expired ||
                         !accept ||
+                        !privateReady ||
+                        !supported ||
                         !consent ||
                         !evm ||
                         !noir ||
@@ -1001,7 +1134,12 @@ export function Funding({
                     </p>
                     <button
                       disabled={
-                        busy || expired || password.length < 12 || !live
+                        busy ||
+                        expired ||
+                        password.length < 12 ||
+                        !live ||
+                        !supported ||
+                        !privateReady
                       }
                       className="btn"
                       onClick={() => run("prepare", prepare)}
@@ -1018,7 +1156,8 @@ export function Funding({
                       !consent ||
                       !evm ||
                       !noir ||
-                      (w.confidential && !w.authorized) ||
+                      !privateReady ||
+                      !supported ||
                       !live ||
                       !!overGas ||
                       overZec
@@ -1042,7 +1181,10 @@ export function Funding({
             Privacy &amp; terms
           </a>
           {!plan && !locked && (
-            <a className="link" href="/trade">
+            <a
+              className="link"
+              href={source === "shielded" ? "/trade?source=shielded" : "/trade"}
+            >
               Trade tokens →
             </a>
           )}

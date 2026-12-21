@@ -435,3 +435,34 @@
     display: none;
   }
 }
+
+:is(.terminal, .fundZec) .sourcePanel {
+  gap: 9px;
+  padding: 13px;
+  border: 1px solid var(--edge);
+  background: #0b0d10;
+  border-radius: 13px;
+}
+:is(.terminal, .fundZec) .sourcePanel .switch {
+  border: 1px solid var(--edge);
+}
+:is(.terminal, .fundZec) .sourcePanel .chosen {
+  color: var(--gold);
+}
+:is(.terminal, .fundZec) .sourcePanel .shieldSummary {
+  display: flex;
+  gap: 7px;
+  align-items: center;
+  color: var(--gold);
+  font: 13px/1.5 var(--mono);
+}
+:is(.terminal, .fundZec) .sourcePanel details {
+  padding: 10px 0 0;
+}
+:is(.terminal, .fundZec) .sourcePanel summary {
+  font-size: 13px;
+}
+:is(.terminal, .fundZec) .sourcePanel p {
+  font-size: 13px;
+  margin-top: 6px;
+}

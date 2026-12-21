@@ -12,7 +12,7 @@ import { createBase58check } from "@scure/base";
 import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex } from "viem";
 import { outputProof, vaultScript, zAddress } from "../src/domain/vault";
-export async function regtest() {
+export async function regtest(orchard = false) {
   const dir = mkdtempSync(join(tmpdir(), "zecnb-"));
   const pass = randomBytes(32).toString("hex"),
     port = 30000 + Math.floor(Math.random() * 8000);
@@ -29,6 +29,17 @@ export async function regtest() {
       "dnsseed=0",
       "connect=0",
       "txindex=1",
+      // Activate Overwinter through NU5 only for Orchard consensus tests.
+      ...(orchard
+        ? [
+            "nuparams=5ba81b19:1",
+            "nuparams=76b809bb:2",
+            "nuparams=2bb40e60:3",
+            "nuparams=f5b9230b:4",
+            "nuparams=e9ff75a6:5",
+            "nuparams=c2d6d0b4:6",
+          ]
+        : []),
       "allowdeprecated=getnewaddress",
       "allowdeprecated=createrawtransaction",
       "allowdeprecated=signrawtransaction",
@@ -39,7 +50,10 @@ export async function regtest() {
   const proc = spawn(
     process.env.ZCASHD || "zcashd",
     ["-regtest", "-datadir=" + dir],
-    { stdio: "ignore" },
+    {
+      stdio: "ignore",
+      ...(orchard ? { env: { ...process.env, HOME: dir } } : {}),
+    },
   );
   const close = async () => {
     if (proc.exitCode === null && proc.pid) {

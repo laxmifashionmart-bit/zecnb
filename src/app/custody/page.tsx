@@ -15,6 +15,8 @@ import {
   Download,
   LoaderCircle,
 } from "lucide-react";
+import { PrivateFile } from "./loan-file";
+import type { LoanFile } from "@/domain/private-loan";
 import { connectPool, zaccount, type Session } from "@/adapters/pool-wallet";
 import {
   title,
@@ -59,9 +61,11 @@ const stages = [
   "Return authorized",
   "Closed",
   "Cancelled or expired",
+  "Awaiting borrower receipt",
 ];
 const journal = (o: Address, p: Address) => "zecnb:custody:1:" + o + ":" + p;
-const recent = (o: Address) => "zecnb:custody:pool:" + o;
+const recent = (o: Address, shielded: boolean) =>
+  (shielded ? "zecnb:custody:v2:pool:" : "zecnb:custody:pool:") + o;
 function read(o: Address, p: Address): Entry[] {
   return JSON.parse(localStorage.getItem(journal(o, p)) || "[]");
 }
@@ -183,6 +187,12 @@ function parseAmount(input: string, digits: number) {
 }
 type Role = "lend" | "borrow" | "desk";
 export default function Custody() {
+  const shielded = useSearchParams().get("privacy") === "shielded";
+  return <Vault key={String(shielded)} shielded={shielded} />;
+}
+function Vault({ shielded }: { shielded: boolean }) {
+  const [file, setFile] = useState<LoanFile>();
+  const [depositId, setDepositId] = useState("");
   const initialRole =
     useSearchParams().get("mode") === "supply" ? "lend" : "borrow";
   const [s, S] = useState<Session>(),
@@ -207,6 +217,8 @@ export default function Custody() {
   const who = v?.who;
   function reset() {
     epoch.current++;
+    setFile(undefined);
+    setDepositId("");
     S(undefined);
     V(undefined);
     P(undefined);
@@ -224,19 +236,27 @@ export default function Custody() {
   useEffect(() => {
     if (!s) return;
     const providers = [s.p, s.zc],
-      events = ["accountsChanged", "chainChanged", "disconnect"];
+      events = [
+        "accountChanged",
+        "accountsChanged",
+        "chainChanged",
+        "disconnect",
+      ];
     for (const x of providers)
       for (const event of events) x?.on?.(event, reset);
     function sync(e: StorageEvent) {
       if (!e.key || e.key.startsWith("zecnb:custody:")) reset();
     }
+    // Keep the unlocked file out of back/forward cache on navigation.
+    if (shielded) window.addEventListener("pagehide", reset);
     window.addEventListener("storage", sync);
     return () => {
+      window.removeEventListener("pagehide", reset);
       window.removeEventListener("storage", sync);
       for (const x of providers)
         for (const event of events) x?.removeListener?.(event, reset);
     };
-  }, [s]);
+  }, [s, shielded]);
   async function run(task: (check: () => void) => Promise<void>) {
     if (busyRef.current) return;
     const n = epoch.current;
@@ -264,7 +284,7 @@ export default function Custody() {
     check: () => void,
     create = false,
   ) {
-    const current = await inspect(session, address, target);
+    const current = await inspect(session, address, target, shielded);
     check();
     ensure(
       current.live ||
@@ -273,18 +293,30 @@ export default function Custody() {
       "No verified custody contract at this address.",
     );
     const entries = read(session.owner, address);
-    localStorage.setItem(recent(session.owner), address);
+    const changed = v?.who !== target || v?.pool !== address;
+    if (changed) {
+      setFile(undefined);
+      setDepositId("");
+    }
+    localStorage.setItem(recent(session.owner, shielded), address);
     L(entries);
     V(current);
     A(address);
     H("");
-    T(
-      entries.findLast(
-        (e) =>
-          e.who === target &&
-          e.action === (session.owner === target ? "deposit" : "return"),
-      )?.id || "",
-    );
+    if (shielded) {
+      if (
+        changed ||
+        (current.live && current.stage === 8 && v?.live && v.stage !== 8)
+      )
+        T("");
+    } else
+      T(
+        entries.findLast(
+          (e) =>
+            e.who === target &&
+            e.action === (session.owner === target ? "deposit" : "return"),
+        )?.id || "",
+      );
     return current;
   }
   function roleForPool(current: View) {
@@ -297,7 +329,7 @@ export default function Custody() {
       const session = await connectPool();
       check();
       S(session);
-      const previous = localStorage.getItem(recent(session.owner));
+      const previous = localStorage.getItem(recent(session.owner, shielded));
       if (previous) {
         A(previous);
         roleForPool(
@@ -311,7 +343,7 @@ export default function Custody() {
       let address: Address;
       if (create) {
         const zec = await zaccount(s, true);
-        address = instance(s.owner, hashOf(zec, "return")).pool;
+        address = instance(s.owner, hashOf(zec, "return"), shielded).pool;
       } else address = getAddress(pool.trim());
       roleForPool(await load(s, address, s.owner, check, create));
     });
@@ -336,6 +368,9 @@ export default function Custody() {
         who: v.who,
         action: a,
         value,
+        shielded,
+        file,
+        depositId,
       });
       check();
       P(r);
@@ -361,7 +396,7 @@ export default function Custody() {
           const e: Entry = {
             action: p.input.action,
             who: p.input.who,
-            to: p.to,
+            to: !p.data && shielded ? "private Zcash transfer" : p.to,
             data: p.data,
             amount: p.amount?.toString(),
           };
@@ -385,13 +420,19 @@ export default function Custody() {
             );
             save([
               ...log,
-              { ...e, id, status: p.data ? undefined : "submitted" },
+              {
+                ...e,
+                id: !p.data && shielded ? undefined : id,
+                status: p.data ? undefined : "submitted",
+              },
             ]);
             if (!p.data) T(id);
             M(
               p.data
                 ? "Submitted to BSC. Check settlement before continuing."
-                : "Zcash request sent once. Save the ID and wait for 24 confirmations. Never resend.",
+                : shielded
+                  ? "Save this Zcash ID from NoirWallet. It stays out of your local journal. Wait for 24 confirmations."
+                  : "Zcash request sent once. Save the ID and wait for 24 confirmations. Never resend.",
             );
           } catch (err) {
             if (
@@ -448,7 +489,25 @@ export default function Custody() {
             ? "secondary"
             : "")
         }
-        disabled={busy || disabled}
+        disabled={
+          busy ||
+          disabled ||
+          (shielded &&
+            (([
+              "reserve",
+              "deposit",
+              "report",
+              "correct",
+              "release",
+              "beginReturn",
+              "return",
+              "close",
+              "acknowledge",
+            ].includes(a) &&
+              !file) ||
+              (["release", "beginReturn", "return"].includes(a) &&
+                !depositId.trim())))
+        }
         onClick={() => review(a)}
       >
         Review {title[a]}
@@ -463,8 +522,9 @@ export default function Custody() {
         [
           JSON.stringify(
             {
-              scope:
-                "ZECNB custody · mainnet · private journal, check both chains",
+              scope: shielded
+                ? "ZECNB custody V2 · private journal · Zcash IDs omitted"
+                : "ZECNB custody · mainnet · private journal, check both chains",
               chain: 56,
               account: s.owner,
               pool: v.pool,
@@ -504,6 +564,12 @@ export default function Custody() {
   const txInput = (
     <>
       {input("Zcash transaction ID", tx, T, "64 characters from NoirWallet")}
+      {shielded && (
+        <small>
+          Confirmation checks share this ID with ZECNB and Blockchair. Keep a
+          private copy in NoirWallet.
+        </small>
+      )}
       {/^(?:0x)?[0-9a-f]{64}$/i.test(tx.trim()) && (
         <ConfirmationCount id={tx} key={tx} />
       )}
@@ -641,7 +707,7 @@ export default function Custody() {
     </div>
   );
   const progress = v?.live &&
-    v.stage < 7 &&
+    v.stage !== 7 &&
     (!managing || v.stage > 0) &&
     (v.stage < 4 || v.stage === 6 || v.released > 0n) && (
       <ol className="vaultProgress" aria-label="Loan progress">
@@ -682,24 +748,49 @@ export default function Custody() {
         )}
       <details open={managing && v.stage !== 6}>
         <summary>
-          Return address &amp; Zcash records <ChevronDown size={16} />
+          {shielded ? "Public commitments" : "Return address & Zcash records"}{" "}
+          <ChevronDown size={16} />
         </summary>
         <div className="stack">
           <AddressLine
-            label="Return address"
-            value={zAddress(v.recipient, "return")}
+            label={shielded ? "Return address commitment" : "Return address"}
+            value={shielded ? v.recipient : zAddress(v.recipient, "return")}
           />
           {v.deposit !== zeroHash && (
-            <AddressLine label="Reported deposit" value={v.deposit.slice(2)} />
+            <AddressLine
+              label={shielded ? "Deposit commitment" : "Reported deposit"}
+              value={v.deposit.slice(2)}
+            />
           )}
           {v.payout !== zeroHash && (
-            <AddressLine label="Reported return" value={v.payout.slice(2)} />
+            <AddressLine
+              label={shielded ? "Return commitment" : "Reported return"}
+              value={v.payout.slice(2)}
+            />
           )}
         </div>
       </details>
     </div>
   );
   const repayment = v?.live && v.stage === 3;
+  const privateFile = shielded &&
+    v?.live &&
+    s &&
+    v.stage !== 6 &&
+    (v.who !== s.owner || v.member || v.stage > 0) && (
+      <PrivateFile
+        key={v.pool + v.who}
+        view={v}
+        session={s}
+        file={file}
+        setFile={setFile}
+        busy={busy}
+        run={run}
+      />
+    );
+  const versionLink =
+    (shielded ? "/custody" : "/custody?privacy=shielded") +
+    (supplying ? (shielded ? "?mode=supply" : "&mode=supply") : "");
   return (
     <main className="wrap page stack loan custody">
       <section className="custHead">
@@ -713,6 +804,25 @@ export default function Custody() {
         </div>
         <h1>{roleTitle}</h1>
         <p>{roleText}</p>
+        <div className="vaultVersion flex spread">
+          <strong>{shielded ? "Shielded V2" : "Transparent V1"}</strong>
+          {!s && (
+            <a className="link" href={versionLink}>
+              {shielded ? "Open transparent V1" : "Use shielded ZEC"}{" "}
+              <ArrowUpRight size={16} />
+            </a>
+          )}
+          <a className="link" href="/privacy">
+            Who can see my loan?
+          </a>
+        </div>
+        {shielded && (
+          <p className="vaultFine">
+            Shielded source → transparent vault → shielded return. Loan amounts
+            and BSC accounts remain public. V2 uses its own pool and requires
+            borrower confirmation.
+          </p>
+        )}
       </section>
       <section className="loanStats" aria-label="Vault terms">
         {[
@@ -753,6 +863,7 @@ export default function Custody() {
                 <Wallet size={19} /> Connect NoirWallet <ArrowRight size={17} />
               </button>
               <p className="vaultFine">
+                {shielded && "Select one NoirWallet account at a time. "}
                 Participants join by invitation. NoirWallet handles both Zcash
                 and BNB Smart Chain. BNB pays for gas.
               </p>
@@ -797,7 +908,9 @@ export default function Custody() {
                   </button>
                   <p className="vaultFine">
                     Each vault requires a dedicated transparent Zcash address
-                    controlled by the custodian.
+                    controlled by the custodian.{" "}
+                    {shielded &&
+                      "Use a fresh vault address for V2. The V1 balance stays in its original contract."}
                   </p>
                 </>
               ) : (
@@ -864,6 +977,12 @@ export default function Custody() {
                         "Fee estimate",
                         p.data ? fmt(p.cost) + " BNB" : zfmt(p.cost) + " ZEC",
                       )}
+                      {!p.data && shielded && (
+                        <small>
+                          V2 fee ceiling · 0.0002 ZEC. Check the exact amount
+                          and fee in NoirWallet. Reject a different return fee.
+                        </small>
+                      )}
                       {p.data && (
                         <details>
                           <summary>
@@ -881,13 +1000,15 @@ export default function Custody() {
                         />
                         <span>
                           I checked the accounts, amount and fees.{" "}
-                          {["release", "beginReturn", "close"].includes(
-                            p.input.action,
-                          )
-                            ? "I independently verified the Zcash payment in NoirWallet."
-                            : !p.data
-                              ? "I have never sent this payment."
-                              : "I understand this uses real funds."}
+                          {p.input.action === "acknowledge"
+                            ? "I received this exact shielded amount in NoirWallet and matched the return ID."
+                            : ["release", "beginReturn", "close"].includes(
+                                  p.input.action,
+                                )
+                              ? "I independently verified the Zcash payment in NoirWallet."
+                              : !p.data
+                                ? "I have never sent this payment."
+                                : "I understand this uses real funds."}
                         </span>
                       </label>
                       <button
@@ -974,6 +1095,7 @@ export default function Custody() {
                           <>
                             {progress}
                             {position}
+                            {privateFile}
                             {v.stage === 0 && (
                               <>
                                 {amountInput(false, limit)}
@@ -1018,6 +1140,15 @@ export default function Custody() {
                                 </p>
                                 {txInput}
                                 {action("report", !tx)}
+                                {shielded && (
+                                  <p>
+                                    Share the original deposit ID with the
+                                    custodian privately.{" "}
+                                    {v.stage === 7
+                                      ? "This report can only initiate a refund."
+                                      : "Borrowing requires zero transparent inputs and a single matching vault output."}
+                                  </p>
+                                )}
                                 {v.stage === 1 && action("cancel")}
                               </>
                             )}
@@ -1041,6 +1172,18 @@ export default function Custody() {
                                   {action("correct", !tx)}
                                 </div>
                               </details>
+                            )}
+                            {shielded && v.stage === 8 && (
+                              <>
+                                <p>
+                                  Check the shielded payment in NoirWallet.
+                                  Enter the return ID the custodian shared
+                                  privately. Confirm only the amount your wallet
+                                  received.
+                                </p>
+                                {txInput}
+                                {action("acknowledge", !tx)}
+                              </>
                             )}
                             {repayment && (
                               <>
@@ -1100,6 +1243,33 @@ export default function Custody() {
                             </label>
                             {progress}
                             {position}
+                            {v.who !== s.owner &&
+                              [2, 4, 5].includes(v.stage) &&
+                              privateFile}
+                            {shielded &&
+                              v.who !== s.owner &&
+                              [2, 4, 5].includes(v.stage) && (
+                                <>
+                                  <p>
+                                    Match the deposit ID shared privately by the
+                                    borrower. The original ID stays off BNB
+                                    Chain.
+                                  </p>
+                                  {input(
+                                    "Private deposit ID",
+                                    depositId,
+                                    setDepositId,
+                                    "64 characters",
+                                  )}
+                                </>
+                              )}
+                            {shielded && v.stage === 8 && (
+                              <p>
+                                Share the return ID privately with the borrower.
+                                Only the borrower can acknowledge receipt in
+                                NoirWallet.
+                              </p>
+                            )}
                             {v.stage === 2 &&
                               action(
                                 "release",
@@ -1158,6 +1328,8 @@ export default function Custody() {
                         disabled={busy}
                         onClick={() => {
                           V(undefined);
+                          setFile(undefined);
+                          setDepositId("");
                           P(undefined);
                           A("");
                           L([]);
@@ -1287,8 +1459,10 @@ export default function Custody() {
         <p>
           Invitation-only pilot for your own funds. The custodian controls the
           ZEC and signs returns. The unaudited BSC contract cannot enforce a
-          refund. Transparent addresses and transaction IDs publicly link both
-          chains.
+          refund.{" "}
+          {shielded
+            ? "V2 stores commitments. Timing, vault addresses and unique amounts can still link both chains. ZECNB and Blockchair receive transaction IDs during checks."
+            : "Transparent addresses and transaction IDs publicly link both chains."}
         </p>
         <details>
           <summary>
@@ -1297,6 +1471,8 @@ export default function Custody() {
           <p>
             Each borrower can reserve once per pool, with 32 reservations per
             pool. Prices are checked before reservation, deposit and payout.
+            {shielded &&
+              "V2 limits each Zcash fee estimate to 0.0002 ZEC. Check the exact fee shown by NoirWallet. "}
             Blockchair provides Zcash output data and the custodian checks the
             transfer in NoirWallet. Late repayment remains open. There is no
             automatic liquidation or default insurance.

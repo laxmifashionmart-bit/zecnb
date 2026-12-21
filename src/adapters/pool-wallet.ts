@@ -1,3 +1,4 @@
+import { custodyFeeV1, custodyFeeV2 } from "../domain/zcash";
 import {
   createPublicClient,
   custom,
@@ -112,30 +113,62 @@ export async function zaccount(s: Session, connect = false) {
   hashOf(a.transparent, "return");
   return a.transparent;
 }
-export async function fee(s: Session, to: string, source: Source, zat: bigint) {
-  const ver = noir().version?.split(".").map(Number);
+export async function fee(
+  s: Session,
+  to: string,
+  source: Source,
+  zat: bigint,
+  memo?: string,
+  v2 = false,
+) {
+  const provider = noir();
+  ensure(s.zc && provider.zcash === s.zc, "Noir Zcash provider changed.");
+  const ver = provider.version?.split(".").map(Number);
   ensure(
-    ver && (ver[0] > 1 || (ver[0] === 1 && (ver[1] > 0 || ver[2] >= 27))),
+    ver?.length === 3 &&
+      ver.every((x) => Number.isInteger(x) && x >= 0) &&
+      (ver[0] > 1 || (ver[0] === 1 && (ver[1] > 0 || ver[2] >= 27))),
     "Update Noir for explicit source selection.",
   );
   const b = (await s.zc!.request({
     method: "zcash_getBalance",
     params: [],
   })) as Record<Source, string> & { accounts?: { synced?: boolean }[] };
+  if (source === "shielded" || memo) {
+    ensure(
+      !b.accounts || (Array.isArray(b.accounts) && b.accounts.length <= 1),
+      "Choose a single Zcash account in Noir for this payment.",
+    );
+  }
   ensure(
-    b.accounts?.[0]?.synced !== false && parse(b[source], 8, true) > zat,
-    "Insufficient funds or Noir is syncing.",
+    b.accounts?.[0]?.synced !== false,
+    "Noir is syncing. Wait for Zcash sync.",
+  );
+  const balance = parse(b[source] ?? "0", 8, true);
+  ensure(
+    balance > zat,
+    source === "shielded"
+      ? "Insufficient shielded ZEC for the collateral and fee."
+      : "Insufficient transparent ZEC for the payment and fee.",
   );
   const f = z.object({ maxAmount: z.string(), fee: z.string() }).parse(
     await s.zc!.request({
       method: "zcash_getMaxTransfer",
-      params: [{ to, feeTier: "standard", fundingSource: source }],
+      params: [
+        {
+          to,
+          feeTier: "standard",
+          fundingSource: source,
+          ...(memo ? { memo } : {}),
+        },
+      ],
     }),
   );
   const cost = parse(f.fee, 8);
   ensure(
     parse(f.maxAmount, 8, true) >= zat &&
-      cost <= 10000n &&
+      balance >= cost + zat &&
+      cost <= BigInt(v2 ? custodyFeeV2 : custodyFeeV1) &&
       cost + zat <= 5000000n,
     "Check ZEC balance and fee. Pilot ceiling is 0.05 ZEC including fees.",
   );

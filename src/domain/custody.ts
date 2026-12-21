@@ -1,3 +1,4 @@
+import { custodyFeeV1, custodyFeeV2 } from "./zcash";
 import {
   concatHex,
   encodeDeployData,
@@ -7,6 +8,7 @@ import {
   type Address,
   type Hex,
 } from "viem";
+import { init as shieldedInit } from "./custody-shielded-code";
 import { custodyAbi, init } from "./custody-code";
 import { ensure } from "./amount";
 import { zAddress } from "./vault";
@@ -62,12 +64,18 @@ export const factoryCode =
   "0x2fa86add0aed31f33a762c9d88e807c475bd51d0f52bd0955754b2608f7e4989";
 export const stableCode =
   "0x97a48aa4c129657440dafdacd4c836389734d28cc4a0ca7403e68da660a74a59";
-export function instance(owner: Address, vault: Hex) {
+export function instance(owner: Address, vault: Hex, shielded = false) {
   zAddress(vault, "return");
-  const salt = keccak256(stringToHex("ZECNB custodial pool 1 / BSC 56"));
+  const salt = keccak256(
+    stringToHex(
+      shielded
+        ? "ZECNB custodial pool 2 / BSC 56"
+        : "ZECNB custodial pool 1 / BSC 56",
+    ),
+  );
   const bytecode = encodeDeployData({
     abi: custodyAbi,
-    bytecode: init,
+    bytecode: shielded ? shieldedInit : init,
     args: [owner, vault],
   });
   return {
@@ -94,6 +102,9 @@ export type NativeReceipt = {
   confirmations: number;
   time: number;
   fee: number;
+  transparentInputs?: number;
+  shieldedNet?: number;
+  inputScripts?: string[];
   outputs: {
     amount: number;
     address: string;
@@ -108,6 +119,7 @@ export function verifyNative(
   zat: number,
   since: bigint,
   returning = false,
+  v2 = false,
 ) {
   ensure(
     proof.txid === id.slice(2) &&
@@ -123,7 +135,9 @@ export function verifyNative(
     "Transaction predates this request or has an invalid timestamp.",
   );
   ensure(
-    Number.isSafeInteger(proof.fee) && proof.fee > 0 && proof.fee <= 10000,
+    Number.isSafeInteger(proof.fee) &&
+      proof.fee > 0 &&
+      proof.fee <= (v2 ? custodyFeeV2 : custodyFeeV1),
     "Unexpected Zcash fee.",
   );
   const out = proof.outputs.filter(

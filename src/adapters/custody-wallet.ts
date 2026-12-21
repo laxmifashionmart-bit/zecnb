@@ -1,3 +1,4 @@
+import { custodyFeeV1, custodyFeeV2 } from "../domain/zcash";
 import {
   encodeFunctionData,
   erc20Abi,
@@ -10,6 +11,18 @@ import {
   type Address,
   type Hex,
 } from "viem";
+import {
+  custodyAbi as privateAbi,
+  runtimeHash as privateRuntime,
+} from "../domain/custody-shielded-code";
+import {
+  bindLoanFile,
+  paymentTag,
+  recipientTag,
+  type LoanFile,
+} from "../domain/private-loan";
+import { shieldedAddress } from "../domain/shielded-address";
+import { verifyShieldedDeposit, verifyShieldedReturn } from "./zcash-receipt";
 import { custodyAbi as abi, runtimeHash } from "../domain/custody-code";
 import {
   terms,
@@ -56,6 +69,7 @@ export type Action =
   | "beginReturn"
   | "return"
   | "close"
+  | "acknowledge"
   | "revoke";
 export const title: Record<Action, string> = {
   create: "Deploy custody pool",
@@ -76,6 +90,7 @@ export const title: Record<Action, string> = {
   beginReturn: "Authorize ZEC return",
   return: "Return ZEC",
   close: "Confirm ZEC payout",
+  acknowledge: "Acknowledge receipt",
   revoke: "Revoke USDT allowance",
 };
 export const fmt = (n: bigint) => formatUnits(n, 18);
@@ -86,6 +101,9 @@ export type Input = {
   who: Address;
   value: string;
   lockedZat?: number;
+  shielded?: boolean;
+  file?: LoanFile;
+  depositId?: string;
 };
 export function origin() {
   ensure(
@@ -98,6 +116,7 @@ export async function readDesk(
   pool: Address,
   owner: Address,
   who: Address = owner,
+  shielded = false,
 ) {
   const b = await c.getBlock({ blockTag: "finalized" }),
     blockNumber = b.number;
@@ -128,6 +147,7 @@ export async function readDesk(
     owner,
     who,
     pool,
+    shielded,
     balance,
     bnb,
     allowance,
@@ -138,7 +158,21 @@ export async function readDesk(
     ensure((await code(factory)) === factoryCode, "Factory code mismatch.");
     return { ...base, live: false as const };
   }
-  ensure(contract === runtimeHash, "Wrong pool contract. Check the address.");
+  ensure(
+    contract === (shielded ? privateRuntime : runtimeHash),
+    shielded
+      ? "Expected a shielded V2 pool. Verify the pool address and version."
+      : "Expected a transparent V1 pool. Open Shielded V2 for a new private loan.",
+  );
+  if (shielded)
+    ensure(
+      (await c.readContract({
+        ...opt,
+        abi: privateAbi,
+        functionName: "version",
+      })) === 2n,
+      "Wrong custody version.",
+    );
   const [
     desk,
     vault,
@@ -169,7 +203,7 @@ export async function readDesk(
     c.readContract({ ...opt, functionName: "loans", args: [who] }),
   ]);
   ensure(
-    instance(desk, vault).pool === pool &&
+    instance(desk, vault, shielded).pool === pool &&
       reserved <= cash &&
       cash + fees <= escrow &&
       count <= 32n &&
@@ -239,11 +273,16 @@ export async function readDesk(
   };
 }
 export type View = Awaited<ReturnType<typeof readDesk>>;
-export async function inspect(s: Session, pool: Address, who = s.owner) {
+export async function inspect(
+  s: Session,
+  pool: Address,
+  who = s.owner,
+  shielded = false,
+) {
   origin();
   await bound(s.p, s.owner);
   const v = await readTrial("Pool lookup", (c) =>
-    readDesk(c, pool, s.owner, who),
+    readDesk(c, pool, s.owner, who, shielded),
   );
   await bound(s.p, s.owner);
   return v;
@@ -271,6 +310,8 @@ async function native(
   amount: number,
   since: bigint,
   returning = false,
+  shielded = false,
+  refundOnly = false,
 ) {
   const r = await fetch("/api/custody-proof", {
     method: "POST",
@@ -284,9 +325,50 @@ async function native(
     "Zcash index unavailable or unmined. Wait and check the same ID. Do not resend.",
   );
   const proof: NativeReceipt = await r.json();
-  verifyNative(proof, id, recipient, amount, since, returning);
+  if (shielded && returning)
+    verifyShieldedReturn(proof, id, recipient, amount, since);
+  else {
+    verifyNative(proof, id, recipient, amount, since, returning, shielded);
+    if (shielded && !refundOnly) verifyShieldedDeposit(proof);
+  }
   return proof;
 }
+const returnMemo = "Collateral return";
+async function maxReturn(s: Session, to: string, memo?: string) {
+  const max = (await s.zc!.request({
+    method: "zcash_getMaxTransfer",
+    params: [
+      {
+        to,
+        feeTier: "standard",
+        fundingSource: "transparent",
+        ...(memo ? { memo } : {}),
+      },
+    ],
+  })) as { fee: string; maxAmount: string };
+  const cost = parse(max.fee, 8);
+  ensure(
+    cost <= BigInt(memo ? custodyFeeV2 : custodyFeeV1),
+    memo ? "Return fee above 0.0002 ZEC." : "Return fee above 0.0001 ZEC.",
+  );
+  return cost;
+}
+export async function noirRecipient(s: Session, connect = false) {
+  await bound(s.p, s.owner);
+  const transparent = await zaccount(s, connect);
+  const account = (await s.zc!.request({ method: "zcash_getAccounts" })) as {
+    transparent?: string;
+    shielded?: string;
+  };
+  ensure(
+    account?.transparent === transparent,
+    "Noir account changed. Reconnect.",
+  );
+  const to = shieldedAddress(account.shielded);
+  await bound(s.p, s.owner);
+  return to;
+}
+
 export type Review = {
   input: Input;
   owner: Address;
@@ -301,6 +383,8 @@ export type Review = {
   expires: number;
   summary: string;
   reference?: number;
+  source?: "shielded" | "transparent";
+  memo?: string;
 };
 export async function prepare(
   s: Session,
@@ -308,7 +392,8 @@ export async function prepare(
   again = false,
 ): Promise<Review> {
   const { action: a, who, pool, value } = input;
-  const v = await inspect(s, pool, who);
+  const shielded = input.shielded === true;
+  const v = await inspect(s, pool, who, shielded);
   let label = title[a],
     to: Address = pool,
     data: Hex,
@@ -319,7 +404,7 @@ export async function prepare(
   if (a === "create") {
     ensure(!v.live, "Pool already deployed. Load it instead.");
     fromZ = await zaccount(s, false);
-    const p = instance(s.owner, hashOf(fromZ, "return"));
+    const p = instance(s.owner, hashOf(fromZ, "return"), shielded);
     ensure(p.pool === pool);
     data = p.data;
     to = getAddress(factory);
@@ -333,6 +418,21 @@ export async function prepare(
   } else {
     ensure(v.live, "Pool unavailable. Check finalized deployment.");
     const admin = s.owner === v.desk;
+    const loan = () => {
+      ensure(shielded && input.file, "Unlock the encrypted loan file first.");
+      return bindLoanFile(input.file, v);
+    };
+    const destination = () =>
+      shielded ? loan().recipient : zAddress(v.recipient, "return");
+    const depositId = () => {
+      if (!shielded) return v.deposit;
+      const id = proofId(input.depositId || "");
+      ensure(
+        paymentTag(loan(), "deposit", id) === v.deposit,
+        "Private deposit ID does not match this loan.",
+      );
+      return id;
+    };
     const principal = a === "reserve" ? parse(value) : v.principal;
     const { due } = terms(principal);
     if (
@@ -349,7 +449,16 @@ export async function prepare(
       ].includes(a)
     )
       ensure(admin, "Custodian only.");
-    if (["reserve", "deposit", "report", "correct", "repay"].includes(a))
+    if (
+      [
+        "reserve",
+        "deposit",
+        "report",
+        "correct",
+        "repay",
+        "acknowledge",
+      ].includes(a)
+    )
       ensure(s.owner === who);
     if (["reserve", "deposit", "release"].includes(a)) {
       ensure(!v.paused, "New borrowing paused.");
@@ -379,6 +488,11 @@ export async function prepare(
       ["reserve", "deposit", "return", "beginReturn", "release"].includes(a)
     ) {
       fromZ = await zaccount(s, !again);
+      if (shielded && !admin)
+        ensure(
+          (await noirRecipient(s)) === loan().recipient,
+          "Select the Noir account bound to the shielded return.",
+        );
       if (admin)
         ensure(
           hashOf(fromZ, "return") === v.vault,
@@ -470,19 +584,29 @@ export async function prepare(
         summary = "At least " + fmt(v.withdraw) + " USDT to " + s.owner;
         break;
       case "reserve": {
-        const destination = hashOf(fromZ!, "return");
+        const target = hashOf(fromZ!, "return");
+        const tag = shielded ? recipientTag(loan()) : target;
         ensure(
           v.member &&
             v.stage === 0 &&
-            destination !== v.vault &&
+            target !== v.vault &&
             v.limit >= principal,
           "Verify membership, vault and available liquidity.",
         );
         data = encodeFunctionData({
           abi,
           functionName: "reserve",
-          args: [destination, principal, common.input.lockedZat!],
+          args: [tag, principal, common.input.lockedZat!],
         });
+        if (shielded)
+          await fee(
+            s,
+            zAddress(v.vault, "return"),
+            "shielded",
+            BigInt(common.input.lockedZat!),
+            undefined,
+            true,
+          );
         summary =
           "Reserve " +
           fmt(principal) +
@@ -490,29 +614,54 @@ export async function prepare(
           zfmt(common.input.lockedZat!) +
           " ZEC plus network fee after settlement · Repay " +
           fmt(due) +
-          " USDT · ZEC return " +
-          fromZ;
+          (shielded
+            ? " USDT · Shielded source and return · Public vault and amount · " +
+              loan().recipient
+            : " USDT · ZEC return " + fromZ);
         break;
       }
       case "report":
       case "correct":
+      case "acknowledge":
       case "close": {
         const id = proofId(value),
-          exit = a === "close";
+          ack = a === "acknowledge",
+          exit = a === "close" || ack;
+        const tag = shielded
+          ? paymentTag(loan(), exit ? "return" : "deposit", id)
+          : id;
+        if (ack) {
+          ensure(
+            shielded && v.stage === 8 && tag === v.payout,
+            "The return ID does not match the custodian’s commitment.",
+          );
+          ensure(
+            (await noirRecipient(s, !again)) === loan().recipient,
+            "Select the receiving Noir account.",
+          );
+        }
         ensure(
           exit
-            ? v.stage === 5
+            ? ack || v.stage === 5
             : a === "report"
               ? [1, 7].includes(v.stage)
               : [2, 4].includes(v.stage) && !v.released,
           "Position changed.",
         );
+        // A verified transfer that used public inputs can only be
+        // recovered after cancellation. It cannot authorize a V2 loan.
+        const refundOnly =
+          shielded &&
+          !exit &&
+          (v.stage === 7 || (v.stage === 4 && !v.released));
         const proof = await native(
           id,
-          exit ? v.recipient : v.vault,
+          exit && !shielded ? v.recipient : v.vault,
           v.amount,
           exit ? v.released : v.started,
           exit,
+          shielded,
+          refundOnly,
         );
         summary =
           proof.confirmations +
@@ -521,9 +670,26 @@ export async function prepare(
           " · " +
           zfmt(v.amount - (exit ? proof.fee : 0)) +
           " ZEC";
-        data = exit
-          ? encodeFunctionData({ abi, functionName: "close", args: [who, id] })
-          : encodeFunctionData({ abi, functionName: a, args: [id] });
+        if (refundOnly)
+          summary +=
+            " · Refund only. This report cannot release USDT or establish shielded funding.";
+        else if (shielded)
+          summary += exit
+            ? " entered the shielded pool. Check the exact recipient and amount in NoirWallet. Only the commitment goes to BSC."
+            : " from shielded funds · 0 transparent inputs. Only the commitment goes to BSC.";
+        if (ack)
+          data = encodeFunctionData({
+            abi: privateAbi,
+            functionName: "acknowledge",
+            args: [tag],
+          });
+        else if (a === "close")
+          data = encodeFunctionData({
+            abi,
+            functionName: "close",
+            args: [who, tag],
+          });
+        else data = encodeFunctionData({ abi, functionName: a, args: [tag] });
         break;
       }
       case "cancel":
@@ -542,7 +708,33 @@ export async function prepare(
             : v.stage === 4,
           "Loan changed or offer too near expiry.",
         );
-        if (!v.released) await native(v.deposit, v.vault, v.amount, v.started);
+        const id = depositId();
+        if (!v.released)
+          await native(
+            id,
+            v.vault,
+            v.amount,
+            v.started,
+            false,
+            shielded,
+            a === "beginReturn",
+          );
+        if (shielded) {
+          // Test the exact return address before disbursing the loan.
+          const quote = await maxReturn(s, destination(), returnMemo);
+          ensure(
+            quote < BigInt(v.amount) &&
+              (await fee(
+                s,
+                destination(),
+                "transparent",
+                BigInt(v.amount) - quote,
+                returnMemo,
+                true,
+              )) === quote,
+            "Check the vault balance and fee before authorizing the payout.",
+          );
+        }
         data = encodeFunctionData({
           abi,
           functionName: a,
@@ -551,9 +743,9 @@ export async function prepare(
         summary =
           (a === "release"
             ? "Pay " + fmt(principal) + " USDT to " + who
-            : "Start one return to " + zAddress(v.recipient, "return")) +
+            : "Start one return to " + destination()) +
           " · ZEC deposit " +
-          v.deposit.slice(2);
+          id.slice(2);
         break;
       }
       case "deposit":
@@ -566,26 +758,26 @@ export async function prepare(
           "Check position and remaining deposit window.",
         );
         ensure(
-          hashOf(fromZ!, "return") === (sending ? v.recipient : v.vault),
+          sending && shielded
+            ? hashOf(fromZ!, "return") !== v.vault
+            : hashOf(fromZ!, "return") === (sending ? v.recipient : v.vault),
           "Zcash sender changed.",
         );
-        const dest = zAddress(sending ? v.vault : v.recipient, "return");
+        const dest = sending ? zAddress(v.vault, "return") : destination();
+        const source = sending && shielded ? "shielded" : "transparent";
+        const memo = !sending && shielded ? returnMemo : undefined;
+        if (!sending && shielded) depositId();
         const gross = BigInt(v.amount);
         let amount = gross,
           cost: bigint;
-        if (sending) cost = await fee(s, dest, "transparent", amount);
+        if (sending)
+          cost = await fee(s, dest, source, amount, undefined, shielded);
         else {
-          const max = (await s.zc!.request({
-            method: "zcash_getMaxTransfer",
-            params: [
-              { to: dest, feeTier: "standard", fundingSource: "transparent" },
-            ],
-          })) as { fee: string };
-          cost = parse(max.fee, 8);
-          ensure(cost <= 10000n, "Return fee above 0.0001 ZEC.");
+          cost = await maxReturn(s, dest, memo);
           amount = gross - cost;
           ensure(
-            (await fee(s, dest, "transparent", amount)) === cost,
+            (await fee(s, dest, "transparent", amount, memo, shielded)) ===
+              cost,
             "Network fee changed.",
           );
         }
@@ -601,7 +793,8 @@ export async function prepare(
         ensure(
           latest[0] === v.stage &&
             latest[1] === v.recipient &&
-            latest[5] === v.deposit,
+            latest[5] === v.deposit &&
+            latest[4] === v.amount,
           "Loan changed. Stop.",
         );
         return {
@@ -612,8 +805,14 @@ export async function prepare(
           fromZ,
           cost,
           reference: market,
-          summary:
-            zfmt(amount) + " ZEC from " + fromZ + " · transparent payment",
+          source,
+          memo,
+          summary: shielded
+            ? zfmt(amount) +
+              (sending
+                ? " ZEC from Noir’s shielded balance to the public vault."
+                : " ZEC from the vault to the borrower’s shielded receiver. Confirm the private memo and exact fee in Noir.")
+            : zfmt(amount) + " ZEC from " + fromZ + " · transparent payment",
         };
       }
     }
@@ -658,12 +857,23 @@ export async function submit(s: Session, p: Review, mark: () => void) {
       fresh.data === p.data &&
       fresh.fromZ === p.fromZ &&
       fresh.amount === p.amount &&
+      fresh.source === p.source &&
+      fresh.memo === p.memo &&
       fresh.cost <= p.cost &&
       (!p.data || (fresh.gas! <= p.gas! && fresh.price! <= p.price!)),
     "Terms or fees changed. Review again.",
   );
   if (p.fromZ)
     ensure((await zaccount(s)) === p.fromZ, "Zcash account changed.");
+  if (
+    p.source === "shielded" ||
+    p.input.action === "acknowledge" ||
+    (p.input.shielded && p.input.action === "reserve")
+  )
+    ensure(
+      (await noirRecipient(s)) === p.input.file?.recipient,
+      "Shielded account changed.",
+    );
   await bound(s.p, s.owner);
   ensure(Date.now() < p.expires, "Review expired.");
   mark();
@@ -671,7 +881,12 @@ export async function submit(s: Session, p: Review, mark: () => void) {
     const tx = await s.zc!.request({
       method: "zcash_sendTransaction",
       params: [
-        { to: p.to, amount: zfmt(p.amount!), fundingSource: "transparent" },
+        {
+          to: p.to,
+          amount: zfmt(p.amount!),
+          fundingSource: fresh.source,
+          ...(fresh.memo ? { memo: fresh.memo } : {}),
+        },
       ],
     });
     ensure(

@@ -38,6 +38,11 @@ export async function startSession(evm: { a: Address; p: Provider }) {
   if (bytes[64] === 27 || bytes[64] === 28) bytes[64] -= 27;
   ensure(bytes[64] === 0 || bytes[64] === 1);
   await account(p, false, a);
+  ensure(
+    Date.now() < Date.parse(JSON.parse(payload).deadline),
+    "Expired 1Click authorization.",
+  );
+  const issued = Date.now();
   const response = await fetch(
     "https://1click.chaindefuser.com/v0/auth/authenticate",
     {
@@ -69,9 +74,7 @@ export async function startSession(evm: { a: Address; p: Provider }) {
     })
     .parse(await response.json());
   await account(p, false, a);
-  return {
-    evm,
-    token: data.accessToken,
-    expires: Date.now() + Math.min(3600, data.expiresIn) * 1000 - 10000,
-  };
+  const expires = issued + Math.min(3600, data.expiresIn) * 1000 - 10000;
+  ensure(Date.now() < expires, "Expired 1Click session.");
+  return { evm, token: data.accessToken, expires };
 }

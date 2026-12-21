@@ -8,6 +8,12 @@
 
 ZECNB connects Zcash and BNB Smart Chain (BSC, chain 56). It solves two different problems for ZEC holders. A buyer can set a minimum token output before committing ZEC and keep the delivered USDT if the trade no longer qualifies. A borrower can keep exposure to ZEC by placing it in transparent custody while a lender supplies USDT on BSC.
 
+## Phase 12 · Shielded ZEC
+
+[NoirWallet mainnet test guide](docs/shielded.md) · [Shielded trade](https://zecnb.vercel.app/trade?source=shielded) · [V2 loan](https://zecnb.vercel.app/custody?privacy=shielded) · [Visibility by participant](https://zecnb.vercel.app/privacy) · [Choose transaction references](https://zecnb.vercel.app/proof#disclose)
+
+Trading can check for a single matching public deposit with no transparent Zcash inputs. The separate [V2 custody contract](contracts/CustodyShielded.sol) records commitments to the borrower's shielded return address and payment references. A borrower confirms receipt in NoirWallet before closing. The vault, amounts, timing and BSC participants are public. The custodian holds the ZEC and sees the private handoff. The recorded mainnet evidence below covers transparent transfers. Shielded tests so far used isolated environments.
+
 ## Review in a browser
 
 No extension, funds or sign-in are needed for these checks.

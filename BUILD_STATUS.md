@@ -14,7 +14,16 @@ Two separate team-funded mainnet tests completed. The [evidence checklist](docs/
 
 The contract used in the mainnet custody test matched the runtime artifact from revision `f18a2bb`. Its BSC accounting is separate from the operator's manual custody on Zcash. The pilot remains unaudited. The pilot used only team funds.
 
-## Submission build · December 21, 2026
+## Phase 12 · Shielded inputs and returns
+
+- 260 unit tests and 99 Playwright cases passed, together with lint, TypeScript, production build, client secret scan, contract tests, receipt checks and both V1 and V2 custody browser exercises.
+
+- The [V2 guide](docs/shielded.md) covers the new deployment, account roles, selective disclosure and recovery. A web deployment alone creates no lending instance. Both previous mainnet examples remain V1 or transparent.
+- An isolated BSC test used pinned token and factory bytecode with disposable balances. Separate browser sessions with simulated wallet providers exercised the V2 deposit through borrower acknowledgment, including rejected mismatched IDs and redaction checks.
+- A separate Zcash consensus test used a fresh zcashd 6.20.0 regtest node. An Orchard sender paid 109,101 zatoshis to one public vault with zero transparent inputs. The return spent that output and the recipient wallet read 94,101 zatoshis and the memo. Each transaction had 24 confirmations and a 15,000-zatoshi fee. These are local test amounts.
+- No mainnet shielded transfer, live V2 pool address or new wallet authorization is asserted.
+
+## Part 11 submission build · December 21, 2026
 
 - 227 unit tests and 90 Playwright cases passed on the production build across desktop and mobile Chromium and WebKit. An additional layout sweep checked 18 views at widths of 360, 390, 768, 1040 and 1280 pixels.
 - The protected swap and lending EVM tests, two-lender and two-borrower BSC fork, sample receipt replay, lint, type check, build and client secret scan passed.
