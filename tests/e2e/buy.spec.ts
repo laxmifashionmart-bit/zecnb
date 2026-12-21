@@ -69,7 +69,11 @@ async function checkout(page: Page, shielded: boolean) {
   let requested = false,
     statusVerified = false;
   const source = "a".repeat(64);
-  await page.exposeFunction("testRequest", (method: string) => {
+  let releaseApproval!: () => void;
+  const approvalResponse = new Promise<void>((resolve) => {
+    releaseApproval = resolve;
+  });
+  await page.exposeFunction("testRequest", async (method: string) => {
     calls.push(method);
     if (method === "eth_chainId") return "0x38";
     if (method === "eth_accounts" || method === "eth_requestAccounts")
@@ -81,8 +85,11 @@ async function checkout(page: Page, shielded: boolean) {
         (calls.includes("eth_sendTransaction") ? "0x1" : "0x0")
       );
     if (method === "eth_call") return "0x01";
-    if (method === "eth_sendTransaction")
-      return "0x" + String(calls.filter((x) => x === method).length).repeat(64);
+    if (method === "eth_sendTransaction") {
+      const sequence = calls.filter((x) => x === method).length;
+      if (sequence === 1) await approvalResponse;
+      return "0x" + String(sequence).repeat(64);
+    }
     if (
       [
         "zcash_requestAccounts",
@@ -289,6 +296,8 @@ async function checkout(page: Page, shielded: boolean) {
       });
     }
     if (action === "receipt") {
+      expect(offer.nonce).toBe(approved ? 1 : 0);
+      expect(hash).toBe("0x" + (approved ? "2" : "1").repeat(64));
       if (offer.action === "approve") {
         approved = true;
         return send({ success: true, gas: "5000" });
@@ -449,9 +458,34 @@ async function checkout(page: Page, shielded: boolean) {
   }
   await click("Review next purchase step");
   await click("Approve exact USDT in wallet");
-  await expect(page.getByText(/Pending or unknown/)).toBeVisible({
-    timeout: 20000,
+  const manual = page.getByLabel(/hash.*nonce/i);
+  const verify = page.getByRole("button", {
+    name: "Verify finalized transaction",
   });
+  const savedHash = page.getByText(/Transaction hash saved/);
+  try {
+    await expect(page.getByText(/Waiting for the wallet response/)).toBeVisible(
+      { timeout: 25000 },
+    );
+    await expect(manual).toHaveCount(0);
+    await expect(verify).toHaveCount(0);
+  } finally {
+    releaseApproval();
+  }
+  await expect(savedHash).toBeVisible({ timeout: 25000 });
+  await expect(manual).toHaveCount(0);
+  await expect(verify).toBeEnabled();
+  await click("Use a replacement hash");
+  await expect(verify).toBeDisabled();
+  await manual.fill("0xdead");
+  await expect(verify).toBeDisabled();
+  await manual.fill(" 0x" + "4".repeat(64) + " ");
+  await expect(verify).toBeEnabled();
+  await click("Use saved hash");
+  await expect(manual).toHaveCount(0);
+  await click("Use a replacement hash");
+  await expect(manual).toHaveValue("");
+  await click("Use saved hash");
   await expect(
     page.getByRole("link", { name: /0x1111111111111111/ }),
   ).toBeVisible({ timeout: 25000 });
@@ -482,6 +516,8 @@ async function checkout(page: Page, shielded: boolean) {
   await page.goto("/fund");
   await fill(/Local recovery password/, pass);
   await click("Open local record");
+  await expect(savedHash).toBeVisible();
+  await expect(manual).toHaveCount(0);
   await click("Verify finalized transaction");
   await expect(page.getByText("2 IRIS received")).toBeVisible({
     timeout: 20000,

@@ -12,6 +12,8 @@ If the shielded balance is zero, shielding in NoirWallet is a separate transacti
 
 On every BSC action, review the chain, pool, token, amount, allowance and fees. Confirm the action in NoirWallet and use **Check settlement** before advancing. Keep the same browser profile for a native payment. Never resend an uncertain transaction. First reconcile the original ID in NoirWallet and the finalized pool state.
 
+For V2 BSC transactions on NoirWallet 2.3 or later, ZECNB checks chain 56, the account and contract, simulates the call and rechecks its cost before the prompt. The request includes only the sender, destination, zero BNB value and calldata. NoirWallet sets the final gas parameters. Compare the maximum fee in the extension with the reviewed limit and decline any excess. The app cannot enforce this limit inside the extension.
+
 ## Test A · Shielded ZEC to CAKE
 
 1. Open [Trade](https://zecnb.vercel.app/trade?source=shielded), choose CAKE and connect NoirWallet for both networks. Verify **Shielded** and the shielded balance. CAKE on BSC is `0x0E09FaBB73Bd3Ade0a17ECC321fD13a19e81cE82`.
@@ -28,7 +30,8 @@ Use [Shielded V2](https://zecnb.vercel.app/custody?privacy=shielded) throughout.
 | Role | Action | Expected result |
 | --- | --- | --- |
 | Custodian | Use a dedicated, fresh transparent vault address and BNB for deployment and gas. Connect, select **Set up as custodian** and review **Deploy custody pool**. | Verify V2 and save the resulting pool address. Deployment sends no USDT or ZEC. |
-| Custodian | Invite the borrower’s BSC address. Select **Supply**, approve exactly 2 USDT and supply it in the next transaction. | The new pool has 2 USDT available. A smaller supply can cover a smaller loan. |
+| Custodian | Invite the borrower’s BSC address. If a separate lender supplies funds, invite its BSC address as well. | Check membership for each account. |
+| Lender | Load the same V2 pool under **Supply**, approve exactly 2 USDT and supply it in the next transaction. | The new pool has 2 USDT available. A smaller supply can cover a smaller loan. |
 | Borrower | Load the verified pool. Set **0.25 USDT**. Reserve at least **0.000575342465753424 USDT** for interest and at least **0.00003 BNB** for gas. Check actual fees. | Total debt is **0.250575342465753424 USDT** for seven days, including early repayment. |
 | Borrower | Enter a unique password of at least 16 characters. **Save encrypted loan file**, select the saved file, re-enter the password and **Unlock loan file**. Check the return address in NoirWallet. | The file opens locally. Back it up. Share the encrypted file privately with the custodian and the password by a separate secure channel. Never send a seed, wallet password or viewing key. |
 | Borrower | Review and reserve. Check the exact ZEC quote, then deposit once from **Shielded** to the displayed transparent vault. | NoirWallet shows the requested source. Save the Zcash ID separately. The funding window is 24 hours and new sends stop two hours before expiry. |
@@ -52,4 +55,4 @@ A V2 quote targets 35% loan-to-value with a 40% check. Each pool permits one res
 
 ## Reproduce the automated checks
 
-Run `pnpm test`, `pnpm test:shielded` and `pnpm build`. The V2 contract test reads public BSC bytecode and writes only to a disposable Anvil chain. Start the production build with `pnpm exec next start -H 127.0.0.1 -p 3367`. In another terminal run `pnpm exec tsx scripts/custody-shielded-test.ts --browser` with Chromium installed. It uses wallet and Zcash receipt fixtures. For native Zcash consensus checks use `ZCASHD=/absolute/path/to/zcashd pnpm exec tsx scripts/shielded-regtest.ts` with a compatible local zcashd. The isolated checks use no customer funds.
+Run `pnpm test`, `pnpm test:shielded` and `pnpm build`. The V2 contract test reads public BSC bytecode and writes only to a disposable Anvil chain. Start the production build with `pnpm exec next start -H 127.0.0.1 -p 3367`. In another terminal run `pnpm exec tsx scripts/custody-shielded-test.ts --browser` with Chromium installed. It uses three NoirWallet 2.3 fixtures and synthetic Zcash receipts. The scenario supplies 2 USDT, draws 0.25 USDT and checks the exact debt, payout commitments, closure, lender yield, spread and zero remaining allowances. For native Zcash consensus checks use `ZCASHD=/absolute/path/to/zcashd pnpm exec tsx scripts/shielded-regtest.ts` with a compatible local zcashd. The isolated checks use no customer funds.

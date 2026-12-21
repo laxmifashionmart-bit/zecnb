@@ -161,18 +161,36 @@ async function run() {
     assert.equal(wire.pool, address);
     assert.equal(wire.data, concatHex([salt, bytecode]));
     assert.notEqual(instance(desk, vault, false).pool, address);
+    const unit = 10n ** 18n;
+    const principal = unit / 4n,
+      { due, lenderYield, interest } = terms(principal);
+    const spread = interest - lenderYield;
+    const token = { address: USDT, abi: erc20Abi };
+    const balance = (owner: Address) =>
+      c.readContract({ ...token, functionName: "balanceOf", args: [owner] });
+    const allowance = (owner: Address) =>
+      c.readContract({
+        ...token,
+        functionName: "allowance",
+        args: [owner, address],
+      });
     if (process.argv.includes("--browser")) {
-      for (const owner of [desk, a])
+      const liquidity = 2n * unit;
+      for (const [owner, amount] of [
+        [lp, liquidity],
+        [a, interest],
+      ] as const)
         await c.setStorageAt({
           address: USDT,
           index: storageKey(owner),
-          value: toHex(2n * 10n ** 18n, { size: 32 }),
+          value: toHex(amount, { size: 32 }),
         });
       await c.mine({ blocks: 6 });
       const { browserRun } = await import("./custody-shielded-browser");
       const expected = await browserRun(
         port,
         desk,
+        lp,
         a,
         vault,
         address,
@@ -196,12 +214,19 @@ async function run() {
       });
       assert.equal(loan[0], 6);
       assert.equal(loan[1], expected.recipient);
+      assert.equal(loan[4], 106701);
       assert.equal(loan[5], expected.deposit);
       assert.equal(loan[6], expected.payout);
+      assert.equal(loan[8], principal);
+      assert.equal(await balance(lp), liquidity + lenderYield);
+      assert.equal(await balance(desk), spread);
+      assert.equal(await balance(a), 0n);
+      assert.equal(await balance(address), 0n);
+      for (const owner of [lp, a]) assert.equal(await allowance(owner), 0n);
       assert.equal(await c.readContract({ ...pool, functionName: "cash" }), 0n);
       assert.equal(await c.readContract({ ...pool, functionName: "fees" }), 0n);
       console.log(
-        "PASS V2 browser with two Noir-compatible fixtures and local Anvil. Checked commitment tags, acknowledgement, settlement, journal redaction. Synthetic Zcash proofs.",
+        "PASS V2 browser with three NoirWallet 2.3.0-compatible fixtures and local Anvil. Checked commitment tags, acknowledgement, settlement, journal redaction. Synthetic Zcash proofs.",
       );
       return;
     }
@@ -228,17 +253,12 @@ async function run() {
       desk,
     );
 
-    const unit = 10n ** 18n;
-    const principal = unit / 4n,
-      { due, lenderYield, interest } = terms(principal);
-    const spread = interest - lenderYield;
     for (const owner of [lp, a, b])
       await c.setStorageAt({
         address: USDT,
         index: storageKey(owner),
         value: toHex(10n * unit, { size: 32 }),
       });
-    const token = { address: USDT, abi: erc20Abi };
     const approve = (account: Address, n: bigint) =>
       tx(
         c.writeContract({
@@ -249,14 +269,6 @@ async function run() {
           gas: 100000n,
         }),
       );
-    const balance = (owner: Address) =>
-      c.readContract({ ...token, functionName: "balanceOf", args: [owner] });
-    const allowance = (owner: Address) =>
-      c.readContract({
-        ...token,
-        functionName: "allowance",
-        args: [owner, address],
-      });
     const loan = (who: Address) =>
       c.readContract({ ...pool, functionName: "loans", args: [who] });
     const used = (id: Hex) =>

@@ -59,7 +59,13 @@ export function Purchase({
   const paid = raw(state.paid, true);
   const [offer, set] = useState<Offer>(),
     [message, notify] = useState(""),
+    [submitting, setSubmitting] = useState(false),
+    [replacing, setReplacing] = useState(false),
     [replacement, input] = useState("");
+  // Only an explicit replacement can override the hash returned by the wallet.
+  const candidate =
+    pending?.hash && !replacing ? pending.hash : replacement.trim();
+  const validHash = isHash(candidate) && !/^0x0{64}$/i.test(candidate);
   const [rejection, confirmRejection] = useState(false);
   const active = useRef(false);
   useEffect(() => {
@@ -70,6 +76,8 @@ export function Purchase({
   useEffect(() => {
     notify("");
     confirmRejection(false);
+    setReplacing(false);
+    input("");
   }, [w.evm, ticket.reference]);
   const connected = w.evm?.a === t.account;
   const noir = !!w.evm && noirTransaction(w.evm.p);
@@ -225,8 +233,8 @@ export function Purchase({
   }
   async function reconcile() {
     ensure(pending);
-    const hash = replacement.trim() || pending.hash;
-    ensure(hash && isHash(hash));
+    const hash = candidate;
+    ensure(validHash);
     const { action, route } = pending.offer;
     const approval = approved
       ? steps.findLast((s) => s.action === "approve")?.hash
@@ -265,6 +273,7 @@ export function Purchase({
       updated.approved = action === "approve" ? route : undefined;
     if (!outcome.success) updated.stopped = true;
     save(await savePurchase(record, updated, password));
+    setReplacing(false);
     input("");
   }
   return (
@@ -327,39 +336,85 @@ export function Purchase({
       )}
       {pending ? (
         <section className="stack">
-          <strong>
-            {labels[pending.offer.action]} · Pending or unknown. Do not
-            resubmit.
-          </strong>
-          {pending.hash && (
-            <a
-              className="link"
-              href={"https://bscscan.com/tx/" + pending.hash}
-              target="_blank"
-              rel="noreferrer"
-            >
-              <code>{pending.hash}</code>
-            </a>
+          {submitting && !pending.hash ? (
+            <strong role="status">
+              {labels[pending.offer.action]} · Waiting for the wallet response.
+              Do not resubmit.
+            </strong>
+          ) : (
+            <>
+              {pending.hash ? (
+                <>
+                  <strong role="status">
+                    {labels[pending.offer.action]} · Transaction hash saved
+                  </strong>
+                  <a
+                    className="link"
+                    href={"https://bscscan.com/tx/" + pending.hash}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    View on BscScan ↗ <code>{pending.hash}</code>
+                  </a>
+                  {!replacing && (
+                    <p>Verify the saved hash below. No need to paste it.</p>
+                  )}
+                  <button
+                    type="button"
+                    className="link"
+                    disabled={disabled}
+                    aria-expanded={replacing}
+                    onClick={() => {
+                      input("");
+                      notify("");
+                      setReplacing(!replacing);
+                    }}
+                  >
+                    {replacing ? "Use saved hash" : "Use a replacement hash"}
+                  </button>
+                </>
+              ) : (
+                <strong>
+                  {labels[pending.offer.action]} · Pending or unknown. Check
+                  wallet history. Do not resubmit.
+                </strong>
+              )}
+              {(!pending.hash || replacing) && (
+                <label className="field">
+                  {pending.hash
+                    ? "Replacement hash"
+                    : "Transaction hash from wallet history"}{" "}
+                  · nonce {pending.offer.nonce}
+                  <input
+                    value={replacement}
+                    onChange={(e) => input(e.target.value)}
+                    placeholder="0x…"
+                    disabled={disabled}
+                    autoComplete="off"
+                    spellCheck={false}
+                    aria-invalid={!!replacement.trim() && !validHash}
+                  />
+                  {!!replacement.trim() && !validHash && (
+                    <small>
+                      Enter a BSC transaction hash beginning with 0x followed by
+                      64 hexadecimal digits.
+                    </small>
+                  )}
+                </label>
+              )}
+              <button
+                className="btn"
+                disabled={disabled || !validHash}
+                onClick={() => run(reconcile)}
+              >
+                Verify finalized transaction
+              </button>
+              <small>
+                Verification checks the original nonce and exact transaction
+                details. It sends no funds.
+              </small>
+            </>
           )}
-          <label className="field">
-            Missing or replacement hash · nonce {pending.offer.nonce}
-            <input
-              value={replacement}
-              onChange={(e) => input(e.target.value)}
-              placeholder="0x…"
-            />
-          </label>
-          <button
-            className="btn"
-            disabled={disabled || !(pending.hash || isHash(replacement))}
-            onClick={() => run(reconcile)}
-          >
-            Verify finalized transaction
-          </button>
-          <small>
-            Only a matching transaction can advance this order. Check your BSC
-            wallet if the prompt closed.
-          </small>
           {legacyApproval && !replacement.trim() && (
             <section className="stack">
               <b>Did NoirWallet reject the nonce before opening a prompt?</b>
@@ -488,7 +543,16 @@ export function Purchase({
                   (offer.action !== "revoke" && !enabled) ||
                   raw(offer.deadline) <= seconds(Date.now())
                 }
-                onClick={() => run(() => submit(offer))}
+                onClick={() =>
+                  run(async () => {
+                    setSubmitting(true);
+                    try {
+                      await submit(offer);
+                    } finally {
+                      setSubmitting(false);
+                    }
+                  })
+                }
               >
                 {labels[offer.action]} in wallet
               </button>

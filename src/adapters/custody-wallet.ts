@@ -41,6 +41,7 @@ import { ensure, parse } from "../domain/amount";
 import { USDT } from "../domain/registry";
 import { hashOf, zAddress } from "../domain/vault";
 import { allowTrial } from "../domain/trial-origin";
+import { noirCapabilities } from "./wallet";
 import { readTrial, type TrialReader } from "./trial-read";
 import {
   bound,
@@ -377,6 +378,7 @@ export type Review = {
   data?: Hex;
   gas?: bigint;
   price?: bigint;
+  walletFees?: boolean;
   fromZ?: string;
   amount?: bigint;
   cost: bigint;
@@ -835,11 +837,18 @@ export async function prepare(
     await c.call({ ...req, gas, gasPrice: price });
     return { gas, price };
   });
+  // V2 uses the same minimal request as the protected trade on Noir 2.3.
+  // Keep the simulated fee bound in the review, including on the second read.
+  const [major, minor] = shielded
+    ? (noirCapabilities()?.version ?? "").split(".").map(Number)
+    : [];
+  const walletFees = major > 2 || (major === 2 && minor >= 3);
   return {
     ...common,
     label,
     to,
     data,
+    walletFees,
     gas,
     price,
     cost: gas * price,
@@ -859,6 +868,7 @@ export async function submit(s: Session, p: Review, mark: () => void) {
       fresh.amount === p.amount &&
       fresh.source === p.source &&
       fresh.memo === p.memo &&
+      fresh.walletFees === p.walletFees &&
       fresh.cost <= p.cost &&
       (!p.data || (fresh.gas! <= p.gas! && fresh.price! <= p.price!)),
     "Terms or fees changed. Review again.",
@@ -902,9 +912,13 @@ export async function submit(s: Session, p: Review, mark: () => void) {
         from: s.owner,
         to: p.to,
         value: "0x0",
-        chainId: "0x38",
-        gas: toHex(fresh.gas!),
-        gasPrice: toHex(fresh.price!),
+        ...(fresh.walletFees
+          ? {}
+          : {
+              chainId: "0x38",
+              gas: toHex(fresh.gas!),
+              gasPrice: toHex(fresh.price!),
+            }),
         data: p.data,
       },
     ],

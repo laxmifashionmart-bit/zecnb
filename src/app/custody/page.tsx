@@ -942,10 +942,18 @@ function Vault({ shielded }: { shielded: boolean }) {
                           label="BSC transaction"
                           value={pending.id}
                         />
+                      ) : busy ? (
+                        <p role="status">
+                          Waiting for NoirWallet. Do not resubmit.
+                        </p>
                       ) : (
                         input("Recover the BSC hash from Noir", hash, H)
                       )}
-                      <button className="btn" onClick={verify} disabled={busy}>
+                      <button
+                        className="btn"
+                        onClick={verify}
+                        disabled={busy || !isHash(pending.id || hash.trim())}
+                      >
                         Check settlement
                       </button>
                       <p>
@@ -974,8 +982,14 @@ function Vault({ shielded }: { shielded: boolean }) {
                           p.reference.toFixed(2) + " USDT / ZEC",
                         )}
                       {row(
-                        "Fee estimate",
+                        p.walletFees ? "Reviewed fee limit" : "Fee estimate",
                         p.data ? fmt(p.cost) + " BNB" : zfmt(p.cost) + " ZEC",
+                      )}
+                      {p.walletFees && (
+                        <small>
+                          NoirWallet sets the final gas fee. Reject the request
+                          if its maximum fee exceeds the reviewed limit.
+                        </small>
                       )}
                       {!p.data && shielded && (
                         <small>

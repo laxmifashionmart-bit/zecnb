@@ -18,12 +18,14 @@ import {
   readLoanFile,
 } from "../src/domain/private-loan";
 import { parse } from "../src/domain/amount";
+import { collateral } from "../src/domain/custody";
 
 import { zAddress } from "../src/domain/vault";
 
 export async function browserRun(
   port: number,
   desk: Address,
+  lender: Address,
   borrower: Address,
   hash: Hex,
   pool: Address,
@@ -37,10 +39,14 @@ export async function browserRun(
   const shielded =
     "u1ddnjsdcpm36r6aq79n3s68shjweksnmwtdltrh046s8m6xcws9ygyawalxx8n6hg6vegk0wh8zjnafxgh6msppjsljvyt0ynece3lvm0";
   const password = randomUUID();
-  const vault = zAddress(hash, "return"),
+  assert.equal(new Set([desk, lender, borrower]).size, 3);
+  const price = 67_000_000_000,
+    draw = "0.25",
+    vault = zAddress(hash, "return"),
     script = "76a914" + hash.slice(2) + "88ac",
     fee = 15000,
-    gross = 852901;
+    gross = collateral(parse(draw, 18), BigInt(price), 0n);
+  assert.equal(gross, 106701);
   const deposit = keccak256(stringToHex("fixture V2 deposit"));
   const payout = keccak256(stringToHex("fixture V2 refund"));
   const privateValues = [shielded, deposit.slice(2), payout.slice(2), password];
@@ -114,7 +120,7 @@ export async function browserRun(
         r.fulfill({
           json: {
             reference: {
-              price: 67000000000,
+              price,
               venues: ["fixture1", "fixture2"],
               time: Date.now(),
             },
@@ -144,15 +150,20 @@ export async function browserRun(
       });
       await pg.exposeFunction(
         "evm",
-        async ({
-          from,
-          to,
-          data,
-        }: {
+        async (request: {
           from: Address;
           to: Address;
           data: Hex;
+          value: Hex;
         }) => {
+          assert.deepEqual(Object.keys(request).sort(), [
+            "data",
+            "from",
+            "to",
+            "value",
+          ]);
+          assert.equal(request.value, "0x0");
+          const { from, to, data } = request;
           assert.equal(from, owner);
           assertPrivate(data);
           return send(owner, to, data);
@@ -179,6 +190,7 @@ export async function browserRun(
             funded = true;
             return deposit.slice(2);
           }
+          assert.equal(owner, desk);
           assert(funded && !returned);
           assert.equal(fundingSource, "transparent");
           assert.equal(to, shielded);
@@ -197,7 +209,7 @@ export async function browserRun(
             nativeSend: (a: unknown) => unknown;
           };
           w.noirwallet = {
-            version: "2.2.1",
+            version: "2.3.0",
             isNoirWallet: true,
             ethereum: {
               request: async ({
@@ -258,8 +270,16 @@ export async function browserRun(
           transparent:
             owner === desk
               ? vault
-              : zAddress(toHex(777, { size: 20 }), "return"),
-          shielded,
+              : zAddress(
+                  toHex(owner === lender ? 778 : 777, { size: 20 }),
+                  "return",
+                ),
+          shielded:
+            owner === borrower
+              ? shielded
+              : owner === desk
+                ? "u187vrwl4ampyxd5m6aj38n4ndkmj8v6gs97hkt23aps3sn5k89a0gk2smluexgdprcrtm56ezc5c7tjwlrnnl79tjtrxmqd42c5mpyz7g"
+                : "u1l8xunezsvhq8fgzfl7404m450nwnd76zshscn6nfys7vyz2ywyh4cc5daaq0c7q2su5lqfh23sp7fkf3kt27ve5948mzpfdvckzaect2jtte308mkwlycj2u0eac077wu70vqcetkxf",
         },
       );
       await pg.goto(url, { timeout: 90000 });
@@ -318,15 +338,24 @@ export async function browserRun(
     const d = await checkout(desk);
     await d.click("Set up as custodian");
     await d.act("Deploy custody pool");
-    await d.pg.getByLabel("Participant BSC address").fill(borrower);
-    await d.act("Invite wallet");
-    await d.click("Supply");
-    await d.act("Supply USDT");
-    await d.act("Supply USDT");
+    for (const participant of [lender, borrower]) {
+      await d.pg.getByLabel("Participant BSC address").fill(participant);
+      await d.act("Invite wallet");
+    }
+    const l = await checkout(lender);
+    await l.click("Supply");
+    await l.pg.getByLabel("Verified pool address").fill(pool);
+    await l.click("Load existing pool");
+    await l.click("Use max · 2 USDT");
+    await l.act("Supply USDT");
+    await l.act("Supply USDT");
     const b = await checkout(borrower);
     await b.pg.getByLabel("Verified pool address").fill(pool);
     await b.click("Load existing pool");
-    await b.click("Use max · 2 USDT");
+    await expect(
+      b.pg.getByRole("button", { name: "Use max · 2 USDT" }),
+    ).toBeEnabled();
+    await b.pg.getByLabel("Borrow USDT", { exact: true }).fill(draw);
     await b.pass();
     const encrypted = await b.download("Save encrypted loan file");
     const file = await readLoanFile(encrypted.toString(), password, {
@@ -344,7 +373,6 @@ export async function browserRun(
       pg.getByLabel("Zcash transaction ID", { exact: true });
     await rawID(b.pg).fill(deposit.slice(2));
     await b.act("Report ZEC deposit");
-    await d.click("Custodian");
     await d.click("Refresh finalized state");
     await d.pg.getByLabel("Borrower queue").selectOption(borrower);
     await d.unlock(encrypted);
@@ -384,9 +412,9 @@ export async function browserRun(
     await expect(b.pg.getByText("Closed", { exact: true })).toBeVisible();
     await d.click("Refresh finalized state");
     await d.act("Collect spread");
-    await d.click("Supply");
-    await d.act("Withdraw available USDT");
-    for (const signer of [b, d]) {
+    await l.click("Refresh finalized state");
+    await l.act("Withdraw available USDT");
+    for (const signer of [b, d, l]) {
       const journal = await signer.download("Export private journal");
       assert(JSON.parse(journal.toString()).entries.length > 0);
     }
