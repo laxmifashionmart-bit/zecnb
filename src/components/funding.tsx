@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState, useRef } from "react";
+import { useEffect, useEffectEvent, useState, useRef } from "react";
 import { formatUnits, toHex } from "viem";
 import { Purchase } from "./buy";
 import "@/app/trade/exchange.css";
@@ -36,6 +36,7 @@ import {
   type Auth,
   type Result,
 } from "@/domain/pilot";
+import { archiveCompleted } from "@/storage/history";
 import { download } from "@/storage/replay";
 import {
   markAttempt,
@@ -57,11 +58,13 @@ type Review = {
 };
 const actionErrors = {
   preview:
-    "No signed preview. Check your wallet signature, 1Click access, balance, amount and USDT minimum.",
+    "No signed preview. Check your wallet signature, 1Click access, balance, amount and output minimum.",
   prepare: "No usable deposit. Refresh the quote. No transfer requested.",
   pay: "Check Noir activity before trying anything else. Never pay a deposit twice.",
   status:
     "Evidence unavailable. Check your wallet and try tracking later. Never resend.",
+  archive:
+    "Could not save encrypted history. Keep the local record and check browser storage.",
   unlock: "Could not open this browser’s receipt. Check the local password.",
 };
 type InputProof = ReturnType<typeof shieldedFunding>;
@@ -176,6 +179,24 @@ export function Funding({
     if (note) feedback.current?.scrollIntoView({ block: "nearest" });
   }, [note]);
   const { evm, noir, source } = w;
+  const gas = !!(saved ? saved.auth.terms.gasTopUp : selection?.gasTopUp);
+  const payout = (n: string) =>
+    gas ? formatUnits(raw(n, true), 18) + " BNB" : usdt(n);
+  const [watch, setWatch] = useState(false);
+  const canWatch = !!(
+    live &&
+    saved?.source &&
+    !saved.purchase &&
+    result &&
+    !result.verified &&
+    [
+      "PENDING_DEPOSIT",
+      "KNOWN_DEPOSIT_TX",
+      "PROCESSING",
+      "INCOMPLETE_DEPOSIT",
+    ].includes(result.status)
+  );
+
   const privateReady = !w.confidential || w.authorized;
   const supported = source !== "shielded" || !!noir?.supportsShielded;
   const trackingReady =
@@ -185,6 +206,7 @@ export function Funding({
     const t = auth.terms;
     ensure(
       activeReview.current &&
+        !!t.gasTopUp === !!selection?.gasTopUp &&
         !!t.confidential === w.confidential &&
         !!t.shielded === (source === "shielded") &&
         supported &&
@@ -209,6 +231,7 @@ export function Funding({
     const sync = (e: StorageEvent) => {
       if (!e.key || e.key === pilotKey) {
         session.current++;
+        setWatch(false);
         setChecked(undefined);
         setCheckMessage("");
         R(undefined);
@@ -298,6 +321,7 @@ export function Funding({
     const terms = pilotTerms.parse({
       confidential: w.confidential ? true : undefined,
       shielded: source === "shielded" ? true : undefined,
+      gasTopUp: selection?.gasTopUp,
       buy: plan,
       nonce: crypto.randomUUID(),
       issued: Date.now(),
@@ -573,6 +597,34 @@ export function Funding({
       }
     }
     U(check);
+    if (check.verified) setWatch(false);
+  }
+  const poll = useEffectEvent(() => {
+    if (document.visibilityState === "visible" && !barrier.current)
+      void run("status", track);
+  });
+  useEffect(() => {
+    if (!watch || !canWatch || !trackingReady || busy || note) return;
+    const id = window.setInterval(() => poll(), 30000);
+    return () => clearInterval(id);
+  }, [watch, canWatch, trackingReady, busy, note]);
+  async function archive() {
+    ensure(saved && result);
+    await archiveCompleted(saved, result, password);
+    if (back) {
+      if (evm) void w.balances.refetch();
+      if (noir)
+        void noir
+          .current()
+          .then((balance) =>
+            w.N((old) => (old === noir ? { ...old, balance } : old)),
+          )
+          .catch(() => {});
+      back();
+    } else
+      location.assign(
+        saved.auth.terms.shielded ? "/trade?source=shielded" : "/trade",
+      );
   }
   const p = review?.pricing,
     firm = review?.firm;
@@ -606,7 +658,8 @@ export function Funding({
         "Minimum USDT must cover the fixed spend of " + usdt(plan.spend) + ".";
   } catch {
     issue =
-      "Enter positive amounts with up to 8 decimals for ZEC and 18 for USDT.";
+      "Enter positive amounts with up to 8 decimals for ZEC and 18 for " +
+      (gas ? "BNB." : "USDT.");
   }
   const keyField = (
     <label className="field">
@@ -630,7 +683,7 @@ export function Funding({
       <main className="page wrap narrow stack fundZec">
         {back && !locked && (
           <button className="link" disabled={busy} onClick={back}>
-            ← Edit trade
+            {gas ? "← Edit gas top-up" : "← Edit trade"}
           </button>
         )}
         <div className="fundIntro">
@@ -643,19 +696,45 @@ export function Funding({
           </div>
           <h1>
             {locked
-              ? "Your funding request"
-              : plan
-                ? "Buy " + plan.symbol + " with ZEC"
-                : "Fund BNB Chain with ZEC"}
+              ? gas && saved
+                ? "Your BNB top-up"
+                : "Your funding request"
+              : gas
+                ? "Get BNB for gas"
+                : plan
+                  ? "Buy " + plan.symbol + " with ZEC"
+                  : "Fund BNB Chain with ZEC"}
           </h1>
           <p>
             {locked
               ? "Track your transfer and retrieve receipts on this device."
-              : plan
-                ? "Convert ZEC to USDT with 1Click. Your purchase requires separate approval and BNB for gas. If the price moves below your minimum, the USDT stays in your wallet."
-                : "Convert native ZEC into USDT with 1Click. Receiving USDT requires no BNB."}
+              : gas
+                ? "Convert ZEC to native BNB with 1Click. Receiving BNB requires no gas. This is a separate payment. You review any token purchase afterwards."
+                : plan
+                  ? "Convert ZEC to USDT with 1Click. Your purchase requires separate approval and BNB for gas. If the price moves below your minimum, the USDT stays in your wallet."
+                  : "Convert native ZEC into USDT with 1Click. Receiving USDT requires no BNB."}
           </p>
         </div>
+        {locked !== undefined && (!locked || saved) && (
+          <Progress
+            purchase={!!(saved ? saved.auth.terms.buy : plan)}
+            stage={
+              saved
+                ? saved.purchase?.receipt?.status === "completed"
+                  ? 5
+                  : saved.purchase?.pending || saved.purchase?.approved
+                    ? 4
+                    : result?.verified
+                      ? 4
+                      : 3
+                : firm
+                  ? 2
+                  : review || (evm && noir)
+                    ? 1
+                    : 0
+            }
+          />
+        )}
         {plan && !locked && live && !buys && (
           <p role="alert">Mainnet purchases are paused.</p>
         )}
@@ -690,7 +769,7 @@ export function Funding({
               )}
               <p>
                 {zec(saved.auth.terms.amount)} → at least{" "}
-                {usdt(saved.ticket.minimum)}
+                {payout(saved.ticket.minimum)}
               </p>
               <code>BNB Chain recipient · {saved.auth.terms.recipient}</code>
               {saved.auth.terms.confidential && (
@@ -761,29 +840,49 @@ export function Funding({
               >
                 Check provider and BSC
               </button>
+              {canWatch && (
+                <label className="watchDelivery">
+                  <input
+                    type="checkbox"
+                    checked={watch}
+                    disabled={busy || !trackingReady}
+                    onChange={(event) => setWatch(event.target.checked)}
+                  />{" "}
+                  Check every 30 seconds while this tab is visible
+                </label>
+              )}
               {result && (
                 <>
                   <p>Provider report · {result.status}</p>
                   {result.verified && result.delivered && result.available ? (
                     <>
                       <strong>
-                        {usdt(result.delivered)} received on chain 56
+                        {payout(result.delivered)} received on chain 56
                       </strong>
-                      <p>Balance when checked · {usdt(result.available)}</p>
+                      <p>Balance when checked · {payout(result.available)}</p>
                       {result.shieldedProof ? (
                         <p>
                           1Click omitted the Zcash transaction ID. ZECNB checked
                           Blockchair for shielded inputs and matched the deposit
                           at block {result.shieldedProof.height} with{" "}
                           {result.shieldedProof.confirmations} confirmations.
-                          The USDT contract, finalized BSC transfers and balance
-                          changes match the provider’s delivery.
+                          {!gas &&
+                            " The USDT contract, finalized BSC transfers and balance changes match the provider’s delivery."}
                         </p>
                       ) : (
                         <p>
-                          The provider’s Zcash ID, USDT contract, finalized BSC
-                          transfers and balance changes match. This delivery
-                          check alone cannot establish the funding source.
+                          {gas
+                            ? "The provider’s Zcash ID matches."
+                            : "The provider’s Zcash ID, USDT contract, finalized BSC transfers and balance changes match."}{" "}
+                          This delivery check alone cannot establish the funding
+                          source.
+                        </p>
+                      )}
+                      {gas && (
+                        <p>
+                          The finalized BSC transactions and native BNB balance
+                          increases match the 1Click report. This check uses
+                          block balances and does not trace internal transfers.
                         </p>
                       )}
                       {result.destination?.map((hash, i) => (
@@ -819,7 +918,14 @@ export function Funding({
                               zecTxid: result.source,
                               zecZatoshis: saved.auth.terms.amount,
                               chain: 56,
-                              usdt: USDT,
+                              ...(gas
+                                ? {
+                                    asset: "BNB",
+                                    native: true,
+                                    method:
+                                      "Finalized block balance change and 1Click payout",
+                                  }
+                                : { usdt: USDT }),
                               recipient: result.recipient,
                               transactions: result.destination,
                               blocks: result.blocks,
@@ -887,13 +993,34 @@ export function Funding({
               {saved.auth.terms.buy && !result?.verified && (
                 <p>Purchase review unlocks after USDT delivery is verified.</p>
               )}
+              {result?.verified &&
+                saved.source &&
+                (!saved.auth.terms.buy ||
+                  saved.purchase?.receipt?.status === "completed") &&
+                !saved.purchase?.approved &&
+                !saved.purchase?.pending && (
+                  <div className="archivePanel stack">
+                    <button
+                      className="btn"
+                      disabled={busy || trading}
+                      onClick={() => run("archive", archive)}
+                    >
+                      Archive &amp; return to trade
+                    </button>
+                    <small>
+                      Save this completed order in Portfolio on this device with
+                      the same password. No new payment is started.
+                    </small>
+                  </div>
+                )}
               <details>
                 <summary>Close this record</summary>
                 <p>
                   Keep your evidence first. Clearing this encrypted record
                   cannot cancel a payment. Never clear a pending request to
                   retry. Closing the record removes access to this purchase.
-                  Check and revoke any unused USDT allowance first.
+                  {saved.auth.terms.buy &&
+                    "Check and revoke any unused USDT allowance first."}
                 </p>
                 <button
                   disabled={busy || trading || !!saved.purchase?.pending}
@@ -984,7 +1111,13 @@ export function Funding({
                   [
                     ["ZEC to convert", amount, A],
                     ["Maximum network fee · ZEC", cap, C],
-                    ["Minimum USDT to receive", floor, F],
+                    [
+                      gas
+                        ? "Minimum BNB to receive"
+                        : "Minimum USDT to receive",
+                      floor,
+                      F,
+                    ],
                   ] as const
                 ).map(([name, value, set]) => (
                   <label key={name} className="field">
@@ -1021,7 +1154,11 @@ export function Funding({
                   BNB.
                 </p>
               )}
-              <code>USDT · chain 56 · {USDT}</code>
+              {gas ? (
+                <code>Native BNB · chain 56</code>
+              ) : (
+                <code>USDT · chain 56 · {USDT}</code>
+              )}
               {evm && <code>Recipient · {evm.a}</code>}
               {noir && (
                 <code>
@@ -1117,8 +1254,8 @@ export function Funding({
                     : "3. Review signed estimate"}
                 </h2>
                 <div className="summary stack">
-                  <p>Expected net · {usdt(p.estimate)}</p>
-                  <strong>Provider minimum · {usdt(p.minimum)}</strong>
+                  <p>Expected net · {payout(p.estimate)}</p>
+                  <strong>Provider minimum · {payout(p.minimum)}</strong>
                 </div>
                 {plan && p.market && (
                   <>
@@ -1289,5 +1426,29 @@ export function Funding({
         </div>
       </main>
     </>
+  );
+}
+
+function Progress({ stage, purchase }: { stage: number; purchase: boolean }) {
+  const labels = [
+    "Wallet",
+    "Review",
+    "Deposit",
+    "Delivery",
+    ...(purchase ? ["Purchase"] : []),
+  ];
+  return (
+    <ol className="fundSteps" aria-label="Funding progress">
+      {labels.map((label, n) => (
+        <li
+          key={label}
+          aria-current={stage === n ? "step" : undefined}
+          className={stage > n ? "done" : ""}
+        >
+          {stage > n && <span aria-label="Complete">✓ </span>}
+          {label}
+        </li>
+      ))}
+    </ol>
   );
 }

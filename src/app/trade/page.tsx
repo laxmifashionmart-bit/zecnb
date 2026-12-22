@@ -5,6 +5,7 @@ import { formatUnits } from "viem";
 import { z } from "zod";
 import { LockKeyhole, RefreshCw, ArrowDown } from "lucide-react";
 import "./exchange.css";
+import { GasTopUp } from "./gas-topup";
 import { Estimate } from "@/components/route-estimate";
 import { Funding } from "@/components/funding";
 import { buyPlan, type Selection } from "@/domain/buy";
@@ -112,7 +113,7 @@ function units(s: string, d?: number) {
 }
 type Dry = Awaited<ReturnType<typeof preview>> & { id: string };
 type Quote = Wire<Snapshot>;
-type Market = { item: Item; side: Side };
+type Market = { item: Item; side: Side; gas?: boolean };
 export default function Trade() {
   const w = useWallet();
   const [checkout, open] = useState<Selection>();
@@ -133,6 +134,7 @@ export default function Trade() {
         ensure(!q.has("chain") || q.get("chain") === "56");
         const address = q.has("token") ? contract(q.get("token")!) : CAKE;
         M({
+          gas: q.get("gas") === "1",
           item: assets.find((a) => a.address === address) ?? {
             address,
             symbol: "Token",
@@ -168,7 +170,16 @@ export default function Trade() {
     );
   }
   if (checkout)
-    return <Funding w={w} selection={checkout} back={() => open(undefined)} />;
+    return (
+      <Funding
+        w={w}
+        selection={checkout}
+        back={() => {
+          open(undefined);
+          window.scrollTo(0, 0);
+        }}
+      />
+    );
   return (
     <main className="terminal page stack">
       <div className="flex spread tradeHeader">
@@ -376,12 +387,14 @@ function Terminal({
     w.noir &&
     units(f.cap, 8) > 0n &&
     units(f.cap, 8) >= units(w.noir.balance[w.source], 8);
+  const gasRequired = units(f.gas, 18) || (fresh ? gas : 0n);
   const insufficientBnb =
     mainnet &&
     !only &&
     w.evm &&
     w.balances.data &&
-    units(f.gas, 18) > BigInt(w.balances.data.bnb);
+    (BigInt(w.balances.data.bnb) === 0n ||
+      gasRequired > BigInt(w.balances.data.bnb));
   let reason = "",
     limit = 0n;
   try {
@@ -397,6 +410,11 @@ function Terminal({
       ensure(
         zat(f.cap) < 5000000n,
         "Enter ZEC below 0.05 to leave room for the fee.",
+      );
+    if (mainnet && !only && w.evm)
+      ensure(
+        !w.balances.isError && w.balances.data,
+        "Check your BNB balance before reviewing a purchase.",
       );
     ensure(
       !insufficientZec && !insufficientBnb,
@@ -862,6 +880,17 @@ function Terminal({
         {buy && !wallet && (mainnet || w.source === "shielded") && (
           <SourceChoice w={w} />
         )}
+        {buy && !wallet && health.data?.publicFunding && !only && (
+          <GasTopUp
+            key={json([scope, w.noir?.refund, w.source])}
+            w={w}
+            now={now}
+            needed={gasRequired}
+            orderZec={units(f.cap, 8)}
+            startOpen={!!m.gas}
+            review={(selection) => checkout(selection, f)}
+          />
+        )}
         {buy && !existing && (
           <div className="pay">
             {field("cap", "You pay · ZEC")}
@@ -958,7 +987,9 @@ function Terminal({
                 are shared. BNB pays for approvals and swaps.
               </p>
               <div className="stack">
-                <Estimate action="gas" amount={units(f.cap, 8)} />
+                {(only || !health.data?.publicFunding) && (
+                  <Estimate action="gas" amount={units(f.cap, 8)} />
+                )}
                 {a && (
                   <Estimate
                     action="direct"

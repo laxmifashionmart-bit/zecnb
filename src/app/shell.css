@@ -254,3 +254,53 @@
     font-size: 13px;
   }
 }
+.fundSteps {
+  display: flex;
+  list-style: none;
+  gap: 5px;
+  padding: 0;
+  margin: 0;
+}
+.fundSteps li {
+  flex: 1;
+  border-top: 3px solid var(--edge);
+  color: var(--muted);
+  text-align: center;
+  font-weight: 700;
+  font-size: clamp(10px, 2.8vw, 13px);
+  padding-top: 8px;
+}
+.fundSteps li[aria-current] {
+  color: var(--gold);
+  border-color: var(--gold);
+}
+.fundSteps .done {
+  color: var(--mint);
+  border-color: var(--mint);
+}
+.watchDelivery {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  font-size: 14px;
+  cursor: pointer;
+}
+.watchDelivery input {
+  width: 18px;
+  height: 18px;
+  flex: none;
+}
+.archivePanel {
+  padding-block: 14px;
+  border-block: 1px solid var(--edge);
+}
+.archivePanel small {
+  text-align: center;
+}
+@media (max-height: 530px) and (min-width: 961px) {
+  .toolLinks {
+    max-height: calc(100dvh - 85px);
+    overflow: auto;
+  }
+}

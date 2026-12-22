@@ -12,6 +12,44 @@ export const metadata = {
 
 const runs = [
   {
+    id: "shielded-trade",
+    name: "Shielded ZEC to CAKE",
+    asset: "CAKE",
+    outcome: "Purchased",
+    description:
+      "NoirWallet funded a 1Click deposit with zero transparent inputs. The user approved the exact USDT spend on PancakeSwap V3.",
+    steps: [
+      ["From shielded funds", "0.0015 ZEC"],
+      ["Delivered on BNB Chain", "0.92710231 USDT"],
+      ["Approved and spent", "0.91 USDT"],
+      ["Minimum enforced", "0.64583916 CAKE"],
+      ["Received", "0.64894078 CAKE"],
+    ],
+    detail:
+      "The purchase cleared the price limit. Approval and swap fees totaled 0.00001327445 BNB. The deposit amount and BNB Chain activity are public.",
+    href: "/trade?source=shielded",
+    action: "Explore shielded trading",
+  },
+  {
+    id: "shielded-loan",
+    name: "Shielded V2 loan",
+    asset: "USDT",
+    outcome: "Closed",
+    description:
+      "A lender supplied 2 USDT. A separate custodian held native ZEC in a transparent vault and returned it to a shielded receiver.",
+    steps: [
+      ["ZEC pledged", "0.00115101 ZEC"],
+      ["Borrowed on BNB Chain", "0.25 USDT"],
+      ["Repaid with interest", "0.25057534 USDT"],
+      ["Returned after network fee", "0.00111501 ZEC"],
+      ["Lender withdrew", "2.00038356 USDT"],
+    ],
+    detail:
+      "The borrower confirmed receipt in NoirWallet and closed the loan on BNB Chain. Debt ended at zero. Only the receiver can confirm the private payment in their wallet.",
+    href: "/custody?privacy=shielded",
+    action: "Explore shielded borrowing",
+  },
+  {
     id: "trade",
     name: "Protected purchase",
     asset: "CAKE",
@@ -56,8 +94,13 @@ export default function Proof() {
       <div className={s.intro}>
         <h1>Mainnet evidence</h1>
         <p>
-          Two runs on Zcash and BNB Smart Chain using the team’s own funds. Both
-          used transparent Zcash transfers.
+          The team used its own funds on Zcash and BNB Smart Chain. The first
+          two results summarize the shielded tests, with amounts rounded for
+          display. The earlier runs used transparent ZEC.
+        </p>
+        <p>
+          Transaction IDs stay out of these summaries. Sharing a receipt can
+          link activity across chains.
         </p>
         <a href="#disclose">
           Share selected transactions <ArrowRight size={16} aria-hidden />

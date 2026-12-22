@@ -72,7 +72,11 @@ export function Estimate({
   );
 }
 
-function useEstimate(action: "direct" | "gas", amount: bigint, token?: string) {
+export function useEstimate(
+  action: "direct" | "gas",
+  amount: bigint,
+  token?: string,
+) {
   return useQuery({
     queryKey: ["route", action, String(amount), token],
     enabled: false,

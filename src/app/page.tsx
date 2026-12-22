@@ -1,6 +1,7 @@
 "use client";
 import {
   ArrowRight,
+  Fuel,
   ArrowRightLeft,
   BadgeCheck,
   Vault,
@@ -125,18 +126,18 @@ const flows = [
     title: "Borrow",
     icon: Vault,
     heading: "Keep your ZEC exposure",
-    intro: "Reserve USDT and deposit native ZEC with the vault custodian.",
+    intro: "Invited borrowers deposit native ZEC with the vault custodian.",
     text: "The custodian verifies your deposit and releases USDT on BNB Chain. Repay the principal and fixed interest to receive your ZEC back, less the network fee.",
-    href: "/custody",
+    href: "/custody?privacy=shielded",
     link: "Open the vault",
   },
   {
-    title: "Supply",
+    title: "Earn",
     icon: Layers,
     heading: "Supply USDT to the vault",
     intro: "Invited lenders deposit USDT into a shared BNB Chain pool.",
     text: "Lenders share interest from repaid loans. Returns depend on utilization and repayment. Only unreserved funds are available to withdraw.",
-    href: "/custody?mode=supply",
+    href: "/custody?privacy=shielded&mode=supply",
     link: "View supply",
   },
 ] as const;
@@ -160,17 +161,21 @@ export default function Home() {
               <em>BNB Chain.</em>
             </h1>
             <p>
-              Buy tokens with a price limit or borrow USDT against your native
-              ZEC. Both work with NoirWallet.
+              Use shielded ZEC in NoirWallet to buy tokens with a price limit or
+              borrow USDT against native ZEC.
             </p>
             <div className="actions row">
               <a className="btn" href="/trade">
                 Trade with ZEC <ArrowRight />
               </a>
-              <a className="btn secondary" href="/custody">
+              <a className="btn secondary" href="/custody?privacy=shielded">
                 <Vault /> Borrow USDT
               </a>
             </div>
+            <a className="gasEntry" href="/trade?gas=1">
+              <Fuel size={16} /> Need gas? Get BNB with ZEC{" "}
+              <ArrowUpRight size={15} />
+            </a>
           </section>
           <div className="medals" aria-hidden="true">
             <svg viewBox="0 0 620 490" fill="none" className="orbits">
@@ -235,26 +240,26 @@ export default function Home() {
               View evidence <ArrowUpRight size={15} />
             </span>
           </a>
-          <a className="runLink" href="/proof#trade">
+          <a className="runLink" href="/proof#shielded-trade">
             <span className="duo">
               <Coin name="ZEC" />
               <Coin name="CAKE" />
             </span>
             <div>
-              <small>Protected purchase</small>
+              <small>Shielded ZEC · Price protected</small>
               <b>
-                0.01 ZEC <ArrowRight size={15} /> 4.60937 CAKE
+                0.0015 ZEC <ArrowRight size={15} /> 0.64894 CAKE
               </b>
             </div>
             <ArrowUpRight size={19} />
           </a>
-          <a className="runLink" href="/proof#loan">
+          <a className="runLink" href="/proof#shielded-loan">
             <span className="duo">
               <Coin name="ZEC" />
               <Coin name="USDT" />
             </span>
             <div>
-              <small>Custodial loan · Closed</small>
+              <small>Shielded return · Loan closed</small>
               <b>
                 0.25 USDT <ArrowRight size={15} /> ZEC returned
               </b>
@@ -312,7 +317,7 @@ export default function Home() {
             ],
             [
               "Which transfers are private?",
-              "Trading and V2 loans support shielded ZEC inputs. V2 uses shielded returns and keeps raw Zcash IDs off BNB Chain. Deposit addresses, amounts and BSC activity remain public. Both recorded runs used transparent ZEC.",
+              "Trading and V2 loans support shielded ZEC inputs. V2 uses shielded returns and keeps raw Zcash IDs off BNB Chain. Deposit addresses, amounts and BSC activity remain public.",
             ],
           ].map(([q, a]) => (
             <details key={q}>

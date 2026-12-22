@@ -160,7 +160,13 @@ export function useWallet() {
   };
 }
 export type WalletState = ReturnType<typeof useWallet>;
-export function Wallets({ w }: { w: WalletState }) {
+export function Wallets({
+  w,
+  compact = false,
+}: {
+  w: WalletState;
+  compact?: boolean;
+}) {
   const [capabilities, inspect] =
     useState<ReturnType<typeof noirCapabilities>>();
   const dlg = useRef<HTMLDialogElement>(null);
@@ -269,13 +275,13 @@ export function Wallets({ w }: { w: WalletState }) {
           {w.walletNotice}
         </p>
       )}
-      {!hide && noir && (
+      {!compact && !hide && noir && (
         <p className="note">
           ZEC · Shielded {noir.balance.shielded} · Transparent{" "}
           {noir.balance.transparent}
         </p>
       )}
-      {!hide && evm && (
+      {!compact && !hide && evm && (
         <p className="note">
           {balances.isError
             ? "Balance check unavailable"
@@ -310,10 +316,14 @@ export function Wallets({ w }: { w: WalletState }) {
             BSC balance checks share your address with ZECNB and the RPC
             provider. No signature is required to connect.
           </p>
+          <small>
+            Switching accounts? In NoirWallet, open <b>Edit accounts</b> and
+            select only the account you want to use on both networks.
+          </small>
           {side === "Noir" && !noir && !evm && (
             <p className="note">
-              NoirWallet can connect both Zcash and BNB Chain. Your BSC account
-              receives the USDT.
+              NoirWallet can connect both Zcash and BNB Chain. Check the BSC
+              receiving account before signing.
             </p>
           )}
           {side === "Noir" && (

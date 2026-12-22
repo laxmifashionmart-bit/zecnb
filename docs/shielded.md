@@ -2,7 +2,7 @@
 
 [Privacy dashboard](https://zecnb.vercel.app/privacy) · [Shielded trade](https://zecnb.vercel.app/trade?source=shielded) · [Shielded V2 vault](https://zecnb.vercel.app/custody?privacy=shielded) · [Choose evidence](https://zecnb.vercel.app/proof#disclose)
 
-The first two recorded mainnet runs used transparent ZEC. This guide covers a new test. Deploying the website does not create, fund or migrate a pool. A custodian must deploy V2 through NoirWallet. V1 positions, withdrawals and balances stay on [V1](https://zecnb.vercel.app/custody).
+The first two recorded mainnet runs used transparent ZEC. The subsequent shielded runs completed on mainnet. [Results](submission.md) include the amounts from those runs. Deploying the website does not create, fund or migrate a pool. A custodian must deploy V2 through NoirWallet. V1 positions, withdrawals and balances stay on [V1](https://zecnb.vercel.app/custody).
 
 ## Set up once
 
@@ -13,6 +13,14 @@ If the shielded balance is zero, shielding in NoirWallet is a separate transacti
 On every BSC action, review the chain, pool, token, amount, allowance and fees. Confirm the action in NoirWallet and use **Check settlement** before advancing. Keep the same browser profile for a native payment. Never resend an uncertain transaction. First reconcile the original ID in NoirWallet and the finalized pool state.
 
 For V2 BSC transactions on NoirWallet 2.3 or later, ZECNB checks chain 56, the account and contract, simulates the call and rechecks its cost before the prompt. The request includes only the sender, destination, zero BNB value and calldata. NoirWallet sets the final gas parameters. Compare the maximum fee in the extension with the reviewed limit and decline any excess. The app cannot enforce this limit inside the extension.
+
+## Gas and recovery
+
+1. Check your account and BSC chain 56 in NoirWallet. Open [Get BNB for gas](https://zecnb.vercel.app/trade?gas=1&source=shielded). Request an estimate to see the current 1Click minimum. The quote sends the amount without your wallet addresses. Leave enough ZEC for any later purchase and both Zcash fees.
+2. To proceed, review native BNB as the payout, your BSC recipient, the Zcash refund address, the minimum BNB and your maximum ZEC fee. Approve the ownership message. Only the later NoirWallet payment prompt spends ZEC. The site never spends BNB to receive this top-up.
+3. Pay the fresh deposit once. Use **Check provider and BSC** on the current record, or reopen it through [Fund](https://zecnb.vercel.app/fund). Optional automatic checks run only while the tab is visible. When the provider omits a shielded transaction ID, use **Check shielded inputs** after 24 confirmations and check delivery again.
+4. The server verifies the original order, finalized destination transactions and exact increase in the recipient’s native BNB at each block. Contract payouts use recipient calldata and block balances. This is not an internal transfer trace. Unrelated activity, missing historical state or an ambiguous payment can prevent verification. Keep the original record and reconcile wallet activity instead of paying again.
+5. **Archive & return to trade** moves the completed record into local encrypted history. It keeps the one-use deposit marker. The current tab preserves its trade draft until reload. In [Portfolio](https://zecnb.vercel.app/portfolio), select the same account, open the saved record and enter its local password. Exports and [receipt checks](https://zecnb.vercel.app/verify) are optional. The gas top-up never grants purchase authorization.
 
 ## Test A · Shielded ZEC to CAKE
 

@@ -15,6 +15,15 @@ import {
   Download,
   LoaderCircle,
 } from "lucide-react";
+import { Progress, VaultRoute, ReviewPrivacy } from "./vault-guide";
+import {
+  type Handoff,
+  checkAccount,
+  nextAccount,
+  shortAccount,
+  loanSteps,
+  lenderSteps,
+} from "./journey";
 import { PrivateFile } from "./loan-file";
 import type { LoanFile } from "@/domain/private-loan";
 import { connectPool, zaccount, type Session } from "@/adapters/pool-wallet";
@@ -143,8 +152,10 @@ function ReviewTimer({
 function ConfirmationCount({ id }: { id: string }) {
   const [message, setMessage] = useState("");
   const [looking, setLooking] = useState(false);
+  const [confirmations, setConfirmations] = useState<number>();
   async function lookup() {
     setLooking(true);
+    setConfirmations(undefined);
     try {
       const txid = proofId(id);
       const r = await fetch("/api/custody-proof", {
@@ -161,7 +172,12 @@ function ConfirmationCount({ id }: { id: string }) {
           Number.isSafeInteger(p.confirmations) &&
           p.confirmations >= 0,
       );
-      setMessage(p.confirmations + " confirmations · 24 required");
+      setConfirmations(p.confirmations);
+      setMessage(
+        p.confirmations +
+          " confirmations · " +
+          (p.confirmations >= 24 ? "Ready for review" : "24 required"),
+      );
     } catch {
       setMessage("Transaction unavailable in the Zcash index.");
     } finally {
@@ -174,6 +190,13 @@ function ConfirmationCount({ id }: { id: string }) {
         <RefreshCw size={14} /> {looking ? "Checking…" : "Check confirmations"}
       </button>
       <small role="status">{message}</small>
+      {confirmations !== undefined && (
+        <progress
+          aria-label="Zcash confirmations"
+          max={24}
+          value={Math.min(24, confirmations)}
+        />
+      )}
     </div>
   );
 }
@@ -191,6 +214,7 @@ export default function Custody() {
   return <Vault key={String(shielded)} shielded={shielded} />;
 }
 function Vault({ shielded }: { shielded: boolean }) {
+  const [switchTo, setSwitchTo] = useState<Handoff>();
   const [file, setFile] = useState<LoanFile>();
   const [depositId, setDepositId] = useState("");
   const initialRole =
@@ -219,6 +243,7 @@ function Vault({ shielded }: { shielded: boolean }) {
     epoch.current++;
     setFile(undefined);
     setDepositId("");
+    setSwitchTo(undefined);
     S(undefined);
     V(undefined);
     P(undefined);
@@ -231,7 +256,9 @@ function Vault({ shielded }: { shielded: boolean }) {
     N("2");
     setDraw("0.25");
     F((role) => (role === "desk" ? "borrow" : role));
-    M("Wallet changed. Reconnect to load the correct position.");
+    M(
+      "Wallet changed. Reconnect and check the selected account under Edit accounts.",
+    );
   }
   useEffect(() => {
     if (!s) return;
@@ -294,7 +321,8 @@ function Vault({ shielded }: { shielded: boolean }) {
     );
     const entries = read(session.owner, address);
     const changed = v?.who !== target || v?.pool !== address;
-    if (changed) {
+    const finished = current.live && current.stage === 6;
+    if (changed || finished) {
       setFile(undefined);
       setDepositId("");
     }
@@ -306,6 +334,7 @@ function Vault({ shielded }: { shielded: boolean }) {
     if (shielded) {
       if (
         changed ||
+        finished ||
         (current.live && current.stage === 8 && v?.live && v.stage !== 8)
       )
         T("");
@@ -328,6 +357,25 @@ function Vault({ shielded }: { shielded: boolean }) {
     run(async (check) => {
       const session = await connectPool();
       check();
+      if (switchTo) {
+        checkAccount(switchTo, session.owner);
+        const current = await load(
+          session,
+          switchTo.pool,
+          switchTo.borrower,
+          check,
+        );
+        check();
+        S(session);
+        setSwitchTo(undefined);
+        F(current.live && current.desk === session.owner ? "desk" : "borrow");
+        M(
+          "Connected the " +
+            switchTo.role +
+            ". Check the pool and position before continuing.",
+        );
+        return;
+      }
       S(session);
       const previous = localStorage.getItem(recent(session.owner, shielded));
       if (previous) {
@@ -576,7 +624,7 @@ function Vault({ shielded }: { shielded: boolean }) {
     </>
   );
   const supplying = mode === "lend";
-  const managing = mode === "desk" && admin;
+  const managing = mode === "desk" && (admin || (v && !v.live));
   const limit = v?.live ? v.limit : 0n;
   const quoted = parseAmount(draw, 2),
     supply = parseAmount(amount, 18);
@@ -619,20 +667,21 @@ function Vault({ shielded }: { shielded: boolean }) {
                 : ""
       : "";
   const canReview = !!v?.live && v.member && !v.paused;
-  const [roleTitle, roleText] = managing
-    ? [
-        "Manage the vault",
-        "Authorize borrowers, verify Zcash deposits and settle loans.",
-      ]
-    : supplying
+  const [roleTitle, roleText] =
+    managing || switchTo?.role === "custodian"
       ? [
-          "Supply USDT",
-          "Earn interest when borrowers repay ZEC-backed loans on BNB Chain.",
+          "Manage the vault",
+          "Authorize borrowers, verify Zcash deposits and settle loans.",
         ]
-      : [
-          "Borrow against native ZEC",
-          "Deposit ZEC with a custodian and borrow USDT on BNB Chain without selling your ZEC.",
-        ];
+      : supplying
+        ? [
+            "Supply USDT",
+            "Earn interest when borrowers repay ZEC-backed loans on BNB Chain.",
+          ]
+        : [
+            "Borrow against native ZEC",
+            "Deposit ZEC with a custodian and borrow USDT on BNB Chain without selling your ZEC.",
+          ];
   const amountInput = (lend: boolean, max?: bigint) => {
     const update = lend ? N : setDraw;
     return (
@@ -706,30 +755,14 @@ function Vault({ shielded }: { shielded: boolean }) {
         ))}
     </div>
   );
-  const progress = v?.live &&
-    v.stage !== 7 &&
-    (!managing || v.stage > 0) &&
-    (v.stage < 4 || v.stage === 6 || v.released > 0n) && (
-      <ol className="vaultProgress" aria-label="Loan progress">
-        {["Reserve", "Deposit", "Verify", "Settle", "Return"].map((name, i) => {
-          const done = v.stage === 6 || Math.min(4, v.stage) > i;
-          return (
-            <li
-              key={name}
-              className={done ? "complete" : ""}
-              aria-current={
-                !done && Math.min(4, v.stage) === i ? "step" : undefined
-              }
-            >
-              <span>
-                {done ? <Check aria-hidden="true" size={13} /> : i + 1}
-              </span>
-              {name}
-            </li>
-          );
-        })}
-      </ol>
-    );
+  const progress = v?.live && (!managing || v.stage > 0) && (
+    <Progress
+      label="Loan progress"
+      state={loanSteps(v.stage, shielded, v.released)}
+    />
+  );
+  const handoff =
+    v?.live && !supplying && !p && !pending ? nextAccount(v) : undefined;
   const position = v?.live && v.stage !== 0 && (
     <div className="stack position">
       <div className="flex spread">
@@ -746,7 +779,41 @@ function Vault({ shielded }: { shielded: boolean }) {
           v.stage === 3 ? "Repay by" : "Offer ends",
           new Date(Number(v.until) * 1000).toUTCString(),
         )}
-      <details open={managing && v.stage !== 6}>
+      {handoff && (
+        <details>
+          <summary>
+            Managing both accounts? <ChevronDown size={16} />
+          </summary>
+          <div className="stack">
+            <p>
+              The next step belongs to the {handoff.role} (
+              {shortAccount(handoff.account)}). If both wallets are yours,
+              switch here to reopen this pool. This locks the loan file and
+              clears private IDs from the form.
+            </p>
+            <button
+              type="button"
+              className="btn secondary"
+              disabled={busy}
+              onClick={() => {
+                reset();
+                setSwitchTo(handoff);
+                F("borrow");
+                M("");
+              }}
+            >
+              Switch to {handoff.role}
+            </button>
+          </div>
+        </details>
+      )}
+      {v.stage === 6 && (
+        <p>
+          Loan closed. The original collateral and principal are shown for your
+          records.
+        </p>
+      )}
+      <details>
         <summary>
           {shielded ? "Public commitments" : "Return address & Zcash records"}{" "}
           <ChevronDown size={16} />
@@ -794,35 +861,31 @@ function Vault({ shielded }: { shielded: boolean }) {
   return (
     <main className="wrap page stack loan custody">
       <section className="custHead">
-        <div className="flex spread">
-          <span className="vaultKicker">
-            <i /> BNB Smart Chain · Mainnet
-          </span>
-          <a className="link" href="/proof">
-            Mainnet proof <ArrowUpRight size={16} />
-          </a>
-        </div>
-        <h1>{roleTitle}</h1>
-        <p>{roleText}</p>
-        <div className="vaultVersion flex spread">
-          <strong>{shielded ? "Shielded V2" : "Transparent V1"}</strong>
-          {!s && (
-            <a className="link" href={versionLink}>
-              {shielded ? "Open transparent V1" : "Use shielded ZEC"}{" "}
-              <ArrowUpRight size={16} />
+        <div className="vaultIntro">
+          <div className="flex spread">
+            <span className="vaultKicker">
+              <i /> BNB Smart Chain · Mainnet
+            </span>
+            <a className="link" href="/proof">
+              Mainnet proof <ArrowUpRight size={16} />
             </a>
-          )}
-          <a className="link" href="/privacy">
-            Who can see my loan?
-          </a>
+          </div>
+          <h1>{roleTitle}</h1>
+          <p>{roleText}</p>
+          <div className="vaultVersion flex spread">
+            <strong>{shielded ? "Shielded V2" : "Transparent V1"}</strong>
+            {!s && (
+              <a className="link" href={versionLink}>
+                {shielded ? "Open transparent V1" : "Use shielded ZEC"}{" "}
+                <ArrowUpRight size={16} />
+              </a>
+            )}
+            <a className="link" href="/privacy">
+              Who can see my loan?
+            </a>
+          </div>
         </div>
-        {shielded && (
-          <p className="vaultFine">
-            Shielded source → transparent vault → shielded return. Loan amounts
-            and BSC accounts remain public. V2 uses its own pool and requires
-            borrower confirmation.
-          </p>
-        )}
+        <VaultRoute supplying={supplying} shielded={shielded} />
       </section>
       <section className="loanStats" aria-label="Vault terms">
         {[
@@ -845,27 +908,59 @@ function Vault({ shielded }: { shielded: boolean }) {
         <section className="box stack vaultWork" aria-label="Vault actions">
           {!s ? (
             <>
-              {tabs}
-              {amountInput(supplying)}
-              {preview < cent || preview > ceiling ? (
-                <p role="alert">
-                  Enter 0.01 to 2 USDT{supplying ? "." : ", in cents."}
-                </p>
-              ) : supplying ? (
-                row(
-                  "Interest at full use for 7 days",
-                  fmt(lenderYield) + " USDT",
-                )
+              {switchTo ? (
+                <div className="stack position">
+                  <h2>Reconnect the {switchTo.role}</h2>
+                  <AddressLine
+                    label="Expected BSC account"
+                    value={switchTo.account}
+                  />
+                  <p>
+                    Switch in NoirWallet, then choose <b>Edit accounts</b> in
+                    the connection prompt and select only this account. Check
+                    both Zcash and BNB Smart Chain.
+                  </p>
+                  <button
+                    type="button"
+                    className="link"
+                    disabled={busy}
+                    onClick={() => {
+                      setSwitchTo(undefined);
+                      M("");
+                    }}
+                  >
+                    Cancel account switch
+                  </button>
+                </div>
               ) : (
-                row("Repay in 7 days", fmt(due) + " USDT")
+                <>
+                  {tabs}
+                  {amountInput(supplying)}
+                  {preview < cent || preview > ceiling ? (
+                    <p role="alert">
+                      Enter 0.01 to 2 USDT{supplying ? "." : ", in cents."}
+                    </p>
+                  ) : supplying ? (
+                    row(
+                      "Interest at full use for 7 days",
+                      fmt(lenderYield) + " USDT",
+                    )
+                  ) : (
+                    row("Repay in 7 days", fmt(due) + " USDT")
+                  )}
+                </>
               )}
               <button className="btn" onClick={connect} disabled={busy}>
                 <Wallet size={19} /> Connect NoirWallet <ArrowRight size={17} />
               </button>
               <p className="vaultFine">
-                {shielded && "Select one NoirWallet account at a time. "}
-                Participants join by invitation. NoirWallet handles both Zcash
-                and BNB Smart Chain. BNB pays for gas.
+                {!switchTo && (
+                  <>
+                    In NoirWallet, use <b>Edit accounts</b> to select one
+                    account on both chains.{" "}
+                  </>
+                )}
+                Joining a pool requires an invitation. Keep BNB for gas.
               </p>
             </>
           ) : (
@@ -879,14 +974,30 @@ function Vault({ shielded }: { shielded: boolean }) {
                   onClick={() => {
                     reset();
                     F(initialRole);
-                    M("");
+                    M(
+                      "Disconnected from this page. Switch in NoirWallet, then use Edit accounts when reconnecting.",
+                    );
                   }}
                   disabled={busy}
                 >
                   Disconnect / switch account
                 </button>
               </div>
-              <code className="walletAddress">{s.owner}</code>
+              <div className="vaultIdentity">
+                <small>
+                  {v?.live && admin
+                    ? "Custodian account"
+                    : "Selected BSC account"}
+                </small>
+                <code className="walletAddress">{s.owner}</code>
+                <p>
+                  {admin &&
+                    !supplying &&
+                    "To borrow, select a separate invited account. "}
+                  Switch via <b>Edit accounts</b> in NoirWallet after
+                  disconnecting.
+                </p>
+              </div>
               {!v ? (
                 <>
                   {tabs}
@@ -934,6 +1045,27 @@ function Vault({ shielded }: { shielded: boolean }) {
                       <strong>{fmt(v.balance)} USDT</strong>
                     </span>
                   </div>
+                  {!pending && !p && v.bnb < 30000000000000n && (
+                    <div className="vaultContext">
+                      <p>
+                        {v.bnb === 0n
+                          ? "This account needs BNB to pay BSC fees."
+                          : "Low BNB balance. Borrowers need at least 0.00003 BNB to reserve or deposit."}{" "}
+                        <a
+                          className="link"
+                          href={
+                            shielded
+                              ? "/trade?gas=1&source=shielded"
+                              : "/trade?gas=1"
+                          }
+                          target="_blank"
+                          rel="noreferrer"
+                        >
+                          Review gas options <ArrowUpRight size={13} />
+                        </a>
+                      </p>
+                    </div>
+                  )}
                   {pending ? (
                     <div className="stack reviewBox">
                       <h3>Pending · {title[pending.action]}</h3>
@@ -975,6 +1107,7 @@ function Vault({ shielded }: { shielded: boolean }) {
                         />
                       </div>
                       <p>{p.summary}</p>
+                      <ReviewPrivacy review={p} />
                       <AddressLine label="Destination" value={p.to} />
                       {p.reference &&
                         row(
@@ -997,6 +1130,17 @@ function Vault({ shielded }: { shielded: boolean }) {
                           and fee in NoirWallet. Reject a different return fee.
                         </small>
                       )}
+                      {p.data?.startsWith("0x095ea7b3") &&
+                        p.input.action !== "revoke" && (
+                          <small>
+                            This only sets the allowance. After settlement,
+                            review the{" "}
+                            {p.input.action === "repay"
+                              ? "repayment"
+                              : "supply"}{" "}
+                            separately.
+                          </small>
+                        )}
                       {p.data && (
                         <details>
                           <summary>
@@ -1067,7 +1211,25 @@ function Vault({ shielded }: { shielded: boolean }) {
                       )}
                       {supplying ? (
                         <>
+                          <Progress
+                            label="Lending progress"
+                            state={lenderSteps(
+                              v,
+                              log.some(
+                                (e) =>
+                                  e.action === "redeem" &&
+                                  e.status === "success",
+                              ),
+                            )}
+                          />
                           {row("Your claim", fmt(v.claim) + " USDT")}
+                          {v.units > 0n && v.withdraw < v.claim && (
+                            <p>
+                              {fmt(v.claim - v.withdraw)} USDT is currently
+                              unavailable. Refresh after loans or reservations
+                              settle.
+                            </p>
+                          )}
                           {row(
                             "Available to withdraw",
                             fmt(v.withdraw) + " USDT",
@@ -1109,7 +1271,8 @@ function Vault({ shielded }: { shielded: boolean }) {
                           <>
                             {progress}
                             {position}
-                            {privateFile}
+                            {(file || ![3, 4, 5].includes(v.stage)) &&
+                              privateFile}
                             {v.stage === 0 && (
                               <>
                                 {amountInput(false, limit)}
@@ -1149,8 +1312,9 @@ function Vault({ shielded }: { shielded: boolean }) {
                                   {v.stage === 7
                                     ? "Cancelled reservations with deposited ZEC qualify for a refund. "
                                     : ""}
-                                  Report the original Zcash transaction after 24
-                                  confirmations.
+                                  Check the original deposit in NoirWallet and
+                                  report it after 24 confirmations. Never resend
+                                  to resolve a delay.
                                 </p>
                                 {txInput}
                                 {action("report", !tx)}
@@ -1190,10 +1354,10 @@ function Vault({ shielded }: { shielded: boolean }) {
                             {shielded && v.stage === 8 && (
                               <>
                                 <p>
-                                  Check the shielded payment in NoirWallet.
-                                  Enter the return ID the custodian shared
-                                  privately. Confirm only the amount your wallet
-                                  received.
+                                  Match the return ID, shielded receiver and
+                                  actual incoming amount in NoirWallet. The
+                                  custodian checks the memo at signing. A public
+                                  explorer cannot verify your private credit.
                                 </p>
                                 {txInput}
                                 {action("acknowledge", !tx)}
@@ -1201,6 +1365,12 @@ function Vault({ shielded }: { shielded: boolean }) {
                             )}
                             {repayment && (
                               <>
+                                {shielded && (
+                                  <p>
+                                    Keep the encrypted file. You’ll need it to
+                                    acknowledge the shielded return.
+                                  </p>
+                                )}
                                 <p>
                                   {v.balance < due
                                     ? "Insufficient USDT to repay the full debt."
@@ -1228,6 +1398,13 @@ function Vault({ shielded }: { shielded: boolean }) {
                       ) : (
                         managing && (
                           <>
+                            {v.who === s.owner && (
+                              <p className="vaultContext">
+                                {v.list.length
+                                  ? "Choose a borrower to check their next step. Refresh after a payment or repayment."
+                                  : "Invite each participant, then have the lender supply USDT. Reservations will appear in your queue."}
+                              </p>
+                            )}
                             {input("Participant BSC address", user, U, "0x…")}
                             <div className="flex vaultAccess">
                               {action("invite", !user.trim())}
@@ -1265,9 +1442,10 @@ function Vault({ shielded }: { shielded: boolean }) {
                               [2, 4, 5].includes(v.stage) && (
                                 <>
                                   <p>
-                                    Match the deposit ID shared privately by the
-                                    borrower. The original ID stays off BNB
-                                    Chain.
+                                    Enter the original loan deposit ID shared
+                                    privately by the borrower. Keep it separate
+                                    from the return ID. Only the commitment goes
+                                    on BSC.
                                   </p>
                                   {input(
                                     "Private deposit ID",
@@ -1315,6 +1493,60 @@ function Vault({ shielded }: { shielded: boolean }) {
                         </>
                       )}
                     </>
+                  )}
+                  {log.length > 0 && (
+                    <details className="vaultHistory">
+                      <summary>
+                        Activity on this device · {log.length}
+                        <ChevronDown size={16} />
+                      </summary>
+                      <ol>
+                        {log
+                          .slice()
+                          .reverse()
+                          .map((entry, i) => (
+                            <li key={log.length - i}>
+                              <div>
+                                {entry.data?.startsWith("0x095ea7b3") &&
+                                entry.action !== "revoke"
+                                  ? "Approve USDT"
+                                  : title[entry.action]}
+                              </div>
+                              <small>
+                                {entry.status === "success"
+                                  ? "Finalized"
+                                  : entry.status === "reverted"
+                                    ? "Reverted"
+                                    : entry.status === "submitted"
+                                      ? "Submitted"
+                                      : "Check wallet"}
+                              </small>
+                              {entry.data && entry.id && isHash(entry.id) && (
+                                <a
+                                  className="link"
+                                  href={"https://bscscan.com/tx/" + entry.id}
+                                  rel="noreferrer"
+                                  target="_blank"
+                                >
+                                  BscScan <ArrowUpRight size={13} />
+                                </a>
+                              )}
+                            </li>
+                          ))}
+                      </ol>
+                      <small>
+                        Private journal exports contain wallet and pool details.{" "}
+                        {shielded && "Zcash IDs stay out of V2 exports. "}
+                        <a
+                          className="link"
+                          href="/proof#disclose"
+                          rel="noreferrer"
+                          target="_blank"
+                        >
+                          Choose IDs to share <ArrowUpRight size={13} />
+                        </a>
+                      </small>
+                    </details>
                   )}
                   <div className="flex vaultTools">
                     <button
@@ -1392,7 +1624,11 @@ function Vault({ shielded }: { shielded: boolean }) {
           <section className="box stack vaultTerms">
             <h2 className="flex">
               {v?.live ? (
-                "Loan terms"
+                supplying ? (
+                  "Lending terms"
+                ) : (
+                  "Loan terms"
+                )
               ) : (
                 <>
                   <Landmark size={19} />
@@ -1425,7 +1661,9 @@ function Vault({ shielded }: { shielded: boolean }) {
                       ],
                       [
                         "Repay and recover ZEC",
-                        "The custodian returns your collateral less the Zcash network fee.",
+                        shielded
+                          ? "Check the shielded credit after fees, then acknowledge receipt to close."
+                          : "The custodian returns your collateral less the Zcash network fee.",
                       ],
                     ]
                 ).map(([title, copy], index) => (
@@ -1484,7 +1722,7 @@ function Vault({ shielded }: { shielded: boolean }) {
           </summary>
           <p>
             Each borrower can reserve once per pool, with 32 reservations per
-            pool. Prices are checked before reservation, deposit and payout.
+            pool. Prices are checked before reservation, deposit and payout.{" "}
             {shielded &&
               "V2 limits each Zcash fee estimate to 0.0002 ZEC. Check the exact fee shown by NoirWallet. "}
             Blockchair provides Zcash output data and the custodian checks the

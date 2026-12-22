@@ -21,11 +21,13 @@ import {
 import {
   pilotTerms,
   historyAuth,
+  savedSchema,
   pilotMessage,
   checkCost,
   checkTicket,
   sourceId,
 } from "../../src/domain/pilot";
+import { nativeBNB, nativeZEC } from "../../src/domain/gas";
 import { USDT, CAKE } from "../../src/domain/registry";
 
 const mocks = vi.hoisted(() => ({
@@ -86,6 +88,7 @@ const t = pilotTerms.parse({
   floor: "3000000",
   refund: address(3),
 });
+const gasAssets = { source: nativeZEC, target: nativeBNB, cake: false };
 const assets = { source: "source", target: "target", cake: false };
 const source = "b".repeat(64),
   dest = "0x" + "a".repeat(64);
@@ -95,7 +98,10 @@ function signed(
   quoteChanges = {},
   plan = t,
 ) {
-  const req = { ...pilotRequest(plan, assets, dry), ...requestChanges };
+  const req = {
+    ...pilotRequest(plan, plan.gasTopUp ? gasAssets : assets, dry),
+    ...requestChanges,
+  };
   const r = {
     correlationId: "synthetic",
     quoteRequest: req,
@@ -129,6 +135,66 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 describe("public native ZEC funding", () => {
+  it("keeps gas top-ups separate through wallet signature, dry quote and single-use address", async () => {
+    const { terms } = await auth();
+    const gas = pilotTerms.parse({ ...terms, gasTopUp: true, shielded: true });
+    const message = pilotMessage(gas, origin);
+    expect(message).toContain("Minimum BNB:");
+    const signature = await owner.signMessage({ message });
+    expect(
+      await authorized(
+        { terms: { ...gas, gasTopUp: undefined }, signature },
+        owner.address,
+        origin,
+      ),
+    ).toBe(false);
+    expect(() => pilotRequest(gas, assets, true)).toThrow();
+    expect(() => pilotRequest(terms, gasAssets, true)).toThrow();
+    const tokens = [
+      { blockchain: "bsc", symbol: "BNB", assetId: nativeBNB, decimals: 18 },
+      { blockchain: "zec", symbol: "ZEC", assetId: nativeZEC, decimals: 8 },
+    ];
+    const dry = signed(true, {}, {}, gas);
+    const firm = signed(false, {}, {}, gas);
+    const authGas = { terms: gas, signature };
+    mocks.api
+      .mockResolvedValueOnce(tokens)
+      .mockResolvedValueOnce(dry)
+      .mockResolvedValueOnce(tokens)
+      .mockResolvedValueOnce(firm);
+    await expect(
+      pilot({ action: "preview", auth: authGas }),
+    ).resolves.toMatchObject({ dry });
+    const prepared = await pilot({
+      action: "prepare",
+      auth: authGas,
+      dry: { ...dry },
+    });
+    if (!("ticket" in prepared) || !prepared.ticket) throw Error("No ticket");
+    const ticket = prepared.ticket;
+    expect(ticket.deposit).toBe(address(2));
+    const saved = { ticket, auth: authGas, fee: "1000" };
+    expect(savedSchema.safeParse(saved).success).toBe(true);
+    expect(() =>
+      savedSchema.parse({ ...saved, ticket: { ...ticket, binding: "1" } }),
+    ).toThrow();
+    expect(() =>
+      verifyPilotQuote(
+        signed(true, { destinationAsset: "USDT" }, {}, gas),
+        gas,
+        gasAssets,
+        true,
+      ),
+    ).toThrow();
+    expect(() =>
+      verifyPilotQuote(
+        signed(true, {}, { minAmountOut: "1" }, gas),
+        gas,
+        gasAssets,
+        true,
+      ),
+    ).toThrow("BNB floor");
+  });
   it("fails closed if any gate is missing", async () => {
     await auth();
     expect(pilotEnabled()).toBe(true);

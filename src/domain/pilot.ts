@@ -18,7 +18,7 @@ import { ensure, raw } from "./amount";
 import { USDT } from "./registry";
 import { transparent } from "./zcash";
 
-// Dedicated funding-only test. No mainnet trading or return permission.
+// Each mainnet payment includes its Zcash fee budget in the ceiling.
 export const ceiling = 5_000_000n;
 const units = z.string().regex(/^[1-9][0-9]{0,77}$/);
 export const sourceId = z
@@ -40,6 +40,7 @@ export const pilotTerms = z
     feeCap: units,
     confidential: z.literal(true).optional(),
     shielded: z.literal(true).optional(),
+    gasTopUp: z.literal(true).optional(),
     buy: buyPlan.optional(),
   })
   .strict()
@@ -47,6 +48,7 @@ export const pilotTerms = z
     (t) =>
       raw(t.amount) + raw(t.feeCap) <= ceiling &&
       raw(t.floor) > 0n &&
+      !(t.gasTopUp && t.buy) &&
       (!t.buy?.spend || raw(t.buy.spend) <= raw(t.floor)),
     "Outside pilot limits",
   );
@@ -94,7 +96,11 @@ export const savedSchema = z
     fee: units,
     source: sourceId.optional(),
   })
-  .strict();
+  .strict()
+  .refine(
+    (s) => !s.auth.terms.gasTopUp || (!s.purchase && !s.ticket.binding),
+    "A BNB record cannot carry a purchase.",
+  );
 export type Saved = z.infer<typeof savedSchema>;
 export function pilotMessage(t: PilotTerms, origin: string, legacy = false) {
   return [
@@ -105,7 +111,9 @@ export function pilotMessage(t: PilotTerms, origin: string, legacy = false) {
     "Verify control of my BNB Chain wallet for a 1Click quote and tracking only.",
     "No token approval, withdrawal or BSC transaction.",
     "Recipient (chain 56): " + t.recipient,
-    "USDT: " + USDT,
+    t.gasTopUp
+      ? "Native BNB for gas only. No token purchase."
+      : "USDT: " + USDT,
     (t.shielded ? "Shielded ZEC to public deposit: " : "Transparent ZEC: ") +
       formatUnits(raw(t.amount), 8),
     ...(t.confidential
@@ -114,7 +122,8 @@ export function pilotMessage(t: PilotTerms, origin: string, legacy = false) {
         ]
       : []),
     "Network fee cap (ZEC): " + formatUnits(raw(t.feeCap), 8),
-    "Minimum USDT: " + formatUnits(raw(t.floor), 18),
+    (t.gasTopUp ? "Minimum BNB: " : "Minimum USDT: ") +
+      formatUnits(raw(t.floor), 18),
     "Refund address digest: " + keccak256(toHex(t.refund)),
     legacy
       ? "I accept the disclosed public transfer risks and provider terms."
@@ -126,7 +135,8 @@ export function pilotMessage(t: PilotTerms, origin: string, legacy = false) {
 }
 export function checkTicket(t: PilotTerms, ticket: Ticket, now = Date.now()) {
   ensure(
-    ticket.deposit !== t.refund &&
+    (!t.gasTopUp || !ticket.binding) &&
+      ticket.deposit !== t.refund &&
       transparent(ticket.deposit) &&
       raw(ticket.estimate) >= raw(ticket.minimum) &&
       raw(ticket.minimum) >= raw(t.floor),

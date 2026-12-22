@@ -55,9 +55,9 @@ export function Matcher() {
         </a>
       </div>
       <p id="local">
-        Matching compares IDs on this device. It does not check current chain
-        state or validate file contents. Open a match in an explorer to inspect
-        the transaction.
+        Matching compares IDs on this device for the two earlier transparent
+        runs only. It does not check current chain state or validate file
+        contents. Open a match in an explorer to inspect the transaction.
       </p>
       <form
         className={s.search}

@@ -104,7 +104,7 @@ function observers(activity: Activity, shielded: boolean): Row[] {
       "BNB Chain observers",
       trade
         ? "The receiving account, balances, approvals, swap path, spend, minimum, deadline and gas fees are public. A reverted swap can still cost gas."
-        : "The USDT transfer, amount, receiving account and its token balances are public.",
+        : "Native BNB gas top-ups and USDT transfers expose the amount, receiving account and its public balances.",
     ],
     [
       Network,
@@ -210,7 +210,7 @@ export function Visibility() {
               <Landmark size={18} aria-hidden />
               <p>
                 {v2
-                  ? "V2 uses a shielded deposit source and return address. A custodian holds the ZEC. The recorded mainnet loan used V1."
+                  ? "V2 uses a shielded deposit source and return address. A custodian holds the ZEC."
                   : "V1 uses transparent Zcash addresses. Only the custodian can release your collateral."}
               </p>
             </>

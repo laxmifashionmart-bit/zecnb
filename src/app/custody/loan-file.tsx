@@ -105,8 +105,9 @@ export function PrivateFile({
           </details>
           {borrower && view.stage <= 2 && (
             <p>
-              Keep the file for repayment and confirmation. Share it with the
-              custodian privately. Send its password separately.
+              Keep this file until you confirm receipt. The custodian needs it
+              to verify the deposit and see your return address. Share it
+              privately and send the password separately.
             </p>
           )}
         </>
@@ -114,7 +115,7 @@ export function PrivateFile({
         <>
           <p>
             {creating
-              ? "Create a file with your NoirWallet shielded return address. Open the saved copy to confirm you can recover it."
+              ? "Back up your shielded return address and private loan secret. Save the file, then reopen it before reserving."
               : borrower
                 ? "Open the file you saved before reserving."
                 : "Open the borrower’s file to match the on-chain commitment and recover the return address."}
@@ -132,7 +133,7 @@ export function PrivateFile({
               disabled={busy}
             />
           </label>
-          {creating && (
+          {creating && !saved && (
             <button
               className="btn secondary"
               disabled={busy || password.trim().length < 16}
@@ -141,14 +142,30 @@ export function PrivateFile({
               <Download size={16} /> Save encrypted loan file
             </button>
           )}
-          {saved && (
-            <small>
-              Re-enter your password and select the saved file below.
-            </small>
+          {creating && saved && (
+            <>
+              <small>
+                Select zecnb-private-loan.json and re-enter its password to
+                continue. Check Downloads if you cannot find it.
+              </small>
+              <button
+                className="link"
+                type="button"
+                disabled={busy}
+                onClick={() => {
+                  setSaved(false);
+                  select(undefined);
+                  setPassword("");
+                }}
+              >
+                Download failed? Start again
+              </button>
+            </>
           )}
           <label>
             Encrypted file
             <input
+              key={String(saved)}
               type="file"
               accept=".json,application/json"
               disabled={busy}

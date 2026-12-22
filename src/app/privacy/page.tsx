@@ -11,7 +11,7 @@ export const metadata = {
 const details = [
   [
     "What does NoirWallet share?",
-    "With your permission, the app can read account addresses and balances on this device. NoirWallet controls spending keys, Zcash proofs and payment confirmations. Only transaction details can establish which inputs funded a payment. The recorded mainnet tests used transparent ZEC.",
+    "With your permission, the app can read account addresses and balances on this device. NoirWallet controls spending keys, Zcash proofs and payment confirmations. Only transaction details can establish which inputs funded a payment.",
   ],
   [
     "What does confidential settlement cover?",
@@ -20,6 +20,14 @@ const details = [
   [
     "How does a V2 loan return work?",
     "The contract stores a salted commitment, a fingerprint made with a secret random value, for each protected field. Save the encrypted loan file before reserving. Send it privately to the custodian and share its passphrase separately. Report the deposit and share its ID privately so the custodian can check it. After repayment, the custodian sends ZEC to your shielded address and shares the return ID privately. Verify receipt in NoirWallet before acknowledging it on BNB Chain. The contract cannot enforce a Zcash payout.",
+  ],
+  [
+    "Who can see my portfolio?",
+    "Checking balances shares your BNB Chain address and requested tokens with the app and its RPC services. Reading a vault also exposes the pool address to the RPC. Hiding balances only masks your screen. Completed orders are encrypted in this browser with your recovery password. Opening a saved purchase can request a fresh token balance.",
+  ],
+  [
+    "How do gas top-ups work?",
+    "You pay ZEC to a single-use 1Click deposit. The provider knows the payout account and transparent refund address. A shielded source can hide the Zcash sender, but the deposit and native BNB payout amounts are public. Checking delivery looks up the BSC transactions and account balances.",
   ],
   [
     "What stays on this device?",

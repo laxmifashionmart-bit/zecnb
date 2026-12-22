@@ -44,7 +44,12 @@ export const buyPlan = z
       raw(p.expiry) < 10000000000n,
   );
 export type BuyPlan = z.infer<typeof buyPlan>;
-export type Selection = { plan?: BuyPlan; zec: string; minimum: string };
+export type Selection = {
+  gasTopUp?: true;
+  plan?: BuyPlan;
+  zec: string;
+  minimum: string;
+};
 export function purchaseMessage(b: BuyPlan) {
   return [
     "BEP-20 purchase plan · separate confirmation required",

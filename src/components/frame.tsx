@@ -9,7 +9,8 @@ import {
   FlaskConical,
   ChevronDown,
   Wallet,
-  PieChart,
+  Fuel,
+  ChartCandlestick,
   ScrollText,
   FileCheck2,
   Calculator,
@@ -28,7 +29,10 @@ export function Frame({ children }: { children: React.ReactNode }) {
   );
   const path = usePathname(),
     supply = useSearchParams().get("mode") === "supply",
-    current = path === "/custody" && supply ? "/custody?mode=supply" : path,
+    current =
+      path === "/custody"
+        ? "/custody?privacy=shielded" + (supply ? "&mode=supply" : "")
+        : path,
     demo = path === "/demo";
   const [open, set] = useState<"mobile" | "more" | null>(null);
   const trigger = useRef<HTMLButtonElement>(null),
@@ -56,16 +60,16 @@ export function Frame({ children }: { children: React.ReactNode }) {
   }, [open]);
   const primary = [
     ["Trade", "/trade"],
-    ["Borrow", "/custody"],
-    ["Supply", "/custody?mode=supply"],
-    ["Markets", "/markets"],
-    ["Proof", "/proof"],
+    ["Borrow", "/custody?privacy=shielded"],
+    ["Earn", "/custody?privacy=shielded&mode=supply"],
+    ["Portfolio", "/portfolio"],
   ] as const;
   const tools = [
     ["Fund wallet", "/fund", Wallet],
-    ["Portfolio", "/portfolio", PieChart],
-    ["Orders", "/orders", ScrollText],
-    ["Verify receipt", "/verify", FileCheck2],
+    ["Get BNB for gas", "/trade?gas=1", Fuel],
+    ["Markets", "/markets", ChartCandlestick],
+    ["Activity", "/orders", ScrollText],
+    ["Mainnet proof", "/proof", FileCheck2],
     ["Loan calculator", "/borrow", Calculator],
     ["How it works", "/#how", BookOpen],
     ["Privacy", "/privacy", Shield],
@@ -161,8 +165,7 @@ export function Frame({ children }: { children: React.ReactNode }) {
           <a href="/proof">Mainnet proof</a>
           <a href="/privacy">Privacy</a>
           <a href="/testnet">Testnet</a>
-          <a href="/verify">Verify receipt</a>
-          <a href="/orders">Orders</a>
+          <a href="/orders">Activity</a>
           <a
             href="https://github.com/laxmifashionmart-bit/zecnb"
             rel="noreferrer"

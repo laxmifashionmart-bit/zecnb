@@ -466,3 +466,43 @@
   font-size: 13px;
   margin-top: 6px;
 }
+
+.terminal .gasTopUp {
+  background: #171816;
+  border: 1px solid var(--edge);
+  border-radius: 12px;
+  overflow-wrap: anywhere;
+}
+.terminal .gasTopUp[data-low="true"] {
+  border-color: #ffca3260;
+}
+.terminal .gasToggle {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  color: var(--gold);
+  padding: 12px;
+  gap: 7px;
+  font-size: 14px;
+  text-align: left;
+  border: none;
+  background: none;
+}
+.terminal .gasToggle small {
+  margin-left: auto;
+  font: 12px/1.45 var(--mono);
+}
+.terminal .gasToggle svg {
+  flex-shrink: 0;
+}
+.terminal .gasToggle[aria-expanded="true"] svg:last-child {
+  transform: rotate(180deg);
+}
+.terminal #gas-details .stack {
+  padding: 0 12px 14px;
+  gap: 10px;
+  font-size: 13px;
+}
+.terminal #gas-details small {
+  line-height: 1.5;
+}

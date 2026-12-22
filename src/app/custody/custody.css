@@ -3,6 +3,10 @@
   gap: 20px;
 }
 .custHead {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(340px, 1fr);
+  align-items: center;
+  gap: clamp(22px, 4vw, 54px);
   background:
     linear-gradient(105deg, #111317 27%, #11131799 80%),
     url(/wave.svg) center right/cover;
@@ -340,7 +344,8 @@
 }
 .vaultProgress {
   display: grid;
-  grid-template-columns: repeat(5, 1fr);
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
   font-size: 12px;
   color: var(--muted);
 }
@@ -459,4 +464,157 @@
 .custody .loanFile p {
   font-size: 14px;
   line-height: 1.55;
+}
+
+.vaultIntro {
+  min-width: 0;
+}
+.custody .vaultIntro h1 {
+  font-size: clamp(30px, 3vw, 43px);
+}
+.vaultFlow {
+  background: #090a0ce8;
+  border: 1px solid #ffffff21;
+  border-radius: 16px;
+  padding: 18px;
+}
+.vaultRoute {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.vaultRoute > div {
+  display: grid;
+  text-align: center;
+  place-items: center;
+  position: relative;
+  font-size: 14px;
+}
+.vaultRoute svg {
+  color: var(--gold);
+  margin-bottom: 6px;
+}
+.vaultRoute .vaultRouteArrow {
+  color: #8e939d;
+  position: absolute;
+  top: 26px;
+  left: -8px;
+  margin: 0;
+}
+.vaultRoute .vaultPrivate svg:not(.vaultRouteArrow),
+.vaultRoute .vaultPrivate small {
+  color: var(--mint);
+}
+.vaultFlow p {
+  border-top: 1px solid var(--edge);
+  margin-top: 14px;
+  padding-top: 12px;
+  font-size: 13px;
+  color: #b9bfc9;
+}
+.vaultContext,
+.vaultIdentity {
+  border-radius: 12px;
+  padding: 12px 14px;
+  background: var(--soft);
+  border: 1px solid var(--edge);
+}
+.vaultContext {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+.vaultContext svg {
+  color: var(--mint);
+  margin-top: 2px;
+}
+.vaultContext b,
+.vaultIdentity b,
+.vaultFine b {
+  color: var(--white);
+}
+.custody .vaultIdentity p {
+  font-size: 13px;
+  margin-top: 6px;
+}
+.custody .vaultIdentity code {
+  font-size: 13px;
+  line-height: 1.5;
+  letter-spacing: 0;
+  margin-top: 4px;
+}
+.custody .vaultHistory ol {
+  list-style: none;
+  margin: 4px 0 12px;
+  max-height: 240px;
+  overflow: auto;
+  padding: 0;
+}
+.vaultHistory li {
+  display: flex;
+  gap: 3px 12px;
+  align-items: center;
+  flex-wrap: wrap;
+  border-top: 1px solid var(--edge);
+  padding: 8px 0;
+  font-size: 14px;
+}
+.vaultHistory li div {
+  margin-right: auto;
+}
+.vaultHistory li .link {
+  font-size: 13px;
+}
+.vaultHistory small a {
+  white-space: normal;
+}
+.custody .vaultWork .notice {
+  overflow-wrap: anywhere;
+}
+.custody .vaultCount progress {
+  width: 100%;
+  height: 6px;
+  accent-color: var(--gold);
+}
+.custody .vaultCount progress[value="24"] {
+  accent-color: var(--mint);
+}
+@media (max-width: 900px) {
+  .custHead {
+    grid-template-columns: 1fr;
+    gap: 16px;
+  }
+  .vaultFlow {
+    padding: 12px;
+  }
+  .vaultFlow p {
+    margin-top: 9px;
+    padding-top: 8px;
+  }
+  .custody .vaultVersion {
+    margin-top: 10px;
+    gap: 3px 10px;
+  }
+  .custody .vaultIntro h1 {
+    margin-top: 8px;
+  }
+  .vaultRoute small {
+    font-size: 12px;
+  }
+}
+@media (max-width: 460px) {
+  .custody .vaultProgress {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-auto-flow: row;
+    gap: 12px 4px;
+    font-size: 12px;
+  }
+  .vaultProgress li:nth-child(3n + 1)::before {
+    display: none;
+  }
+  .vaultRoute > div {
+    font-size: 13px;
+  }
+  .custody .vaultKicker {
+    font-size: 10px;
+  }
 }

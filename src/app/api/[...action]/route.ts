@@ -375,6 +375,7 @@ export async function POST(req: NextRequest, ctx: Context) {
         "Mainnet purchases paused.",
         "Unexpected Zcash deposit deadline.",
         "Provider minimum below your USDT floor.",
+        "Provider minimum below your BNB floor.",
         "Provider amounts do not match the funded order.",
         "Check the original Zcash ID. The provider record does not match.",
         bscHistoryNotice,

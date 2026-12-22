@@ -455,3 +455,17 @@
     display: none;
   }
 }
+.home .gasEntry {
+  display: inline-flex;
+  align-items: center;
+  min-height: 40px;
+  gap: 7px;
+  margin-top: 10px;
+  color: #d0d1d6;
+  font-size: 14px;
+  font-weight: 650;
+}
+.home .gasEntry:is(:hover, :focus-visible),
+.gasEntry svg:first-child {
+  color: var(--gold);
+}

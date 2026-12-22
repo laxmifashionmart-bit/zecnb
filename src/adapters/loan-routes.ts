@@ -7,7 +7,7 @@ import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex, getAddress } from "viem";
 import { api } from "./funding";
 import { raw, ensure } from "../domain/amount";
-const collateralId = "nep141:zec.omft.near";
+import { gasAssets, nativeBNB, nativeZEC as collateralId } from "../domain/gas";
 import { address } from "../domain/evidence";
 
 import { z } from "zod";
@@ -46,12 +46,13 @@ export async function estimate({
 }: z.infer<typeof quoteRequest>): Promise<RouteEstimate | null> {
   ensure(!!token === (action === "direct") && raw(amount) < 5000000n);
   const tokens = catalog.parse(await api("tokens"));
+  if (action === "gas") gasAssets(tokens);
   const bsc = tokens.filter(
     (row) =>
       row.blockchain === "bsc" &&
       (token
         ? row.contractAddress?.toLowerCase() === token.toLowerCase()
-        : row.assetId === "nep141:bnb.omdep.near" &&
+        : row.assetId === nativeBNB &&
           !row.contractAddress &&
           row.decimals === 18),
   );
@@ -117,6 +118,10 @@ export async function estimate({
     expires: time + 30000,
   };
 }
+export async function gasCatalog() {
+  return gasAssets(catalog.parse(await api("tokens")));
+}
+
 export async function loanRequest(input: unknown) {
   return { route: await estimate(quoteRequest.parse(input)) };
 }

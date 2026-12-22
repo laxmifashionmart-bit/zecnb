@@ -16,11 +16,25 @@ export function Journal({ id }: { id?: string }) {
   const list = items?.filter((x) => !id || x.id === id);
   return (
     <main className="page wrap narrow stack">
-      <h1>Local orders</h1>
+      <h1>{id ? "Local orders" : "Activity"}</h1>
       {!id && (
-        <a className="link" href="/fund">
-          Resume encrypted mainnet funding or purchase →
-        </a>
+        <section className="box stack">
+          <h2>On this device</h2>
+          <a className="link" href="/fund">
+            Resume encrypted mainnet funding or purchase →
+          </a>
+          <a className="link" href="/portfolio">
+            Open encrypted history in Portfolio →
+          </a>
+          <div className="row">
+            <a className="link" href="/verify">
+              Verify receipt
+            </a>
+            <a className="link" href="/proof#disclose">
+              Share selected transactions
+            </a>
+          </div>
+        </section>
       )}
       {!id && <SavedReceipts />}
       <p>

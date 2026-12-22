@@ -80,7 +80,14 @@ export function readReferences(text: string): Reference[] {
     Array.isArray(data.transactions)
   ) {
     items.push(reference("Zcash", data.zecTxid, "ZEC payment"));
-    for (const tx of data.transactions) add("BSC", tx, "USDT delivery");
+    for (const tx of data.transactions)
+      add(
+        "BSC",
+        tx,
+        data.asset === "BNB" && data.native === true
+          ? "BNB delivery"
+          : "USDT delivery",
+      );
   } else if (
     data.chain === 56 &&
     typeof data.scope === "string" &&

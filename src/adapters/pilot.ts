@@ -25,6 +25,9 @@ import {
 import { read, fresh } from "./bsc";
 import { codeAt } from "./asset";
 import { delivery } from "./settlement";
+import { gasCatalog } from "./loan-routes";
+import { gasDelivery } from "./gas-delivery";
+import { nativeBNB, nativeZEC } from "../domain/gas";
 import { HistoryUnavailable } from "./archive";
 import { custodyProof } from "./custody-proof";
 import { shieldedFunding } from "./funding-proof";
@@ -106,7 +109,16 @@ export async function authorized(
   return (await verify(false)) || (tracking && (await verify(true)));
 }
 type Assets = Awaited<ReturnType<typeof catalog>>;
+function checkTarget(t: PilotTerms, assets: Assets) {
+  ensure(
+    t.gasTopUp
+      ? !t.buy && assets.source === nativeZEC && assets.target === nativeBNB
+      : assets.target !== nativeBNB,
+    "Unexpected funding asset",
+  );
+}
 export function pilotRequest(t: PilotTerms, assets: Assets, dry: boolean) {
+  checkTarget(t, assets);
   const deadline = new Date(t.issued + 3600000).toISOString();
   const req = request(
     {
@@ -137,6 +149,7 @@ function safeFields(
   dry: boolean,
   statusTicket?: Ticket,
 ) {
+  checkTarget(t, assets);
   ensure(verifyQuoteSignature(r), "Invalid signature");
   const { quote: q, quoteRequest: req } = r;
   const expected = {
@@ -173,7 +186,9 @@ function safeFields(
   );
   ensure(
     raw(q.minAmountOut) >= raw(t.floor),
-    "Provider minimum below your USDT floor.",
+    t.gasTopUp
+      ? "Provider minimum below your BNB floor."
+      : "Provider minimum below your USDT floor.",
   );
   ensure(
     !q.depositMemo &&
@@ -295,7 +310,7 @@ export async function pilot(data: z.infer<typeof payload>, session?: string) {
     return { error: "Wallet verification failed or expired." };
   if (t.buy && data.action !== "status")
     ensure(buying(), "Mainnet purchases paused.");
-  const assets = await catalog();
+  const assets = t.gasTopUp ? await gasCatalog() : await catalog();
   if (data.action === "preview" || data.action === "prepare") {
     const dry = data.action === "preview";
     if (!dry)
@@ -421,6 +436,14 @@ export async function verifyDelivery(
     independentSource,
   );
   const confirmed = await read(async (c) => {
+    if (t.gasTopUp)
+      return gasDelivery(
+        c,
+        proof,
+        t.recipient,
+        raw(ticket.block),
+        raw(ticket.minimum),
+      );
     const verified = await delivery(
       c,
       {

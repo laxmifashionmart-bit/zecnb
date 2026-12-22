@@ -19,18 +19,27 @@ test("mobile and desktop navigation reach both mainnet roles without a wallet", 
     ? toggle
     : page.getByRole("button", { name: "More", exact: true });
   await tools.click();
-  await expect(nav.getByText("Verify receipt")).toBeVisible();
+  await expect(nav.getByText("Verify receipt")).toHaveCount(0);
+  await expect(nav.getByText("Activity")).toBeVisible();
+  await expect(nav.getByText("Get BNB for gas")).toHaveAttribute(
+    "href",
+    "/trade?gas=1",
+  );
+  await expect(nav.getByText("Portfolio")).toHaveAttribute(
+    "href",
+    "/portfolio",
+  );
   await page.keyboard.press("Escape");
   await expect(tools).toBeFocused();
-  await expect(nav.getByText("Verify receipt")).toBeHidden();
+  await expect(nav.getByText("Activity")).toBeHidden();
   if (narrow) await toggle.click();
-  await nav.getByRole("link", { name: "Supply", exact: true }).click();
-  await expect(page).toHaveURL(/\/custody\?mode=supply$/);
+  await nav.getByRole("link", { name: "Earn", exact: true }).click();
+  await expect(page).toHaveURL(/\/custody\?privacy=shielded&mode=supply$/);
   await expect(
     page.getByRole("heading", { name: "Supply USDT", level: 1 }),
   ).toBeVisible();
   await page.getByRole("button", { name: "Borrow", exact: true }).click();
-  await expect(page).toHaveURL(/\/custody$/);
+  await expect(page).toHaveURL(/\/custody\?privacy=shielded$/);
   const draw = page.getByLabel("Borrow USDT", { exact: true });
   await draw.fill("0.25");
   await expect(
@@ -71,4 +80,16 @@ test("proof rejects malformed IDs and compares a file without uploading it", asy
   expect(
     await page.evaluate(() => document.body.scrollWidth <= innerWidth),
   ).toBe(true);
+});
+
+test("optional receipt checks are available through activity", async ({
+  page,
+}) => {
+  await page.goto("/orders");
+  await expect(
+    page.getByRole("main").getByRole("link", { name: "Verify receipt" }),
+  ).toHaveAttribute("href", "/verify");
+  await expect(
+    page.getByText("Open encrypted history in Portfolio →"),
+  ).toHaveAttribute("href", "/portfolio");
 });

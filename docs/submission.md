@@ -4,7 +4,7 @@
 
 ## Short description
 
-ZECNB gives Zcash holders two ways to use BNB Chain. They can spend native ZEC on a BEP-20 token with a minimum output, or borrow USDT against native ZEC in a custodial pilot. Our team completed both flows on mainnet.
+ZECNB gives Zcash holders two ways to use BNB Chain. They can spend native ZEC on a BEP-20 token with a minimum output, or borrow USDT against native ZEC in a custodial pilot. Our team completed both flows using shielded funds and NoirWallet on Zcash and BNB Chain mainnet.
 
 ## Why we built it
 
@@ -14,29 +14,37 @@ A ZEC holder who wants a BNB Chain asset faces a timing problem. The price can m
 
 [Trade](https://zecnb.vercel.app/trade) lets a user discover or import a BEP-20 contract and choose the minimum number of tokens they will accept. NoirWallet sends native ZEC. 1Click delivers USDT on BNB Smart Chain (BSC). ZECNB checks the delivery, refreshes eligible PancakeSwap routes and enforces the minimum on the swap. If the price falls short, the user keeps the delivered USDT. The original conversion remains settled.
 
-In our mainnet test, **0.01 ZEC delivered 6.764646221631943246 USDT**. We approved exactly 6.70 USDT and received **4.609373555159131046 CAKE** against a 4.60 CAKE minimum. The balance above the spending budget stayed in the wallet.
+In the shielded run, **0.0015 ZEC delivered 0.92710231431241584 USDT**. We approved exactly 0.91 USDT and received **0.648940777462279624 CAKE**, above the 0.64583916 CAKE minimum shown at execution. The balance above the spending budget stayed in the wallet.
 
 ### Borrow without selling ZEC
 
-[Borrow](https://zecnb.vercel.app/custody) adds a separate lending flow. Lenders [supply USDT](https://zecnb.vercel.app/custody?mode=supply) to a BSC contract. An invited borrower reserves available liquidity and sends native ZEC to the custodian. The custodian checks the deposit and authorizes a contract payout. Repayment credits lenders and the custodian, who then returns the ZEC.
+[Borrow](https://zecnb.vercel.app/custody?privacy=shielded) adds a separate lending flow. Lenders [supply USDT](https://zecnb.vercel.app/custody?privacy=shielded&mode=supply) to a BSC contract. An invited borrower reserves available liquidity and sends native ZEC to the custodian. The custodian checks the deposit and authorizes a contract payout. Repayment credits lenders and the custodian, who then returns the ZEC.
 
-Our team used **NoirWallet alone** for both sides of this pilot, with separate Zcash and BSC permissions. A 2 USDT pool paid **0.25 USDT** against **0.00109101 ZEC**. The borrower repaid, the custodian returned the original collateral less the Zcash fee, and the lender withdrew. The contract recorded the position as closed.
+Our team used **NoirWallet alone** for both sides of this pilot, with separate Zcash and BSC permissions. A 2 USDT pool paid **0.25 USDT** against **0.00115101 ZEC**. The borrower repaid 0.250575342465753424 USDT. The custodian returned 0.00111501 ZEC after a 0.000036 ZEC network fee, and the lender withdrew 2.000383561643835616 USDT. The contract recorded the position as closed.
 
 ### Privacy controls
 
 [Compare visibility](https://zecnb.vercel.app/privacy) across Zcash, the custodian, 1Click and BNB Chain. The [shielded trade](https://zecnb.vercel.app/trade?source=shielded) can check for zero transparent inputs and the exact deposit. A separate [V2 loan](https://zecnb.vercel.app/custody?privacy=shielded) uses a shielded return address and records commitments on BSC. Borrowers verify receipt in NoirWallet. Users can [export individual references](https://zecnb.vercel.app/proof#disclose) locally without sharing their wallet journal.
 
-The vault, amounts, timing and BSC transactions remain visible. The custodian controls the loan collateral and can link both chains. The [V2 tests](shielded.md) include an isolated Orchard round trip and a separate browser test with wallet fixtures. Shielded mainnet testing is still pending.
+The vault, amounts, timing and BSC transactions remain visible. The custodian controls the loan collateral and can link both chains. The [V2 tests](shielded.md) include an isolated Orchard round trip and a separate browser test with wallet fixtures. The mainnet run used a dedicated custodian account. A borrower acknowledgment on BSC records acceptance. The shielded recipient must check the private payment in their own wallet.
 
 ### Who benefits
 
 ZEC holders can reach eligible BNB Chain markets or access short-term stablecoin liquidity. BNB Chain gains a funding route into its existing USDT and PancakeSwap markets. Lenders can supply the payout asset directly on BSC. Over time, the same token import, price checks and receipts can support additional markets without manual token listings.
 
-The mainnet acceptance runs used team funds. The lending pilot caps supply at 2 USDT and requires an invitation. The lender and custodian were the same operator. The operator holds transparent ZEC and manually confirms releases and returns. A default can lock lender capital, and the contract cannot enforce a native Zcash payout. Wider use would require independent review, stronger custody and a tested default process.
+The mainnet acceptance runs used team funds. The lending pilot caps supply at 2 USDT and requires an invitation. The team controlled all accounts. The V2 lender and custodian used separate accounts. The operator holds transparent ZEC and manually confirms releases and returns. A default can lock lender capital, and the contract cannot enforce a native Zcash payout. Wider use would require independent review, stronger custody and a tested default process.
 
-Both recorded flows used transparent transfers. Addresses and transaction IDs can link the two chains. The results establish native ZEC utility and BNB Chain settlement. They do not establish end-to-end privacy.
+The first trade and loan used transparent transfers. The later tests started with shielded funds and the loan ended with a shielded return. Addresses and transaction IDs can link the two chains. The results establish native ZEC utility and BNB Chain settlement. They do not establish end-to-end privacy.
+
+### First use
+
+[Get BNB for gas](https://zecnb.vercel.app/trade?gas=1) offers a separate 1Click conversion for users without BNB. It requires a new ZEC payment and charges its own network fee. The historical tests above used pre-funded BNB. [Portfolio](https://zecnb.vercel.app/portfolio) brings balances, selected BEP-20 holdings, lending, borrowing and encrypted order history together. Neither flow requires public disclosure of a receipt.
 
 ## Evidence checklist
+
+The [shielded results](https://zecnb.vercel.app/proof#shielded-trade) summarize the two later runs. For review, share only selected transaction references through the local disclosure tool. A shielded-input check can establish that a deposit had zero transparent inputs. The V2 loan contract shows the draw, repayment, acknowledgment and closure. Its commitments keep raw Zcash IDs and the shielded destination off BSC. Matching the public contract alone cannot establish the private receiver.
+
+The registry and detailed accounting below cover the two earlier transparent tests.
 
 1. In [Proof](https://zecnb.vercel.app/proof), enter an approved transaction ID or open a JSON file containing IDs. Your browser compares the IDs to the [recorded digests](../src/app/proof/records.ts). A match identifies the step. It cannot establish chain finality or the validity of the rest of a file. The registry covers four trade transactions and fifteen loan transactions. Four preparatory funding transactions are outside the loan registry.
 2. Follow the explorer link to [BscScan](https://bscscan.com) or [Blockchair Zcash](https://blockchair.com/zcash). Compare the transaction with the table below. The transaction IDs and account journals are excluded from this public document.
