@@ -285,3 +285,39 @@ test("synthetic Noir-only gas onboarding starts with zero BNB, archives a verifi
   ]);
   expect(calls).not.toContain("eth_sendTransaction");
 });
+
+test("gas onboarding stays read-only when funding is unavailable", async ({
+  page,
+}) => {
+  const pilot: string[] = [];
+  await page.route("**/api/**", (route) => {
+    const action = new URL(route.request().url()).pathname.slice(5);
+    if (action === "pilot") pilot.push(action);
+    if (action === "health")
+      return route.fulfill({ json: { publicFunding: false, zecBuys: false } });
+    if (action === "borrow")
+      return route.fulfill({
+        json: {
+          route: {
+            asset: nativeBNB,
+            input: "150000",
+            output: "2500000000000000",
+            minimum: "2200000000000000",
+            expires: Date.now() + 30000,
+            decimals: 18,
+          },
+        },
+      });
+    return route.fulfill({ status: 503, json: {} });
+  });
+  await page.goto("/trade?gas=1");
+  await expect(
+    page.getByText(/Estimates only. Mainnet funding is unavailable/),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Quote BNB for gas" }).click();
+  await expect(page.getByText("0.0022 BNB", { exact: true })).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Review BNB top-up" }),
+  ).toHaveCount(0);
+  expect(pilot).toEqual([]);
+});

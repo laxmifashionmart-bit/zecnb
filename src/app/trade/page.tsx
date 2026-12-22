@@ -880,13 +880,14 @@ function Terminal({
         {buy && !wallet && (mainnet || w.source === "shielded") && (
           <SourceChoice w={w} />
         )}
-        {buy && !wallet && health.data?.publicFunding && !only && (
+        {buy && !wallet && !only && (health.data?.publicFunding || m.gas) && (
           <GasTopUp
             key={json([scope, w.noir?.refund, w.source])}
             w={w}
             now={now}
             needed={gasRequired}
             orderZec={units(f.cap, 8)}
+            canFund={health.data?.publicFunding === true}
             startOpen={!!m.gas}
             review={(selection) => checkout(selection, f)}
           />
@@ -987,7 +988,7 @@ function Terminal({
                 are shared. BNB pays for approvals and swaps.
               </p>
               <div className="stack">
-                {(only || !health.data?.publicFunding) && (
+                {(only || (!health.data?.publicFunding && !m.gas)) && (
                   <Estimate action="gas" amount={units(f.cap, 8)} />
                 )}
                 {a && (

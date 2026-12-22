@@ -36,6 +36,7 @@ export function GasTopUp({
   orderZec,
   now,
   startOpen,
+  canFund,
   review,
 }: {
   w: WalletState;
@@ -43,6 +44,7 @@ export function GasTopUp({
   orderZec: bigint;
   now: number;
   startOpen: boolean;
+  canFund: boolean;
   review: (selection: Selection) => void;
 }) {
   const [open, setOpen] = useState<boolean>();
@@ -97,6 +99,9 @@ export function GasTopUp({
               autoComplete="off"
             />
           </label>
+          {!canFund && (
+            <small>Estimates only. Mainnet funding is unavailable here.</small>
+          )}
           {!valid ? (
             <p className="warn">Enter a positive amount below 0.05 ZEC.</p>
           ) : zec !== undefined && amount >= zec ? (
@@ -136,7 +141,7 @@ export function GasTopUp({
               </>
             )}
           </div>
-          {r && now < r.expires && (
+          {canFund && r && now < r.expires && (
             <>
               <small>
                 {w.source === "shielded"
